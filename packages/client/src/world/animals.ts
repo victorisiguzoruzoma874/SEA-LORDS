@@ -150,7 +150,7 @@ function useWorldModel(model: AnimalModel): boolean {
   if (!id || model.fig) return false;
   const fig = createFolk(id, Math.random());
   if (!fig) return false;
-  for (const p of model.parts) p.mesh.visible = false;
+  model.rig.visible = false;
   fig.root.traverse(o => { o.userData.skipAutoShadow = true; });
   model.rig.add(fig.root);
   model.fig = fig;
@@ -438,8 +438,6 @@ export class AnimalLayer {
   constructor(private scene: THREE.Scene) {
     this.group.name = 'island-animals';
     scene.add(this.group);
-    // The Blender shapes arrive a moment later (or never): swap them into the models already made.
-    void loadAnimalModels().then(parts => { if (parts && !this.disposed) this.useModels(parts); });
     // The big game's sculpted models: animals already out (as code-built stand-ins) change over when the files arrive.
     if (canLoadWorldModels()) void loadWorldModels(Object.values(WORLD_ANIMALS)).then(() => {
       if (this.disposed) return;
