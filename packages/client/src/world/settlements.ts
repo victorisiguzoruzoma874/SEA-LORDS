@@ -394,7 +394,7 @@ interface VillagerProps { lantern: THREE.Group | null; mug: THREE.Mesh | null }
 type VillagerBody = Pick<Character, 'root' | 'setPose' | 'update' | 'dispose'> & { model?: boolean; setLookTarget?(relYaw: number | null, relPitch?: number, distance?: number): void; setLocomotion?(l: Locomotion | null): void };
 interface VillagerSlot {
   id: string; v: Villager; settlement: Settlement; index: number;
-  char: VillagerBody | null; loco?: NpcLoco; y: number; pose: Pose; scale: number;
+  char: VillagerBody | null; y: number; pose: Pose; scale: number;
   /** Where the villager stands now (moves toward the routine's spot), and the 0..1 fade of their presence. */
   x: number; z: number; yaw: number; fade: number; props: VillagerProps | null;
   /** Distance-driven walk with ground-planted feet (characters/npc-loco.ts). */
@@ -628,7 +628,7 @@ export class VillagerCrowd {
 
   private add(s: VillagerSlot): void {
     const role = s.v.role === 'merchant' ? 'merchant' : 'npc_sailor';
-    const char: VillagerBody = modelBody(s.id, s.v.role) ?? createCharacter({ look: npcLook(s.id, role), role, owner: s.v.role === 'merchant' ? 'merchant' : 'npc', quality: this.quality, archetype: archetypeForVillager(s.v.role, s.id, villagerPost(s)), npcId: s.id });
+    const char: VillagerBody = modelBody(s.id, s.v.role) ?? createCharacter({ look: npcLook(s.id, role), role, owner: s.v.role === 'merchant' ? 'merchant' : 'npc', quality: this.quality });
     char.root.position.set(s.x - this.def.x, s.y, s.z - this.def.z);
     char.root.rotation.y = s.yaw;
     char.root.scale.setScalar(s.scale);
