@@ -53,14 +53,11 @@ export class SwimmerFigure {
   /** Height above the root of the label anchor. */
   labelY = CHARACTER_HEIGHT + 0.55;
 
-  /**
-   * `ownModel`: the local player's own on-foot figure wears the 'player-captain' model (the weathered sea captain, the same
-   * one he has at the helm); remote players are drawn from their faction's crew world model.
-   */
+  /** `ownModel`: the local player's own on-foot figure wears the 'player-captain' model; remote swimmers keep their faction model. */
   constructor(faction: FactionId, readonly look: number, readonly quality: Quality, readonly ownModel = false) {
     this.char = ownModel
       ? createCharacter({ look, role: 'crew', owner: faction, quality, unarmedIdle: true, mocap: true, referenceId: 'player-captain', own: true })
-      : createCrewCharacter({ look, role: 'crew', owner: faction, quality, unarmedIdle: true, mocap: true });
+      : createCrewCharacter({ look, role: 'crew', owner: faction, quality });
     this.root.add(this.char.root);
   }
 
@@ -170,6 +167,8 @@ export interface SwimmerContext {
   instant: boolean;
   /** Your own walk input while on foot ashore (world/walk-predict.ts); null/absent = no local prediction. */
   ownWalk?: WalkIntent | null;
+  /** Face this world angle while standing nearly still (a gun is out: the body squares up to where it shoots). */
+  ownFaceAim?: number | null;
   /** Your own entry in the newest snapshot (the list above may be an older, interpolated one). */
   ownLatest?: SwimmerPublic | null;
   /** How far the newest snapshot lags real time for the input round trip (s); walk prediction lead. */
@@ -180,6 +179,8 @@ export interface SwimmerContext {
 
 /** Own figure turns toward the held direction at this rate (1/s): fast, but eased, so it never snaps. */
 const OWN_TURN_RATE = 14;
+/** How fast a standing body squares up to its aim while a gun is out (1/s). */
+const AIM_TURN_RATE = 14;
 
 export class SwimmerLayer {
   private entries = new Map<string, Entry>();
@@ -275,6 +276,7 @@ export class SwimmerLayer {
         const v = walk.sprint !== undefined ? this.predict.speed : len > 1e-6 ? walk.speed * Math.min(1, len) : 0;
         e.speed += (v - e.speed) * (1 - Math.exp(-c.dt * 12));
         if (len > 1e-6) e.facing += wrap(Math.atan2(walk.dx, walk.dz) - e.facing) * (1 - Math.exp(-c.dt * OWN_TURN_RATE));
+        if (c.ownFaceAim != null && e.speed < 0.6) e.facing += wrap(c.ownFaceAim - e.facing) * (1 - Math.exp(-c.dt * AIM_TURN_RATE));
       } else if (s.playerId === c.myPlayerId) { this.predict.reset(); clearPlayer(); }
       if (walk) { /* position, speed and facing come from the prediction above */ }
       else if (p && Math.hypot(s.x - p.x, s.z - p.z) < SNAP_DIST) {

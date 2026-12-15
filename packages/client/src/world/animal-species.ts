@@ -528,51 +528,50 @@ function iguana(): Spec {
   return { parts, scale: 1, yawOffset: 0, amp: 0.55, family: 'lizard', gait: 'sprawl', legLen: 0.075, halfLen: 0.2, halfWid: 0.08 };
 }
 
-// ───────── Stand-ins for the big game and the folk ─────────
-// These species are drawn from their sculpted world models (WORLD_ANIMALS in animals.ts) in the browser; the plain shapes
-// below are what tests, the server-side tools and a failed download see.
+// ───────── Stand-ins for the big game and the creatures ─────────
+// These species are drawn from their rigged / sculpted world models (WORLD_ANIMALS in animals.ts) in the browser; the plain
+// shapes below are what shows until the model has loaded, and what tests and a failed download see.
 
-/** A plain four-legged stand-in (body, head, tail, four jointed legs), `h` tall at the back. */
+/** A plain four-legged stand-in (body, head, tail, four legs) `h` tall at the shoulder. */
 function standInQuad(id: AnimalId, o: { h: number; len: number; wid: number; neck: number; head: number; horn?: string; trunk?: boolean }): () => Spec {
   return () => {
-    const base = C(id), hide = coat(base, { belly: shade(base, 1.15), bellyAmt: 0.5, back: shade(base, 0.85), seed: 61 });
-    const belly = o.h * 0.55, bh = o.h - belly, ry = bh / 2, rx = o.wid / 2, hl = o.len / 2, lr = o.wid * 0.12;
+    const base = C(id), fur = coat(base, { belly: shade(base, 1.2), bellyAmt: 0.5, seed: 7 }), hooves = R('#2b221b');
+    const legLen = o.h * 0.55, hl = o.len / 2, hw = o.wid / 2, bodyY = legLen + (o.h - legLen) / 2, br = (o.h - legLen) / 2;
     const parts: PartSpec[] = [];
     const add: Add = p => parts.push(p) - 1;
-    add({ anim: 'body', pos: [0, belly + ry, 0], skin: 'hide', build: c => make(mb => body(mb, [st(0, 0, hl, rx * 0.6, ry * 0.7), st(0, 0, hl * 0.5, rx, ry), st(0, 0, -hl * 0.5, rx, ry), st(0, 0, -hl, rx * 0.6, ry * 0.7)], c, hide, { rings: 10 })) });
-    const hy = o.h + o.neck, hz = hl;
-    const head = add({ anim: 'head', pos: [0, hy, hz], skin: 'hide', build: c => make(mb => {
-      body(mb, [st(0, -o.neck - ry * 0.6, -o.head * 0.5, rx * 0.5, ry * 0.6), st(0, -o.head * 0.2, -o.head * 0.1, o.head * 0.3, o.head * 0.3)], c, hide, { rings: 5 });
-      body(mb, [st(0, 0, -o.head * 0.2, o.head * 0.32, o.head * 0.32), st(0, -o.head * 0.08, o.head * 0.4, o.head * 0.26, o.head * 0.26), st(0, -o.head * 0.16, o.head * 0.9, o.head * 0.15, o.head * 0.15)], c, hide, { rings: 7 });
-      if (o.horn) for (const s of [-1, 1]) body(mb, [st(s * o.head * 0.22, o.head * 0.25, 0, o.head * 0.07, o.head * 0.07), st(s * o.head * 0.4, o.head * 1.1, -o.head * 0.1, o.head * 0.02, o.head * 0.02)], c, flat(R(o.horn)), { rings: 4, sides: 5 });
-      if (o.trunk) body(mb, [st(0, -o.head * 0.2, o.head * 0.85, o.head * 0.15, o.head * 0.15), st(0, -o.head * 0.9, o.head * 1.0, o.head * 0.11, o.head * 0.11), st(0, -o.head * 1.6, o.head * 0.9, o.head * 0.07, o.head * 0.07)], c, flat(shade(base, 0.85)), { rings: 6, sides: 6 });
+    add({ anim: 'body', pos: [0, bodyY, 0], skin: 'fur', build: c => make(mb => body(mb, [st(0, 0, hl, hw * 0.6, br * 0.7), st(0, 0, hl * 0.4, hw, br), st(0, 0, -hl * 0.4, hw, br), st(0, 0, -hl, hw * 0.6, br * 0.7)], c, fur, { rings: 8 })) });
+    const hr = o.head / 2;
+    const head = add({ anim: 'head', pos: [0, o.h + o.neck * 0.5, hl], skin: 'fur', build: c => make(mb => {
+      body(mb, [st(0, -o.neck - br * 0.3, -hr * 0.6, hw * 0.45, hw * 0.5), st(0, 0, hr * 0.2, hr * 0.8, hr * 0.85), st(0, -hr * 0.2, hr * 1.4, hr * 0.5, hr * 0.5)], c, fur, { rings: 6 });
+      if (o.horn) for (const s of [-1, 1]) body(mb, [st(s * hr * 0.5, hr * 0.6, 0, hr * 0.12, hr * 0.12), st(s * hr * 1.2, hr * 1.4, -hr * 0.3, hr * 0.04, hr * 0.04)], c, flat(R(o.horn)), { rings: 4, sides: 5 });
+      if (o.trunk) body(mb, [st(0, -hr * 0.2, hr * 1.4, hr * 0.3, hr * 0.3), st(0, -hr * 1.6, hr * 1.8, hr * 0.15, hr * 0.15)], c, fur, { rings: 5, sides: 6 });
     }) });
-    add({ anim: 'eyes', pos: [0, hy, hz], skin: 'eye', attach: { to: head, offset: [0, 0, 0] }, build: eyesPart(o.head * 0.26, o.head * 0.08, o.head * 0.3, o.head * 0.045) });
-    for (const s of [-1, 1]) add({ anim: 'ear', pos: [0, hy, hz], side: s, skin: 'hide', attach: { to: head, offset: [s * o.head * 0.26, o.head * 0.22, -o.head * 0.1] }, build: c => ear(c, s, o.head * (o.trunk ? 0.9 : 0.4), o.head * (o.trunk ? 0.7 : 0.22), o.trunk ? [0.5, -0.8, -0.3] : [0.5, 0.8, -0.2], flat(shade(base, 0.8))) });
-    add({ anim: 'tail', pos: [0, o.h - bh * 0.2, -hl], skin: 'hide', build: c => make(mb => body(mb, [st(0, 0, 0, lr * 0.5, lr * 0.5), st(0, -bh * 0.5, -lr, lr * 0.3, lr * 0.3)], c, flat(shade(base, 0.8)), { rings: 4, sides: 5 })) });
-    const up = belly * 0.5, low = belly * 0.425, hoofCol = shade(base, 0.35);
-    const limb = { stance: o.wid * 0.32, len: belly, knee: [0, -up, 0] as V3, up: (c: BuildCtx) => legUpper(c, { len: up, rx0: lr * 1.3, ry0: lr * 1.4, rx1: lr * 0.9, ry1: lr * 0.9, col: hide }), low: (c: BuildCtx) => legLower(c, { len: low, r: lr * 0.8, col: hide, end: 'hoof', endCol: hoofCol, w: lr * 2.2 }) };
-    quadLegs(add, { hl: 0, fl: 0.25, hr: 0.5, fr: 0.75 }, { skin: 'hide', fore: { ...limb, pos: [0, belly, hl * 0.72] }, hind: { ...limb, pos: [0, belly, -hl * 0.72] } });
-    return { parts, scale: 1, yawOffset: 0, amp: 0.4, family: 'quad', gait: 'walk', quad: 'walk', legLen: belly, halfLen: hl, halfWid: rx };
+    add({ anim: 'eyes', pos: [0, o.h + o.neck * 0.5, hl], skin: 'eye', attach: { to: head, offset: [0, 0, 0] }, build: eyesPart(hr * 0.55, hr * 0.25, hr * 0.7, hr * 0.12) });
+    add({ anim: 'tail', pos: [0, bodyY + br * 0.5, -hl], skin: 'fur', build: c => make(mb => body(mb, [st(0, 0, 0, br * 0.15, br * 0.15), st(0, -br * 0.9, -br * 0.3, br * 0.08, br * 0.08)], c, fur, { rings: 4, sides: 5 })) });
+    const r = Math.max(0.02, o.wid * 0.1), half = legLen / 2;
+    const leg = (z: number) => ({ pos: [0, legLen + r * 0.6, z] as V3, // the hoof sits below the shin's end: lift the joint so the feet stand on y = 0
+       stance: hw * 0.65, len: legLen, knee: [0, -half, 0] as V3,
+      up: (c: BuildCtx) => legUpper(c, { len: half, rx0: r * 1.5, ry0: r * 1.7, rx1: r, ry1: r, col: fur }),
+      low: (c: BuildCtx) => legLower(c, { len: half, r: r * 0.85, col: fur, end: 'hoof', endCol: hooves, w: r * 2.2 }) });
+    quadLegs(add, { fl: 0, hr: 0, fr: 0.5, hl: 0.5 }, { skin: 'fur', fore: leg(hl * 0.7), hind: leg(-hl * 0.7) });
+    return { parts, scale: 1, yawOffset: 0, amp: 0.45, family: 'quad', gait: 'trot', quad: 'trot', legLen, halfLen: hl, halfWid: hw };
   };
 }
 
-/** A plain upright stand-in (legs, body, arms, head) for the folk that are not human, as tall as `h`. */
+/** A plain upright stand-in (legs, body, head) for the creatures, `h` tall. */
 function standInBiped(id: AnimalId, h: number, wide = 0.26): () => Spec {
   return () => {
-    const base = C(id), hide = coat(base, { belly: shade(base, 1.1), bellyAmt: 0.4, back: shade(base, 0.85), seed: 67 });
-    const w = h * wide, legH = h * 0.45, bodyH = h * 0.36, hr = h * 0.085, lr = w * 0.16;
+    const base = C(id), skin = coat(base, { seed: 11 }), w = h * wide, legH = h * 0.45, bodyH = h * 0.36, hr = h * 0.095;
     const parts: PartSpec[] = [];
     const add: Add = p => parts.push(p) - 1;
-    add({ anim: 'body', pos: [0, 0, 0], skin: 'hide', build: c => make(mb => body(mb, [st(0, legH * 0.9, 0, w * 0.4, w * 0.28), st(0, legH + bodyH * 0.5, 0, w * 0.5, w * 0.3), st(0, legH + bodyH * 0.9, 0, w * 0.55, w * 0.3), st(0, legH + bodyH, 0, w * 0.2, w * 0.18)], c, hide, { rings: 8, up: [0, 0, 1] })) });
-    const head = add({ anim: 'head', pos: [0, legH + bodyH, 0], skin: 'hide', build: c => make(mb => body(mb, [st(0, 0, 0, hr * 0.6, hr * 0.6), st(0, hr, 0, hr, hr), st(0, hr * 2, 0, hr * 0.6, hr * 0.6)], c, flat(shade(base, 1.1)), { rings: 6, up: [0, 0, 1] })) });
-    add({ anim: 'eyes', pos: [0, legH + bodyH, 0], skin: 'eye', attach: { to: head, offset: [0, 0, 0] }, build: eyesPart(hr * 0.4, hr * 1.1, hr * 0.85, hr * 0.14) });
+    add({ anim: 'body', pos: [0, legH + bodyH / 2, 0], skin: 'hide', build: c => make(mb => body(mb, [st(0, -bodyH / 2, 0, w * 0.4, w * 0.28), st(0, 0, 0, w * 0.5, w * 0.32), st(0, bodyH / 2, 0, w * 0.55, w * 0.3)], c, skin, { rings: 6, up: [0, 0, 1] })) });
+    const head = add({ anim: 'head', pos: [0, legH + bodyH, 0], skin: 'hide', build: c => make(mb => body(mb, [st(0, 0, 0, hr * 0.6, hr * 0.6), st(0, hr, 0, hr, hr), st(0, hr * 2, 0, hr * 0.6, hr * 0.6)], c, skin, { rings: 5, up: [0, 0, 1] })) });
+    add({ anim: 'eyes', pos: [0, legH + bodyH, 0], skin: 'eye', attach: { to: head, offset: [0, 0, 0] }, build: eyesPart(hr * 0.4, hr * 1.1, hr * 0.85, hr * 0.15) });
+    const r = w * 0.15, half = legH / 2, TAU = Math.PI * 2;
     for (const s of [-1, 1]) {
-      const ph = (s < 0 ? 0 : 0.5) * Math.PI * 2, up = legH * 0.5, aLen = bodyH * 0.55;
-      const i = add({ anim: 'leg', pos: [s * w * 0.25, legH, 0], skin: 'hide', phase: ph, side: s, len: legH, tag: 'hind', build: c => legUpper(c, { len: up, rx0: lr * 1.2, ry0: lr * 1.3, rx1: lr * 0.9, ry1: lr * 0.9, col: hide }) });
-      add({ anim: 'shin', pos: [s * w * 0.25, legH, 0], skin: 'hide', phase: ph, side: s, len: legH, tag: 'hind', attach: { to: i, offset: [0, -up, 0] }, build: c => legLower(c, { len: legH - up, r: lr * 0.8, col: hide, end: 'paw', endCol: shade(base, 0.5), w: lr * 2.2 }) });
-      const j = add({ anim: 'leg', pos: [s * w * 0.62, legH + bodyH * 0.9, 0], skin: 'hide', phase: ph + Math.PI, side: s, len: aLen * 2, tag: 'arm', build: c => legUpper(c, { len: aLen, rx0: lr * 0.9, ry0: lr * 0.9, rx1: lr * 0.7, ry1: lr * 0.7, col: hide }) });
-      add({ anim: 'shin', pos: [s * w * 0.62, legH + bodyH * 0.9, 0], skin: 'hide', phase: ph + Math.PI, side: s, len: aLen * 2, tag: 'arm', attach: { to: j, offset: [0, -aLen, 0] }, build: c => legLower(c, { len: aLen, r: lr * 0.6, col: hide, end: 'none', endCol: base }) });
+      const phase = (s < 0 ? 0 : 0.5) * TAU;
+      const i = add({ anim: 'leg', pos: [s * w * 0.25, legH, 0], phase, side: s, len: legH, skin: 'hide', build: c => legUpper(c, { len: half, rx0: r * 1.3, ry0: r * 1.3, rx1: r, ry1: r, col: skin }) });
+      add({ anim: 'shin', pos: [s * w * 0.25, legH, 0], phase, side: s, len: legH, skin: 'hide', attach: { to: i, offset: [0, -half, 0] }, build: c => legLower(c, { len: half, r: r * 0.9, col: skin, end: 'paw', endCol: shade(base, 0.6), w: r * 2.4 }) });
     }
     return { parts, scale: 1, yawOffset: 0, amp: 0.5, family: 'biped', gait: 'walk', legLen: legH, halfLen: w * 0.3, halfWid: w * 0.5 };
   };
@@ -580,14 +579,15 @@ function standInBiped(id: AnimalId, h: number, wide = 0.26): () => Spec {
 
 const BUILDERS: Record<AnimalId, () => Spec> = {
   chicken, pig, dog, goat, boar, monkey, parrot, crab, tortoise, seagull, iguana, flamingo, hermit_crab: hermitCrab, pelican, fruit_bat: fruitBat,
+  goblin: standInBiped('goblin', 1.4, 0.4), orc_brute: standInBiped('orc_brute', 2.7, 0.36), orc_warchief: standInBiped('orc_warchief', 2.8, 0.36),
+  minotaur: standInBiped('minotaur', 2.9, 0.4), houndfolk: standInBiped('houndfolk', 2.2), huntress: standInBiped('huntress', 2.4),
+  oathbreaker: standInBiped('oathbreaker', 3.0, 0.32), guardian: standInBiped('guardian', 3.6, 0.3),
   deer: standInQuad('deer', { h: 1.15, len: 1.3, wid: 0.36, neck: 0.4, head: 0.3, horn: '#d8c9a8' }),
   chital: standInQuad('chital', { h: 0.85, len: 1.05, wid: 0.3, neck: 0.3, head: 0.24 }),
   wolf: standInQuad('wolf', { h: 0.75, len: 1.15, wid: 0.32, neck: 0.1, head: 0.3 }),
   donkey: standInQuad('donkey', { h: 1.0, len: 1.2, wid: 0.36, neck: 0.25, head: 0.34 }),
   highland_cattle: standInQuad('highland_cattle', { h: 1.15, len: 1.7, wid: 0.62, neck: 0.05, head: 0.42, horn: '#e6dcc4' }),
   elephant: standInQuad('elephant', { h: 2.5, len: 3.2, wid: 1.4, neck: 0.1, head: 0.95, horn: '#efe6d2', trunk: true }),
-  goblin: standInBiped('goblin', 1.4, 0.4), orc_brute: standInBiped('orc_brute', 2.7, 0.36), orc_warchief: standInBiped('orc_warchief', 2.8, 0.36), minotaur: standInBiped('minotaur', 2.9, 0.4),
-  houndfolk: standInBiped('houndfolk', 2.2), huntress: standInBiped('huntress', 2.4), oathbreaker: standInBiped('oathbreaker', 3.0, 0.32), guardian: standInBiped('guardian', 3.6, 0.3),
 };
 
 const specCache = new Map<AnimalId, Spec>();

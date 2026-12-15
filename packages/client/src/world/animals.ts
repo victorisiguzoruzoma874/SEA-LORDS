@@ -12,12 +12,13 @@ import { publishSolid, removeSolid, sidestep } from './animal-solids';
 import { ANIMALS, animalsNear, groundY, type Animal, type AnimalId, type AtmosphereState } from '@ahoy/shared';
 import type { Quality } from '../state/store';
 import { hashStr } from './mesher';
+import { loadAnimalModels } from './env-models';
+import { createFolk, type FolkFigure } from './folk';
+import { canLoadWorldModels, loadWorldModels, type WorldModelId } from './model-library';
 import { speciesSpec, SPECIES_IDS, type PartSpec, type Spec } from './animal-species';
 import { DUTY, advanceStride, alertness, easeTo, groundTilt, headBob, idleBehaviour, legCycle, strideLength, wingPose, type WingKind } from './animal-motion';
 import { SKIN_LOOK, applyWetness, createSkinMaterial, disposeSkinTextures, tintFor, type SkinKind } from './animal-skins';
 import { GroundFx, contactStrength, footSurface } from './ground-fx';
-import { createFolk, type FolkFigure } from './folk';
-import { canLoadWorldModels, loadWorldModels, type WorldModelId } from './model-library';
 
 /** Animals are drawn within this distance (m) of the camera focus. */
 export const ANIMAL_RADIUS = 120;
@@ -51,12 +52,7 @@ export function selectVisible(animals: readonly Animal[], fx: number, fz: number
 // ───────── Models ─────────
 
 /** Every species has a model. */
-export const MODEL_SPECIES = SPECIES_IDS;
-
-/** How many parts each species has. */
-export const PART_COUNTS: Record<string, number> = Object.fromEntries(MODEL_SPECIES.map(sp => [sp, speciesSpec(sp).parts.length]));
-
-/** Species drawn from a world model (world/model-library.ts) once it has loaded; until then (and in tests) their plain stand-in is drawn. */
+/** Species drawn from a world model (world/model-library.ts) once it has loaded. */
 export const WORLD_ANIMALS: Partial<Record<AnimalId, WorldModelId>> = {
   deer: 'deer', chital: 'chital', wolf: 'wolf', donkey: 'donkey', highland_cattle: 'highland_cattle', elephant: 'elephant',
   goblin: 'goblin_scavenger', orc_brute: 'orc_brute', orc_warchief: 'orc_warchief', minotaur: 'minotaur', houndfolk: 'dog_warrior',
@@ -64,6 +60,11 @@ export const WORLD_ANIMALS: Partial<Record<AnimalId, WorldModelId>> = {
 };
 /** Creatures that square up to you when you walk in close (the others just watch). */
 const HOSTILE: ReadonlySet<AnimalId> = new Set(['orc_brute', 'orc_warchief', 'minotaur', 'oathbreaker']);
+
+export const MODEL_SPECIES = SPECIES_IDS;
+
+/** How many parts each species has. */
+export const PART_COUNTS: Record<string, number> = Object.fromEntries(MODEL_SPECIES.map(sp => [sp, speciesSpec(sp).parts.length]));
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
 /** Optional replacement part shapes (e.g. from a Blender file), keyed `<species>:<part>`. Empty by default: the sculpted models are used. */
@@ -151,9 +152,7 @@ function useWorldModel(model: AnimalModel): boolean {
   if (!fig) return false;
   model.rig.visible = false;
   fig.root.traverse(o => { o.userData.skipAutoShadow = true; });
-  // The stand-in's scale is on the root; the sculpted model is already life-size.
-  fig.root.scale.setScalar(1 / model.spec.scale);
-  model.root.add(fig.root);
+  model.rig.add(fig.root);
   model.fig = fig;
   return true;
 }
@@ -513,12 +512,7 @@ export class AnimalLayer {
         if (d < SHY_RANGE) { near = 1 - d / SHY_RANGE; look = wrapPi(Math.atan2(dx, dz) - h); }
       }
       // Far animals keep their pose (cheap): only those within ~70 m animate their limbs, and only the near ones get full detail.
-      if (m.fig) {
-        // A sculpted model: its own clips (or a sway for the ones without a skeleton). Curious when you come close.
-        const still = e.asleep || e.sheltering || e.state === 'idle';
-        m.fig.setAct(near > 0.3 && !e.asleep && HOSTILE.has(m.species) ? 'attack' : still ? (near > 0.25 && !e.asleep ? 'look' : 'idle') : 'walk');
-        if (dFocus2 < 90 * 90) m.fig.update(e.asleep ? dt * 0.3 : dt, u.t);
-      } else if (dFocus2 < ANIMATE_RANGE * ANIMATE_RANGE) {
+      if (dFocus2 < ANIMATE_RANGE * ANIMATE_RANGE) {
         const lod: 0 | 1 = dFocus2 > (m.lod ? 40 : 55) ** 2 ? 1 : 0;
         setModelLod(m, lod);
         setCast(m, u.quality === 'high' && dFocus2 < SHADOW_RANGE * SHADOW_RANGE && !(spec.family === 'flyer' || spec.family === 'bat'));
@@ -528,7 +522,12 @@ export class AnimalLayer {
           const tl = groundTilt(groundY, x, z, yaw, spec.halfLen * sc, spec.halfWid * sc);
           e.pitch = easeTo(e.pitch, tl.pitch, dt, 6); e.roll = easeTo(e.roll, tl.roll, dt, 6);
         }
-        animateModel(m, { t: u.t, state: e.asleep || e.sheltering ? 'idle' : e.state, seed: e.seed, near: e.asleep ? 0 : near, look, rest: e.rest, hunch: e.hunch, stride: e.stride, move: e.move, tiltPitch: e.pitch, tiltRoll: e.roll });
+        if (m.fig) {
+          // A sculpted model: its own clips. Curious when you come close, hostile ones square up.
+          const still = e.asleep || e.sheltering || e.state === 'idle';
+          m.fig.setAct(near > 0.3 && !e.asleep && HOSTILE.has(m.species) ? 'attack' : still ? (near > 0.25 && !e.asleep ? 'look' : 'idle') : 'walk');
+          m.fig.update(e.asleep ? dt * 0.3 : dt, u.t);
+        } else animateModel(m, { t: u.t, state: e.asleep || e.sheltering ? 'idle' : e.state, seed: e.seed, near: e.asleep ? 0 : near, look, rest: e.rest, hunch: e.hunch, stride: e.stride, move: e.move, tiltPitch: e.pitch, tiltRoll: e.roll });
         if (fx && !flying && e.fade > 0.5) this.groundEffects(fx, e, x, y, z, yaw, prevStride, Math.sqrt(dFocus2), u.quality, moved, dt);
       } else if (m.lod === 0) setModelLod(m, 1);
       if (m.lod === 1 && dFocus2 > 60 * 60 && m.cast) setCast(m, false);

@@ -2,8 +2,8 @@
 // place that connects them to Game (players, swimmers, profiles, LandStore). Game calls: onJoin / onLeave / handle / step.
 import {
   COMBAT_C2S_TYPES, ISLANDS_C2S_TYPES, QUEST_C2S_TYPES, islandNear, playerLevel, rollLoot, saltbornLayout, normalizeWeapons, makeRng,
-  islandById, ISLANDS, islandLayout, caveSnakes, wraithSpawnPlan, wraithVariant, hushwaterSpawnPlan, primateSpawnPlan, wolfSpawnPlan, scaleEnemyDamage, KILLER_CROC_DOWN_FLAG, type ClientMessage, type ServerMessage,
-  CASTAWAY_DIALOGUE, CASTAWAY_NPCS, castawayOf, castawayPosition, SALTBORN_DIALOGUE, SALTBORN_NPCS, SALTBORN_QUESTS, npcPosition, VOYAGE, VOYAGE_CHAIN, VOYAGE_DIALOGUES, VOYAGE_NPCS, VOYAGE_QUESTS, VOYAGE_ZONE,
+  islandById, ISLANDS, islandLayout, caveSnakes, wraithSpawnPlan, wraithVariant, tigerSpawnPlan, hushwaterSpawnPlan, primateSpawnPlan, wolfSpawnPlan, scaleEnemyDamage, KILLER_CROC_DOWN_FLAG, type ClientMessage, type ServerMessage,
+  npcPlaceAt, tradeOfNpc, CASTAWAY_DIALOGUE, CASTAWAY_NPCS, castawayOf, castawayPosition, SALTBORN_DIALOGUE, SALTBORN_NPCS, SALTBORN_QUESTS, npcPosition, VOYAGE, VOYAGE_CHAIN, VOYAGE_DIALOGUES, VOYAGE_NPCS, VOYAGE_QUESTS, VOYAGE_ZONE,
   anchoragePos, activeChampionStep, countPrize, championSpot, voyageNpcPosition, stepByChampion, castCheck, rollCatch, spotById, VOYAGE_BAIT, bindOf, bindPointById, bindIslandAt, withBind, restPointById, voyageDay, withRest, withReadyDay, timerDue, VOYAGE_QUEST, VOYAGE_HULL_READY_FLAG, canPassStormWall, barrierPush, diveGateReason, stormWall, stormWallPush, STORM_WALL_NOTICE,
 } from '@ahoy/shared';
 import type { Game, Player } from './game.js';
@@ -47,6 +47,7 @@ export class IslandMod {
       npcs: [...SALTBORN_NPCS, ...VOYAGE_NPCS, ...CASTAWAY_NPCS],
       dialogues: [...SALTBORN_DIALOGUE, ...VOYAGE_DIALOGUES, ...CASTAWAY_DIALOGUE],
       positions: n => (castawayOf(n.id) ? castawayPosition(n.id) : VOYAGE_NPCS.some(v => v.id === n.id) ? voyageNpcPosition(n.id) : npcPosition(n)),
+      livePositions: (n, ms) => (tradeOfNpc(n) ? npcPlaceAt(n, ms) : npcPosition(n)),
       zones: [{ id: VOYAGE_ZONE.anchorage, x: anchorage.x, z: anchorage.z, radius: anchorage.radius }],
     });
     this.combat = new CombatSystem(worldCombatHost(game.world, game.land));
@@ -90,6 +91,7 @@ export class IslandMod {
     this.armHushwater();
     this.armPrimates();
     this.armWolves();
+    this.armTigers();
   }
 
   /** Whisper Steps' ghosts: roamers across the island and guards on the summit plaza (plan + numbers: shared wraith-spawns.ts / WRAITH_TUNING). */
@@ -135,6 +137,11 @@ export class IslandMod {
       }
       this.combat.spawn({ id: w.id, archetype: w.archetype, x, z, heading: w.heading, respawnSec: w.respawnSec, radius: w.leash, variant: { wander: w.wander } });
     }
+  }
+
+  /** The island tigers (plan + numbers: shared tiger-spawns.ts / TIGER_TUNING): they stalk, bite and spring, are easy to kill and drop tiger fangs that sell well. */
+  private armTigers(): void {
+    for (const t of tigerSpawnPlan()) this.combat.spawn({ id: t.id, archetype: 'tiger', x: t.x, z: t.z, heading: t.heading, respawnSec: t.respawnSec, radius: t.leash, variant: { wander: t.wander } });
   }
 
   /** Combat wildlife (separate from the decorative fauna): snakes in the caves, a boar defends each island's high ground. */

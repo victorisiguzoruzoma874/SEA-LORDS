@@ -101,8 +101,7 @@ describe('animation never breaks the model', () => {
         for (const { mesh } of m.parts) {
           const p = mesh.position, q = mesh.quaternion;
           expect(Number.isFinite(p.x + p.y + p.z + q.x + q.y + q.z + q.w), `${sp} ${state}`).toBe(true);
-          // The big game and the tall folk (WORLD_ANIMALS stand-ins) have joints further from the origin than the small animals.
-          expect(Math.hypot(p.x, p.y, p.z), sp).toBeLessThan(sp in WORLD_ANIMALS ? 4.5 : 2.5);
+          expect(Math.hypot(p.x, p.y, p.z), sp).toBeLessThan(sp in WORLD_ANIMALS ? 4.6 : 2.5); // the big game and the creatures stand taller than a person
         }
       }
       disposeAnimalModel(m);
