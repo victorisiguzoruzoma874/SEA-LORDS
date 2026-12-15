@@ -33,7 +33,7 @@ export function createShipViewer(): void {
   if (only && isShipDesign(only) && !designs.length) designs.push(only);
   const stats = SHIP_CLASSES[cls];
 
-  document.title = 'AHOY · Ship dock';
+  document.title = 'SEA LORDS · Ship dock';
   document.body.innerHTML = '';
   document.body.style.cssText = 'margin:0;background:#0f2530;overflow:hidden;font:13px system-ui,sans-serif;color:#f2e5c9';
   const info = document.createElement('div');

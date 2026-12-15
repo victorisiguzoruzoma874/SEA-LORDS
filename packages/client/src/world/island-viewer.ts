@@ -24,7 +24,7 @@ export function createIslandViewer(): void {
   const sky = composeAtmosphere(time, storm, 0);
   (window as unknown as { __ahoyAtmo: unknown }).__ahoyAtmo = { state: sky, lightning: { flash: 0 } };
 
-  document.title = `AHOY · ${def.name}`;
+  document.title = `SEA LORDS · ${def.name}`;
   document.body.innerHTML = '';
   document.body.style.cssText = 'margin:0;background:#0f2530;overflow:hidden;font:13px system-ui,sans-serif;color:#f2e5c9';
   const info = document.createElement('div');

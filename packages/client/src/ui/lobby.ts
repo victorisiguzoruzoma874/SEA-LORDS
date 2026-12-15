@@ -179,7 +179,7 @@ export class Lobby {
     this.wardrobe = opts.wardrobe;
 
     // ── Top bar: logo + resource chips ──
-    const top = h('header', 'lobby-top', null, h('h1', 'logo', null, 'AHOY'), this.chips.el);
+    const top = h('header', 'lobby-top', null, h('h1', 'logo', null, 'SEA LORDS'), this.chips.el);
 
     // ── Right edge: mode buttons ──
     const mode = (id: LobbyPanel, label: string, icon: string, extra?: Node) => {

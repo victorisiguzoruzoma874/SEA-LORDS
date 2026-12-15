@@ -19,7 +19,7 @@ export function createModelViewer(): void {
   const view = params.get('view') ?? 'three';
   const cols = Math.max(1, Number(params.get('cols') ?? Math.ceil(Math.sqrt(ids.length * 1.6))));
 
-  document.title = 'AHOY · Model yard';
+  document.title = 'SEA LORDS · Model yard';
   document.body.innerHTML = '';
   document.body.style.cssText = 'margin:0;background:#0f2530;overflow:hidden;font:12px system-ui,sans-serif;color:#f2e5c9';
   const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });

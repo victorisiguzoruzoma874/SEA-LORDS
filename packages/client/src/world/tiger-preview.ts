@@ -15,7 +15,7 @@ interface Dummy { mesh: THREE.Mesh; x: number; z: number; heading: number; speed
 
 export function createTigerPreview(): void {
   const params = new URLSearchParams(location.search);
-  document.title = 'AHOY · Tigers';
+  document.title = 'SEA LORDS · Tigers';
   document.body.innerHTML = '';
   document.body.style.cssText = 'margin:0;background:#9cc9e6;overflow:hidden;font:13px system-ui,sans-serif;color:#f2e5c9';
   const info = document.createElement('div');

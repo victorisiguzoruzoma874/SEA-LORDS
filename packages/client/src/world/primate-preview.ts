@@ -17,7 +17,7 @@ interface Lane { name: string; species: Species; speed: number; x: number; idle?
 
 export function createPrimatePreview(): void {
   const params = new URLSearchParams(location.search);
-  document.title = 'AHOY · Primates';
+  document.title = 'SEA LORDS · Primates';
   document.body.innerHTML = '';
   document.body.style.cssText = 'margin:0;background:#9cc9e6;overflow:hidden;font:13px system-ui,sans-serif;color:#f2e5c9';
   const info = document.createElement('div');
