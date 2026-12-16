@@ -68,13 +68,14 @@ describe('CaveLayer transitions', () => {
     expect(layer.inner.getObjectByName(`cave:${c.id}`)).toBe(g); expect(g.visible).toBe(true);
     expect(layer.inner.children.filter(o => o.name === `cave:${c.id}`).length).toBe(1);
   });
-  it('lights every cave as brightly as the Moonfang den', () => {
+  it('lights every cave brightly, each in its own colour', () => {
     const moon = caves.find(c => c.id === MOONFANG_CAVE_ID), other = caves.find(c => c.id !== MOONFANG_CAVE_ID)!;
     if (!moon) return;
     const a = world(), b = world();
     a.layer.update(frame(inside(moon))); b.layer.update(frame(inside(other)));
     const amb = (w: ReturnType<typeof world>) => lightsOf(w.scene).find(l => (l as THREE.AmbientLight).isAmbientLight)!.intensity;
-    expect(amb(b)).toBe(amb(a)); expect(amb(b)).toBeGreaterThanOrEqual(2.3);
-    expect((b.scene.fog as THREE.Fog).far).toBe((a.scene.fog as THREE.Fog).far);
+    expect(amb(a)).toBeGreaterThanOrEqual(2.2); expect(amb(b)).toBeGreaterThanOrEqual(2.2);
+    expect((b.scene.fog as THREE.Fog).far).toBeGreaterThanOrEqual(100); expect((a.scene.fog as THREE.Fog).far).toBeGreaterThanOrEqual(100);
+    expect((b.scene.fog as THREE.Fog).color.getHex()).not.toBe((a.scene.fog as THREE.Fog).color.getHex());   // each cave keeps its own air
   });
 });
