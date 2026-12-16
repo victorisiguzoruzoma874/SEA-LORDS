@@ -725,8 +725,8 @@ export class CaveLayer {
   private light(f: CaveFrame, it: Interior): void {
     const sc = this.scene, c = it.cave;
     for (const o of sc.children) if ((o as THREE.Light).isLight) (o as THREE.Light).intensity = 0;   // the sun means nothing down here (dimmed, never hidden: a changed light count would rebuild every shader)
-    // Fenrath's den is lit well enough to read the way in and fight in (a cool, natural grey-blue, not daylight); every other cave stays dark.
-    const bright = it.cave.id === MOONFANG_CAVE_ID;
+    // Every cave is lit the way Fenrath's den always was: well enough to read the way in and fight in (a cool, natural grey-blue, not daylight).
+    const bright = true;
     this.ambient.color.set(bright ? 0x9aa6c4 : 0x6a6c80); this.ambient.intensity = bright ? 2.3 : 0.9;
     if (sc.fog) { const fog = sc.fog as THREE.Fog; fog.color.set(bright ? 0x262a38 : 0x14110f); fog.near = bright ? 16 : 6; fog.far = bright ? 150 : 58; }
     if (sc.background instanceof THREE.Color) sc.background.set(bright ? 0x14161e : 0x0b0a09); else sc.background = new THREE.Color(bright ? 0x14161e : 0x0b0a09);
