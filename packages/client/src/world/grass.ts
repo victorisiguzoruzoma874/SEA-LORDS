@@ -12,6 +12,7 @@
 //    and the vertex shader shrinks clumps smoothly as their rank crosses the share at their own distance, widening the
 //    survivors, so density thins with distance without popping. Beyond the far radius the terrain colour carries on.
 //  * The blades sway with the island's wind (the same uniforms as the trees) and part around the player.
+import { bledCardTexture } from './texture-bleed';
 import * as THREE from 'three';
 import { hash, islandLayout, noise2, type IslandDef } from '@ahoy/shared';
 import type { Quality } from '../state/store';
@@ -129,12 +130,8 @@ export function grassTexture(): THREE.Texture {
     ctx.closePath();
     ctx.fill();
   }
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  tex.wrapS = THREE.ClampToEdgeWrapping; tex.wrapT = THREE.ClampToEdgeWrapping;
-  tex.anisotropy = ANISOTROPY;
-  bladeTex = tex;
-  return tex;
+  bladeTex = bledCardTexture(canvas, ANISOTROPY);   // transparent texels padded with the blade colour: no dark fringe / dim distant grass in the mips
+  return bladeTex;
 }
 
 // ───────── Material ─────────

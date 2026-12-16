@@ -160,6 +160,7 @@ export class Underwater {
   private q = new THREE.Quaternion();
   private e = new THREE.Euler();
   private tmpC = new THREE.Color();
+  private tmpP = new THREE.Vector3(); private tmpS = new THREE.Vector3();
   private detail = acquireDetailTexture();
   private lightU = { uCausMap: { value: this.detail as THREE.Texture }, uCausT: { value: 0 }, uCausAmt: { value: 1 } };
   private snow: THREE.Points;
@@ -421,7 +422,7 @@ export class Underwater {
     // Matrices every frame: rocks and corals are still, grass and kelp sway.
     const cnt = { rock: 0, coral: 0, grass: 0, kelp: 0 };
     for (const d of this.decor) {
-      const mesh = { rock: this.rocks, coral: this.corals, grass: this.grass, kelp: this.kelp }[d.kind];
+      const mesh = d.kind === 'rock' ? this.rocks : d.kind === 'coral' ? this.corals : d.kind === 'grass' ? this.grass : this.kelp;   // (no per-item object: this loop runs every frame)
       if (!mesh) continue;
       const i = cnt[d.kind]++;
       if (i >= mesh.count) continue;
@@ -429,7 +430,7 @@ export class Underwater {
       this.e.set(sway, d.r, sway * 0.6);
       this.q.setFromEuler(this.e);
       const sy = d.kind === 'kelp' ? d.s * (1 + hash01(Math.round(d.x), Math.round(d.z), 3) * 0.8) : d.kind === 'rock' ? d.s * 0.7 : d.s;
-      this.m.compose(new THREE.Vector3(d.x, d.y + (d.kind === 'rock' ? d.s * 0.15 : -0.05), d.z), this.q, new THREE.Vector3(d.s, sy, d.s));
+      this.m.compose(this.tmpP.set(d.x, d.y + (d.kind === 'rock' ? d.s * 0.15 : -0.05), d.z), this.q, this.tmpS.set(d.s, sy, d.s));
       mesh.setMatrixAt(i, this.m);
     }
     for (const m of [this.rocks, this.corals, this.grass, this.kelp]) if (m) m.instanceMatrix.needsUpdate = true;
