@@ -593,7 +593,8 @@ export function sailPatternTexture(pattern: SailPattern, base: string, accent: s
   const tex = new THREE.DataTexture(data, S, S, THREE.RGBAFormat);
   // THREE.Color holds linear values: the bytes above are linear, so leave the colour space linear.
   tex.magFilter = THREE.LinearFilter;
-  tex.minFilter = THREE.LinearFilter;
+  // Hard-edged stripes / crosses / chevrons: without mips they crawl and shimmer on a sail seen from far away (and at a grazing angle). 64 px: the mip chain costs nothing.
+  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.anisotropy = 4;
   tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
   tex.needsUpdate = true;
   patternCache.set(key, tex);

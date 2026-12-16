@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import type { CharacterRole, FactionId } from '@ahoy/shared';
 import { createFolk, type FolkAct, type FolkFigure } from '../folk';
 import { canLoadWorldModels, loadWorldModel, worldModelReady, type WorldModelId } from '../model-library';
+import { Damped } from '../anim-blend';
 import { AxeCaptain } from './axe-captain';
 import { createCharacter, type Character, type CharacterOptions, type CombatProp, type Pose } from './index';
 
@@ -73,13 +74,16 @@ class ModelCharacter implements Character {
   private fade = 1;
   private disposed = false;
   private shown: Pose | null = null;
+  /** What the model's body does for the pose on show, and the critically damped tilt / sink that eases it there (a knock-down falls over instead of snapping flat). */
+  private stand: PoseStandIn = { act: 'idle', ...UP };
+  private ep = new Damped(0); private ey = new Damped(0); private ez = new Damped(0); private eased = false;
   /** The code-built figure (not the model) is on screen, for a pose only it can play. */
   private figureShown = false;
   /** This figure's own copies of the shared model materials, made only while it is faded or highlighted. */
   private mine = new Map<THREE.Material, THREE.MeshStandardMaterial>();
   private shared = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
 
-  constructor(private readonly inner: Character, private readonly modelId: WorldModelId) {
+  constructor(private readonly inner: Character, private readonly modelId: WorldModelId, private readonly seed = 0.5) {
     this.height = inner.height;
     this.root.add(inner.root);
     if (worldModelReady(modelId)) this.adopt();
@@ -88,13 +92,13 @@ class ModelCharacter implements Character {
 
   /** The model has loaded: it takes over from the code-built figure. */
   private adopt(): void {
-    const fig = createFolk(this.modelId, Math.random());
+    const fig = createFolk(this.modelId, this.seed);
     if (!fig) return;
     fig.root.traverse(o => { o.userData.skipAutoShadow = true; if (o instanceof THREE.Mesh) this.shared.set(o, o.material); });
     this.inner.root.visible = this.figureShown;
     this.root.add(fig.root);
     this.fig = fig;
-    this.shown = null;
+    this.shown = null; this.eased = false;
     this.restyle();
   }
 
@@ -119,15 +123,13 @@ class ModelCharacter implements Character {
     const figureShows = FIGURE_POSES.has(pose);
     if (figureShows !== this.figureShown) { this.figureShown = figureShows; this.restyle(); }
     if (figureShows) { this.inner.update(dt, t); return; }
-    if (pose !== this.shown) {
-      this.shown = pose;
-      const s = poseStandIn(pose, fig.height);
-      fig.setAct(s.act);
-      fig.root.rotation.x = s.pitch;
-      fig.root.position.set(0, s.y, s.z);
-    }
-    // Treading water bobs; everything else is the clip's own motion.
-    if (pose === 'tread' || pose === 'swim') fig.root.position.y = poseStandIn(pose, fig.height).y + 0.05 * Math.sin(t * 2.4);
+    if (pose !== this.shown) { this.shown = pose; this.stand = poseStandIn(pose, fig.height); fig.setAct(this.stand.act); }
+    // Tilt and sink ease to the pose (fast for a fall, a little slower otherwise); treading water bobs on top; everything else is the clip's own motion.
+    const s = this.stand, bob = pose === 'tread' || pose === 'swim' ? 0.05 * Math.sin(t * 2.4) : 0;
+    if (!this.eased) { this.eased = true; this.ep.snap(s.pitch); this.ey.snap(s.y + bob); this.ez.snap(s.z); }
+    const w = pose === 'fall' || pose === 'defeated' ? 15 : 9;
+    fig.root.rotation.x = this.ep.update(s.pitch, w, dt);
+    fig.root.position.set(0, this.ey.update(s.y + bob, w, dt), this.ez.update(s.z, w, dt));
     fig.update(dt, t);
   }
 
@@ -176,5 +178,5 @@ class ModelCharacter implements Character {
 export function createCrewCharacter(opts: CharacterOptions, model?: WorldModelId): Character {
   const inner = createCharacter(opts);
   if (inner instanceof AxeCaptain || !canLoadWorldModels()) return inner;   // the Axe Captain is a finished model of his own
-  return new ModelCharacter(inner, model ?? crewModel(opts.role, opts.owner, opts.look));
+  return new ModelCharacter(inner, model ?? crewModel(opts.role, opts.owner, opts.look), (Math.imul(opts.look ^ (opts.look >>> 13), 2246822519) >>> 0) / 4294967296);
 }

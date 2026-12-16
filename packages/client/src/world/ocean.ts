@@ -320,6 +320,8 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
+  // Ordered-noise dither (interleaved gradient noise, +-0.5/255): breaks 8-bit banding in the smooth gradient. Static, so it cannot shimmer.
+  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * (1.0 / 255.0);
 }
 `;
 

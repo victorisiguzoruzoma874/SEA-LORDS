@@ -2,6 +2,7 @@
 // Each is a transparent card holding a spray of leaves (or a pine sprig): grey-green values with veins, edge darkening and
 // a gentle light-to-dark sweep, so the forest's per-tree tint colours it and the card reads as many leaves, not a flat sheet.
 // The leaves material alpha-tests them. In Node (tests, the server) there is no canvas and these return null.
+import { bledCardTexture } from './texture-bleed';
 import * as THREE from 'three';
 import type { TreeKind } from '@ahoy/shared';
 import { ANISOTROPY } from './quality';
@@ -81,8 +82,7 @@ export function leafTexture(kind: TreeKind): THREE.Texture | null {
   if (kind === 'pine') needleSprig(ctx, 77);
   else if (kind === 'bush') sprig(ctx, 91, 13, [34, 58], 0.5, true);
   else sprig(ctx, 63, 9, [52, 84], 0.46, false);
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = ANISOTROPY; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter;
+  const tex = bledCardTexture(canvas, ANISOTROPY);   // transparent texels padded with the leaf colour: far canopies keep their colour in the mips
   cache.set(kind, tex);
   return tex;
 }

@@ -13,7 +13,10 @@ void main() {
   vColor = aColor;
   vAlpha = aAlpha;
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
-  gl_PointSize = clamp(aSize * uScale / max(-mv.z, 0.1), 1.0, 256.0);
+  float raw = aSize * uScale / max(-mv.z, 0.1);
+  gl_PointSize = clamp(raw, 1.0, 256.0);
+  // A particle smaller than a pixel is still drawn one pixel wide: fade it by its true area so distant specks stop sparkling.
+  vAlpha *= clamp(raw * raw, 0.0, 1.0);
   gl_Position = projectionMatrix * mv;
 }
 `;
@@ -111,7 +114,7 @@ export class ParticleSystem {
     this.grav[i] = o.gravity ?? 0;
     this.drag[i] = o.drag ?? 0;
     this.floor[i] = o.floor ?? -1e9;
-    this.size[i] = o.size; this.alpha[i] = this.a0[i];
+    this.size[i] = o.size; this.alpha[i] = 0;   // (starts invisible: a spawn after this frame's update must not flash at full alpha for one frame)
   }
 
   update(dt: number): void {

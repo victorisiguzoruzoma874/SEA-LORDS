@@ -187,6 +187,9 @@ void main() {
   #include <colorspace_fragment>
   // Horizon seam fix: at and below the horizon the sky IS the fog colour; the blend climbs higher in low visibility.
   gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor, 1.0 - smoothstep(0.0, mix(0.035, 0.5, uHaze), y));
+
+  // Ordered-noise dither (interleaved gradient noise, +-0.5/255): breaks 8-bit banding in the smooth gradient. Static, so it cannot shimmer.
+  gl_FragColor.rgb += (fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))) - 0.5) * (1.0 / 255.0);
 }
 `;
 

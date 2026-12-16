@@ -6,6 +6,7 @@
 // every model: feet on y = 0, centred on the origin in x / z, facing +Z, and exactly `size` metres along `fit`.
 // Everything here is OPTIONAL at run time: in Node (tests, the server) and where a file fails to load, callers keep
 // their code-built shapes, so nothing here may throw into the render loop.
+import { LOCOMOTION_CLIPS, fadeFor, phaseMatchedTime } from './anim-blend';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
@@ -196,7 +197,7 @@ export function worldModelNow(id: WorldModelId): WorldModelInstance | null {
   const t = ready.get(id);
   if (!t || !enabled) return null;
   const root = (t.rigged ? cloneSkinned(t.scene) : t.scene.clone(true)) as THREE.Group;
-  let mixer: THREE.AnimationMixer | null = null, current: THREE.AnimationAction | null = null;
+  let mixer: THREE.AnimationMixer | null = null, current: THREE.AnimationAction | null = null, currentName: string | null = null;
   const actions = new Map<string, THREE.AnimationAction>();
   if (t.rigged) {
     mixer = new THREE.AnimationMixer(root);
@@ -204,12 +205,14 @@ export function worldModelNow(id: WorldModelId): WorldModelInstance | null {
   }
   return {
     id, root, size: t.size.clone(), clips: t.clips.map(c => c.name),
-    play(name, fade = 0.25) {
+    play(name, fade) {
       const next = actions.get(name);
       if (!next || next === current) return;
       next.reset().setEffectiveWeight(1).play();
-      if (current) current.crossFadeTo(next, fade, false);
-      current = next;
+      // Walk <-> run <-> walk-look share a foot cycle: start the new clip at the same phase so the feet do not hop; every pair gets its own fade length.
+      if (current && currentName && LOCOMOTION_CLIPS.has(currentName) && LOCOMOTION_CLIPS.has(name)) next.time = phaseMatchedTime(current.time, current.getClip().duration, next.getClip().duration);
+      if (current) current.crossFadeTo(next, fade ?? fadeFor(currentName, name), false);
+      current = next; currentName = name;
     },
     update(dt) { mixer?.update(dt); },
     setSpeed(k) { if (mixer) mixer.timeScale = k; },
