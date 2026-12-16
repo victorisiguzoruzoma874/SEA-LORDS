@@ -57,6 +57,17 @@ export function shakeAt(t: number): number {
   return Math.min(0.9, s);
 }
 
+/** The entrance's gathering power, 0..1: light swirls into the mound as he rises (slow start, eased ramp to the last heave), released as he stands. */
+export function entranceCharge(t: number): number { return smooth(0.5, ERUPT_SECONDS - 0.7, t) * (1 - smooth(ERUPT_SECONDS - 0.7, ERUPT_SECONDS + 0.3, t)); }
+/** The red flare of the roar's peak, 0..1: climbs into the last heave and dies away over ~1 s after. */
+export function entranceFlare(t: number): number { const p = HEAVES[HEAVES.length - 1]!.t; return smooth(p - 0.5, p, t) * (1 - smooth(p, p + 1.2, t)); }
+/** Indices of the HEAVES passed in (prevT, t]; a jump over several (late joiner, long frame) reports each once, in order. */
+export function heavesCrossed(prevT: number, t: number): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < HEAVES.length; i++) if (prevT < HEAVES[i]!.t && t >= HEAVES[i]!.t) out.push(i);
+  return out;
+}
+
 /** After the fight: the ground only trembles for a moment as he dies. */
 export function defeatShakeAt(t: number): number { return t < 0 || t > 3 ? 0 : 0.35 * (1 - t / 3) * (1 - t / 3); }
 

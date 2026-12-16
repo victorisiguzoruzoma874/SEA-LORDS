@@ -72,9 +72,13 @@ describe('pickAttack: distance-aware choice', () => {
     expect(ranged / 400).toBeLessThan(0.3); expect(ranged).toBeGreaterThan(0); expect(seen.size).toBeGreaterThanOrEqual(def === E ? 2 : 3);   // (the Empress's phase 1 melee list is just the orbs)
     for (let i = 0; i < 100; i++) expect(pickAttack(st(def, { pick: i, rangedCd: 3 }), def, near).id).not.toBe(id);
   });
-  it('the old captain (no ranged skill) is unchanged: a plain cycle of its list, whatever the distance', () => {
-    const ctx = ctxAt(40, lcg(1)); const ids = [0, 1, 2, 3].map(i => pickAttack(st(C, { pick: i }), C, ctx).id);
+  it('the Wreck Captain stands still: without a ctx it is a plain cycle of his melee list, and a kiter far away draws the drowned guns', () => {
+    const ids = [0, 1, 2, 3].map(i => pickAttack(st(C, { pick: i }), C).id);
     expect(ids).toEqual(['cleave', 'slam', 'cleave', 'slam']);
+    const far = ctxAt(40, lcg(1)); let guns = 0;
+    for (let i = 0; i < 40; i++) { const p = pickAttack(st(C, { pick: i }), C, far); if (p.ranged) { guns++; expect(p.id).toBe('ghost_broadside'); } }
+    expect(guns).toBeGreaterThan(15);
+    expect(pickAttack(st(C, { pick: 1, rangedCd: 2 }), C, far)).toEqual({ id: null, ranged: false });   // cooling down: he waits
   });
   it('without a ctx there is no distance: the melee cycle', () => {
     expect(pickAttack(st(G), G).id).toBe('overhead_slam');
@@ -135,7 +139,8 @@ describe('validateBossData: movement and ranged skills', () => {
     expect([E, G, K, F].map(b => b.move!.speed)).toEqual([3.5, 3.2, 3, 4.4]);
     expect([E, G, K, F].map(b => b.ranged)).toEqual(['feather_volley', 'acid_spit', 'boulder_hurl', 'moon_lance']);
     expect(new Set([E, G, K, F].map(b => b.ranged)).size).toBe(4);
-    expect((C as BossDef).move).toBeUndefined(); expect((C as BossDef).ranged).toBeUndefined();
+    expect((C as BossDef).move).toBeUndefined();   // the Wreck Captain still stands his ground, but now answers a kiter with the drowned guns
+    expect((C as BossDef).ranged).toBe('ghost_broadside'); expect((C.attacks as Record<string, BossAttack>).ghost_broadside.marks).toBeTruthy();
     expect(BOSSES).toContain(C);
   });
   it('catches bad data', () => {

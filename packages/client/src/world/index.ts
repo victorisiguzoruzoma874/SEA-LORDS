@@ -48,6 +48,7 @@ import { CutsceneStage } from './cutscene-stage';
 import { clearFor, introFor, markCutsceneSeen, seenCutscenes } from './cutscenes';
 import { CutsceneOverlay } from '../ui/cutscene';
 import { feedPitMessage } from './pit-eruption';
+import { feedCaptainMessage } from './captain-view';
 import { keyMatches } from '../state/controls';
 
 const FOV = 55;
@@ -98,6 +99,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   islands.setQuality(quality.quality);
   const caves = new CaveLayer(scene, () => quality.quality); // island cave entrances + interiors (caves.ts)
   caves.subscribe = (cb) => store.onMessage(cb as Parameters<typeof store.onMessage>[0]); // the Empress (empress-view.ts) listens for isl_boss
+  store.onMessage(feedCaptainMessage); // the Wreck Captain's view (captain-view.ts) listens for isl_boss about him
   store.onMessage(feedPitMessage); // the Mound's eruption (pit-eruption.ts) listens for isl_boss about the Mound King
   const underwater = new Underwater(scene);
   // Island animals (shared fauna.ts positions, animated here).

@@ -19,8 +19,8 @@ export function comboStep(comboIndex: number, comboLength: number): 0 | 1 | 2 {
   return comboIndex % 2 === 0 ? 0 : 1;
 }
 
-/** [core, edge] colours per step: cyan-white, gold, magenta-white. */
-export const STEP_COLORS: readonly (readonly [number, number])[] = [[0xeafcff, 0x2fd0ff], [0xfff3c4, 0xffb020], [0xffe6fa, 0xff3fd0]];
+/** [core, edge] colours per step: cyan with a gold-white-hot core, gold, magenta; every core is near-white gold so the cut burns hot in the middle. */
+export const STEP_COLORS: readonly (readonly [number, number])[] = [[0xf4fdff, 0x2fd0ff], [0xfff6d0, 0xffb020], [0xfff0ec, 0xff3fd0]];
 
 export interface SlashStyle {
   step: 0 | 1 | 2; core: number; edge: number;

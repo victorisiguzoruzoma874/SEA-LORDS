@@ -93,3 +93,18 @@ describe('Fenrath: moon lance (ranged skill)', () => {
     expect(count(make('low').v)).toBe(0); expect(count(make('high').v)).toBe(2);
   });
 });
+
+describe('MoonfangView entrance (the 4 s rise)', () => {
+  it('builds a rumble that peaks after the awakening, ignites the eyes smoothly and ends clean on every quality', () => {
+    for (const q of ['low', 'medium', 'high'] as const) {
+      const { v, shakes, tick } = make(q);
+      v.onMessage(msg({ t: 'telegraph', attack: 'intro', seconds: 4, radius: 0, cue: '' }));
+      const seen: number[] = [];
+      for (let i = 0; i < 4.4 / 0.2; i++) { shakes.length = 0; tick(0.2); seen.push(shakes.length ? Math.max(...shakes) : 0); }
+      expect(seen.every(Number.isFinite)).toBe(true);
+      expect(seen[1]!).toBeLessThan(seen[Math.floor(seen.length * 0.8)]!);   // the rumble builds
+      expect((v as unknown as { entr: unknown }).entr).toBeNull();             // and is gone once the rise is over
+      v.dispose();
+    }
+  });
+});

@@ -88,12 +88,15 @@ export const BOSS_WRECK_CAPTAIN = {
     cleave: { id: 'cleave', telegraph: 0.9, radius: 3, damage: 14, recover: 1.4, cue: 'He winds up a wide sweep.' },
     slam: { id: 'slam', telegraph: 1.4, radius: 5, damage: 22, recover: 2.2, cue: 'He lifts the anchor overhead: the deck cracks.' },
     tide_surge: { id: 'tide_surge', telegraph: 1.8, radius: 9, damage: 18, recover: 2.6, cue: 'The hold floods: climb the rigging.' },
+    /** His ranged skill: ghost guns of the drowned fleet roll out of the mist and fire at your spots (3 'lock' marks; nobody in reach of him is safe from it). */
+    ghost_broadside: { id: 'ghost_broadside', telegraph: 1.5, radius: 2.8, damage: 13, recover: 2.0, cue: 'Ghostly cannons roll out of the mist: get off the marks.', marks: { kind: 'lock', count: 3 } },
   } as Record<string, BossAttack>,
   phases: [
-    { id: 1, below: 1, attacks: ['cleave', 'slam'], cue: 'Phase 1: the captain fights with blade and anchor.' },
-    { id: 2, below: 0.6, attacks: ['cleave', 'slam'], cue: 'Phase 2: he fights harder with blade and anchor.' },
-    { id: 3, below: 0.3, attacks: ['slam', 'cleave', 'tide_surge'], cue: 'Phase 3: the wreck begins to flood.' },
+    { id: 1, below: 1, attacks: ['cleave', 'slam', 'ghost_broadside'], cue: 'Phase 1: the captain fights with blade and anchor.' },
+    { id: 2, below: 0.6, attacks: ['cleave', 'slam', 'ghost_broadside'], cue: 'Phase 2: he fights harder with blade and anchor, and the drowned guns answer.' },
+    { id: 3, below: 0.3, attacks: ['slam', 'cleave', 'tide_surge', 'ghost_broadside'], cue: 'Phase 3: the wreck begins to flood.' },
   ] as BossPhase[],
+  ranged: 'ghost_broadside', reach: 6,
   /** Brief stagger (s) on phase change: the boss cannot attack and takes full damage. */
   phaseStagger: 2,
   reward: {

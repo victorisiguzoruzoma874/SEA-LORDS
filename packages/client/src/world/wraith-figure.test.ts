@@ -53,10 +53,10 @@ describe('EmpressView', () => {
     const cam = new THREE.PerspectiveCamera(), ax = v.anchor.x, az = v.anchor.z;
     const send = (event: unknown, o: Record<string, unknown> = {}) => msgs[0]({ t: 'isl_boss', boss: 'boss_blackwing_empress', event, hp: 360, maxHp: 360, phase: 1, x: ax, z: az, ...o });
     send({ t: 'telegraph', attack: 'intro', seconds: 2, radius: 0, cue: '' }); v.update(0, 0.016, null, cam);
-    let last = v.group.position.x, maxStep = 0;
+    let last = v.body.position.x, maxStep = 0;
     for (let i = 0; i < 300; i++) {
       const t = i * 0.016; if (i % 12 === 0) send({ t: 'pos', yaw: Math.PI / 2, speed: 3.5 }, { x: ax + 3.5 * t, z: az });
-      v.update(t, 0.016, null, cam); maxStep = Math.max(maxStep, Math.abs(v.group.position.x - last)); last = v.group.position.x;
+      v.update(t, 0.016, null, cam); maxStep = Math.max(maxStep, Math.abs(v.body.position.x - last)); last = v.body.position.x;
     }
     expect(last - ax).toBeGreaterThan(12); expect(maxStep).toBeLessThan(0.2);
     const priv = v as unknown as { moveW: number; hitFlash: { active: boolean }; feathers: { on: boolean; mesh: THREE.Mesh }[]; spikes: { on: boolean }[]; sigils: { on: boolean }[]; orbs: { stage: string }[] };
@@ -66,9 +66,9 @@ describe('EmpressView', () => {
     send({ t: 'telegraph', attack: 'feather_volley', seconds: 1.4, radius: 1.6, rMark: 1.6, marks, cue: '' }, { x: ax + 3.5 * 4.8 });
     for (let i = 0; i < 20; i++) v.update(5 + i * 0.016, 0.016, null, cam);
     expect(priv.sigils.filter(s => s.on)).toHaveLength(5); expect(priv.orbs.every(o => o.stage === 'off')).toBe(true);   // sigils, but no light orbs
+    for (let i = 20; i < 83; i++) v.update(5 + i * 0.016, 0.016, null, cam);   // the rest of the 1.4 s telegraph: the shards leave the staff on their own clock and are in the air at the strike
+    expect((v as unknown as { fx: { live(): { bolts: number } } }).fx.live().bolts).toBeGreaterThan(0);   // (kit bolts, flying)
     send({ t: 'strike', attack: 'feather_volley', radius: 1.6, damage: 9, rMark: 1.6, marks }, { x: ax + 3.5 * 4.8 });
-    for (let i = 0; i < 8; i++) v.update(6 + i * 0.016, 0.016, null, cam);
-    expect(priv.feathers.filter(f => f.on).length).toBe(5);
     for (let i = 0; i < 40; i++) v.update(7 + i * 0.016, 0.016, null, cam);
     expect(priv.spikes.some(s => s.on)).toBe(true); expect(priv.feathers.some(f => f.on)).toBe(false);
     v.dispose();
@@ -86,13 +86,13 @@ describe('EmpressView staff slam', () => {
     const landing = { x: ax + 8, z: az + 3, radius: 6.5 }, marks = [{ x: ax + 6, z: az + 1 }, { x: ax + 9, z: az + 4 }, landing];
     send({ t: 'telegraph', attack: 'intro', seconds: 2, radius: 0, cue: '' });
     let t = 0; const step = (n: number) => { for (let i = 0; i < n; i++) { v.update(t, 0.016, null, cam); t += 0.016; } };
-    step(60);
+    step(60 + 160);   // the entrance and its rumble settle
     const priv = v as unknown as { slam: { struck: boolean } | null; pillars: { on: boolean }[]; cracks: { on: boolean }[]; sigils: { on: boolean }[]; bursts: { on: boolean }[]; sparkLife: Float32Array; pose: { lift: number } };
-    const x0 = v.group.position.x;
+    const x0 = v.body.position.x; shakes.length = 0;   // (the entrance rumbles; the slam's own gather must not)
     send({ t: 'telegraph', attack: 'staff_slam', seconds: 1.7, radius: 2.6, rMark: 2.6, marks, landing, cue: '' });
     expect(priv.slam).not.toBeNull(); expect(priv.sigils.filter(s => s.on).length).toBe(3);
     step(Math.round(1.0 / 0.016));
-    expect(v.group.position.x - x0).toBeGreaterThan(2);   // she has floated toward the landing
+    expect(v.body.position.x - x0).toBeGreaterThan(2);   // she has floated toward the landing
     expect(priv.pose.lift).toBeGreaterThan(1);              // and risen with the staff
     expect(shakes.length).toBe(0);                          // no shake before the blow
     step(Math.round(0.7 / 0.016));
@@ -103,7 +103,7 @@ describe('EmpressView staff slam', () => {
     expect(Array.from(priv.sparkLife).some(l => l > 0)).toBe(true);
     step(Math.round(3 / 0.016));
     expect(priv.slam).toBeNull();                           // recovered
-    expect(Math.abs(v.group.position.x - ax)).toBeLessThan(3);   // back at her place
+    expect(Math.abs(v.body.position.x - ax)).toBeLessThan(3);   // back at her place
     v.dispose();
   });
 });

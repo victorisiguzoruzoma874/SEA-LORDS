@@ -86,3 +86,21 @@ describe('shake bus', () => {
     b.set('a', 0.5); b.clear(); expect(b.level(0.01)).toBe(0);
   });
 });
+
+import { entranceCharge, entranceFlare, heavesCrossed, ERUPT_SECONDS as ERUPT_T, HEAVES as HEAVES_T } from './pit-timeline';
+describe('entrance timing', () => {
+  it('the charge ramps smoothly from nothing, peaks late, and is released by the time he stands', () => {
+    expect(entranceCharge(0)).toBe(0); expect(entranceCharge(0.5)).toBe(0);
+    let prev = 0; for (let t = 0.5; t <= ERUPT_T - 0.7; t += 0.1) { const c = entranceCharge(t); expect(c).toBeGreaterThanOrEqual(prev - 1e-9); expect(c - prev).toBeLessThan(0.08); prev = c; }
+    expect(entranceCharge(ERUPT_T - 0.7)).toBeCloseTo(1, 5); expect(entranceCharge(ERUPT_T + 0.3)).toBeCloseTo(0, 5);
+  });
+  it('the red flare peaks exactly at the last heave and fades both ways', () => {
+    const p = HEAVES_T[HEAVES_T.length - 1]!.t;
+    expect(entranceFlare(p)).toBeCloseTo(1, 5); expect(entranceFlare(p - 0.6)).toBe(0); expect(entranceFlare(p + 1.3)).toBe(0);
+    expect(entranceFlare(p - 0.2)).toBeLessThan(1); expect(entranceFlare(p + 0.4)).toBeLessThan(1);
+  });
+  it('each heave is reported once, in order, even across a big jump', () => {
+    expect(heavesCrossed(0, 0.9)).toEqual([]); expect(heavesCrossed(0.9, 1.0)).toEqual([0]); expect(heavesCrossed(1.0, 1.1)).toEqual([]);
+    expect(heavesCrossed(0, 99)).toEqual(HEAVES_T.map((_, i) => i)); expect(heavesCrossed(3, 5)).toEqual([2, 3]);
+  });
+});

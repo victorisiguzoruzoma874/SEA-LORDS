@@ -3,13 +3,14 @@
 //   onEnemies(views) for each EnemyView snapshot in interest      update(dt, t)  every frame
 // and mounts `enemies.group` in the scene and `hud.el` over the canvas (if a `project` function is given).
 // On-foot input reaches `controller` through handleCombatKey / handleCombatPointer (ahoy-eb's setCombatHandler).
-import { weaponDef, type WeaponId, type WeaponDef, type CombatEvent, type SwingEvent, type CombatIntent, type CombatResult, type EnemyView, type WeaponFamily, type HitEvent } from '@ahoy/shared';
+import { ENEMIES, weaponDef, type WeaponId, type WeaponDef, type CombatEvent, type SwingEvent, type CombatIntent, type CombatResult, type EnemyView, type WeaponFamily, type HitEvent } from '@ahoy/shared';
 import type { Character } from './characters';
 import type { Quality } from '../state/store';
 import { addHitFeedback, attackClip, newFx, propOf, reactionClip, stepFx, timeScale } from './combat-anim';
 import { CombatController, SHEATHE_AFTER_SEC, installCombat } from './combat-input';
 import { CombatHud, hudItems, type Project } from './combat-hud';
 import { EnemyViews } from './enemies-view';
+import { isHeavy } from './hit-fx-plan';
 import { shakeFalloff } from './hushwater-fight';
 
 export interface CombatClientOpts {
@@ -87,7 +88,7 @@ export class CombatClient {
       if (ev.t !== 'combat_hit') continue;
       const victimIsMe = ev.targetId === me;
       const pos = victimIsMe ? this.o.walker() : this.enemies.position(ev.targetId);
-      if (pos) addHitFeedback(this.fx, ev, pos, ev.attackerId === me, victimIsMe);
+      if (pos) { const w0 = ev.weapon ? weaponDef(ev.weapon) : null, ev0 = !victimIsMe ? this.enemies.views().find((v) => v.id === ev.targetId) : undefined; addHitFeedback(this.fx, ev, pos, ev.attackerId === me, victimIsMe, w0?.tier ?? 1, !!ev0 && isHeavy(ev0.archetype, ENEMIES[ev0.archetype]?.kit.scale ?? 1)); }
       const hw = ev.weapon ? weaponDef(ev.weapon) : null;
       if (hw && hw.kind === 'melee' && (ev.damage > 0 || ev.blocked || ev.parried)) this.onMeleeHit?.(ev, hw, ev.attackerId === me);
       if (victimIsMe) { const r = reactionClip(ev); if (r && !r.hold) this.o.local()?.play(r.pose, r.sec); }
