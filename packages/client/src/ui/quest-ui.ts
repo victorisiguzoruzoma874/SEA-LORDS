@@ -63,14 +63,12 @@ export class QuestUI {
   announce(effects: QuestEffect[]): void {
     const lines: string[] = [];
     for (const e of effects) {
-      if (e.t === 'quest_started') lines.push('New quest: ' + (this.world.defs.get(e.quest)?.name ?? e.quest));
-      else if (e.t === 'objective_done') lines.push('Objective complete');
-      else if (e.t === 'quest_completed') lines.push('Quest complete: ' + (this.world.defs.get(e.quest)?.name ?? e.quest));
-      else if (e.t === 'gold') lines.push(`+${e.amount} gold`);
+      // Only what was earned: quest starts / objective ticks are not rewards and stay silent.
+      if (e.t === 'gold' && e.amount > 0) lines.push(`+${e.amount} gold`);
       else if (e.t === 'item' && e.qty > 0) lines.push(`+${e.qty} ${this.names.item(e.item)}`);
     }
     if (!lines.length) return;
-    if (!NOTIFICATIONS.enabled) return;
+    if (!NOTIFICATIONS.enabled && !NOTIFICATIONS.rewards) return;
     setText(this.toast, lines.slice(0, 3).join(' · '));
     this.toast.hidden = false;
     clearTimeout(this.toastTimer);

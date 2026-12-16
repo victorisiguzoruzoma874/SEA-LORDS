@@ -276,6 +276,7 @@ export interface PlayerProfile {
   materials: number;         // banked crafting materials
   ownedShips: ShipClassId[]; // always includes 'light_skiff'
   ammoPacks: number;         // packs bought in lobby, consumed on next launch
+  npcRecruits: number;       // NPC sailors hired (and paid for) in the shipyard, joining the next launch
   reputation: number;
   /** Total XP this war (player level derives from it — rules/progression.ts). Resets each war (§11.2). */
   xp: number;

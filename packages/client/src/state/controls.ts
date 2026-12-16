@@ -26,12 +26,15 @@ export interface ActionDef {
   rebindable?: boolean;
   /** Accepts Shift (sprint). */
   modifier?: boolean;
-  /** Accepts 1-5 / numpad 1-5 (weapon slots). */
+  /** Accepts 1-5 / numpad 1-5 (weapon slots, ship stations). */
   digits?: boolean;
+  /** Reserved keys this action may still take (Chat keeps Enter). */
+  free?: readonly string[];
 }
 
 const A = (id: string, label: string, group: string, contexts: readonly Context[], def: string, more: Partial<ActionDef> = {}): ActionDef => ({ id, label, group, contexts, def, ...more });
 const ALL: readonly Context[] = ['onfoot', 'ship', 'water'];
+const station = (n: number) => A(`ship.station${n}`, `Station / boarding action ${n}`, 'Ship', ['ship'], `Digit${n}`, { digits: true });
 const slot = (n: number) => A(`onfoot.slot${n}`, `Weapon slot ${n}`, 'Combat', ['onfoot'], `Digit${n}`, { digits: true });
 
 export const ACTIONS: readonly ActionDef[] = [
@@ -45,7 +48,9 @@ export const ACTIONS: readonly ActionDef[] = [
   A('onfoot.attack', 'Attack / fire', 'Combat', ['onfoot'], 'KeyF'),
   A('onfoot.guard', 'Guard / block', 'Combat', ['onfoot'], 'KeyQ'),
   A('onfoot.reload', 'Reload', 'Combat', ['onfoot'], 'KeyR'),
-  A('onfoot.draw', 'Draw / sheathe weapon', 'Combat', ['onfoot'], 'KeyX'),
+  A('onfoot.draw', 'Draw / sheathe weapon', 'Combat', ['onfoot'], 'KeyZ'),
+  A('cam.shoulder', 'Switch camera shoulder', 'Camera', ['onfoot'], 'KeyX'),
+  A('cam.freelook', 'Free-look (hold)', 'Camera', ALL, 'AltLeft', { rebindable: false }),
   A('onfoot.next', 'Next weapon', 'Combat', ['onfoot'], 'BracketRight'),
   A('onfoot.prev', 'Previous weapon', 'Combat', ['onfoot'], 'BracketLeft'),
   slot(1), slot(2), slot(3), slot(4), slot(5),
@@ -54,6 +59,7 @@ export const ACTIONS: readonly ActionDef[] = [
   A('ship.starboard', 'Fire starboard broadside', 'Ship', ['ship'], 'KeyE'),
   A('ship.bow', 'Fire bow cannon', 'Ship', ['ship'], 'Space'),
   A('ship.primary', 'Use / jump overboard / climb', 'Ship', ['ship', 'water'], 'KeyF'),
+  station(1), station(2), station(3), station(4), station(5),
   A('ship.view', 'On-board view', 'Ship', ['ship'], 'KeyV'),
   A('ship.dock', 'Moor / cast off', 'Ship', ['ship'], 'KeyB'),
   A('ship.autofire', 'Crew auto-fire', 'Ship', ['ship'], 'KeyG'),
@@ -68,6 +74,7 @@ export const ACTIONS: readonly ActionDef[] = [
   A('ui.skills', 'Skills', 'Interface', ['ui'], 'KeyK'),
   A('ui.camera', 'Camera view', 'Interface', ['ui'], 'KeyC'),
   A('ui.log', 'Captain log', 'Interface', ['ui'], 'KeyL'),
+  A('ui.chat', 'Chat', 'Interface', ['ui'], 'Enter', { alt: ['NumpadEnter'], free: ['Enter'] }),
 ];
 const BY_ID = new Map(ACTIONS.map((a) => [a.id, a] as const));
 export const actionDef = (id: string): ActionDef | undefined => BY_ID.get(id);
@@ -161,7 +168,7 @@ export class Controls {
 
   private valid(a: ActionDef, code: string): { ok: true } | { ok: false; why: string } {
     if (!rebindable(a)) return { ok: false, why: `${a.label} cannot be changed` };
-    return bindableKey(code, { digits: a.digits, modifier: a.modifier });
+    return bindableKey(code, { digits: a.digits, modifier: a.modifier, free: a.free });
   }
 
   setKey(id: string, code: string): SetResult {

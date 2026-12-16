@@ -61,12 +61,13 @@ let nextText = 1;
 export function addHitFeedback(fx: FxState, e: HitEvent, pos: { x: number; z: number }, mineHit: boolean, mineVictim: boolean): void {
   const push = (text: string, kind: FloatText['kind'], ttl = 0.9) => fx.texts.push({ id: nextText++, x: pos.x, z: pos.z, text, kind, age: 0, ttl });
   if (e.parried) { push('PARRY', 'parry'); fx.hitStop = Math.max(fx.hitStop, 0.09); fx.shake = Math.max(fx.shake, 0.25); }
-  else if (e.blocked) { push('BLOCK', 'block'); fx.shake = Math.max(fx.shake, 0.1); }
+  else if (e.blocked) { push('BLOCK', 'block'); fx.shake = Math.max(fx.shake, mineHit ? 0.2 : 0.1); }
   else if (e.damage > 0) {
     push(String(Math.round(e.damage)), mineVictim ? 'hurt' : e.crit ? 'crit' : 'dmg');
     fx.flash.set(e.targetId, 0.12);
     if (mineVictim) fx.shake = Math.max(fx.shake, Math.min(0.6, 0.15 + e.damage / 30));
-    else if (mineHit) { fx.shake = Math.max(fx.shake, e.crit ? 0.3 : 0.12); fx.hitStop = Math.max(fx.hitStop, e.crit || e.killed ? 0.08 : 0.04); }
+    // Every blow that lands jolts the camera (a little more for a heavy hit, a crit or the kill) so a combo reads as a string of impacts.
+    else if (mineHit) { fx.shake = Math.max(fx.shake, e.killed ? 0.46 : e.crit ? 0.42 : 0.26 + Math.min(0.1, e.damage / 150)); fx.hitStop = Math.max(fx.hitStop, e.crit || e.killed ? 0.08 : 0.04); }
   }
   if (fx.texts.length > 24) fx.texts.splice(0, fx.texts.length - 24);
 }

@@ -75,8 +75,8 @@ export class Feed {
 
   private lastText = new Map<string, number>();
 
-  push(text: string, kind: Kind = 'info'): void {
-    if (!NOTIFICATIONS.enabled) return;   // pop-ups are switched off (ui/notifications.ts)
+  push(text: string, kind: Kind = 'info', reward = false): void {
+    if (!NOTIFICATIONS.enabled && !(reward && NOTIFICATIONS.rewards)) return;   // pop-ups are switched off, except reward ones (ui/notifications.ts)
     const now = performance.now();
     if (now - (this.lastText.get(text) ?? -Infinity) < REPEAT_MS) return;
     this.lastText.set(text, now);
@@ -195,7 +195,7 @@ export class Feed {
         return;
       case 'seize_done':
         if (e.ok && e.playerId !== me && e.homeShipId === mine) this.push(`Prize taken: the ${e.name}’s hold is ours.`, 'good');
-        else if (e.ok && e.playerId === me) this.push(`Prize ship ready to sell: take her to any merchant (offer ${e.prize?.offer ?? '?'} gold).`, 'good');
+        else if (e.ok && e.playerId === me) this.push(`Prize ship won: worth ${e.prize?.offer ?? '?'} gold`, 'good', true);
         return;
       case 'station_full': {
         if (e.playerId !== me || e.shipId !== mine) return;
@@ -230,7 +230,7 @@ export class Feed {
         // The chest is already gone from the newest snapshot — read its value from the previous one.
         const chest = this.store.prevSnapshot?.chests.find((c) => c.id === e.chestId)
           ?? this.store.snapshot?.chests.find((c) => c.id === e.chestId);
-        this.push(chest ? `Treasure chest recovered! +${fmtInt(chest.value)} gold to the purse.` : 'Treasure chest recovered!', 'good');
+        this.push(chest ? `Treasure chest: +${fmtInt(chest.value)} gold` : 'Treasure chest found!', 'good', true);
         return;
       }
       case 'merchant_relocated':

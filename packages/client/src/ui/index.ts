@@ -181,12 +181,13 @@ export function createUI(root: HTMLElement, store: Store, net: Connection, onboa
     if (e.repeat || modal.isOpen || settings.isOpen || warModal.isOpen || wardrobe.isOpen) return;
     if (store.mode !== 'sea') return;
 
-    if (e.key === 'Enter') {
+    if (keyMatches('ui.chat', e.code)) {
       e.preventDefault();
       chat.focus();
       return;
     }
-    const digit = /^(?:Digit|Numpad)([1-5])$/.exec(e.code)?.[1] ?? (/^[1-5]$/.test(e.key) ? e.key : null);
+    const stationN = [1, 2, 3, 4, 5].find((n) => keyMatches(`ship.station${n}`, e.code));
+    const digit = stationN ? String(stationN) : null;
     if (digit) {
       // While aboard an enemy deck 1–5 are boarding actions; while in the water they do nothing.
       if (boarding.boarding) boarding.hotkey(Number(digit) - 1);
@@ -197,7 +198,7 @@ export function createUI(root: HTMLElement, store: Store, net: Connection, onboa
     if (keyMatches('ship.crew', e.code)) { npc.toggle(); return; }
     if (keyMatches('ship.autofire', e.code)) { hud.toggleAutoFire(); return; }
     if (keyMatches('ship.extract', e.code)) {
-      if (getOnFoot()?.state === 'on_foot') return;   // on land the same key (X) draws the weapon
+      if (getOnFoot()?.state === 'on_foot') return;   // on land the same key (X by default) now switches the camera shoulder
       hud.tryExtract();
       return;
     }

@@ -26,7 +26,7 @@ export const COMBAT_SERVER = {
   riposteSec: 1.5,
   /** Melee contact. The blade lands at the cut of the animation, up to ~0.4 s after the press, while the target keeps moving: so the reach gets this much slack (m),
    *  the cone widens by the angle the target's body subtends, and if nothing at all is struck the nearest enemy within reach inside `meleeAssistArc` (rad, half-angle) of the aim still takes the blow. */
-  meleeReachSlack: 0.45, meleeAssistArc: 0.9,
+  meleeReachSlack: 0.6, meleeAssistArc: Math.PI, /** A swing never sweeps a narrower cone than this (rad, full angle): an enemy that is in reach is hit, not only one dead ahead. */ meleeMinArc: 2.2,
   /** Cap intents per player per second to bound abuse. */
   maxIntentsPerSec: 12,
 } as const;
@@ -239,7 +239,7 @@ export class CombatSystem {
     const d = Math.hypot(at.x - from.x, at.z - from.z);
     if (d > w.reach + radius + COMBAT_SERVER.meleeReachSlack) return false;
     const off = Math.abs(wrap(bearing(from, at) - aim));
-    return off <= w.arc / 2 + Math.atan2(radius, Math.max(d, 0.5));
+    return off <= Math.max(w.arc, COMBAT_SERVER.meleeMinArc) / 2 + Math.atan2(radius, Math.max(d, 0.5));
   }
   private meleeStrike(id: string, p: PlayerCombat, from: Vec2, aim: number, hit: HitInput): void {
     let struck = false;

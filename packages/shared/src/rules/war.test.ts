@@ -3,7 +3,7 @@ import { LOBBY, WAR } from '../balance.js';
 import { FACTION_IDS, type PlayerProfile } from '../types.js';
 import { endWar, endWarForProfile, rankFactions, resolvePrizePool } from './war.js';
 const scores = FACTION_IDS.map((faction, i) => ({ faction, score: (4 - i) * 100, players: i + 1 }));
-const profile: PlayerProfile = { id: 'p', name: 'Captain', faction: 'tide_reavers', gold: 1234, seaShards: 50, materials: 30, ammoPacks: 3, ownedShips: ['light_skiff', 'coastal_cutter'], reputation: 99, xp: 500, skills: { sailing: 100, gunnery: 100, boarding: 100, fishing: 100, repair: 100 }, account: 'captain', tutorialDone: true, look: 12345, stats: { voyages: 8, extractions: 3, sinks: 2, shipsSunk: 1, goldEarned: 999 } };
+const profile: PlayerProfile = { id: 'p', name: 'Captain', faction: 'tide_reavers', gold: 1234, seaShards: 50, materials: 30, ammoPacks: 3, npcRecruits: 2, ownedShips: ['light_skiff', 'coastal_cutter'], reputation: 99, xp: 500, skills: { sailing: 100, gunnery: 100, boarding: 100, fishing: 100, repair: 100 }, account: 'captain', tutorialDone: true, look: 12345, stats: { voyages: 8, extractions: 3, sinks: 2, shipsSunk: 1, goldEarned: 999 } };
 describe('war settlement', () => {
   it('ranks descending with canonical tie breaks without mutating', () => {
     const input = scores.map(s => ({ ...s, score: 10 })).reverse(), original = structuredClone(input);
@@ -40,7 +40,7 @@ describe('war settlement', () => {
   });
   it('preserves identity and permanent shards, resets every seasonal field and returns independent copies', () => {
     const before = structuredClone(profile), result = endWarForProfile(profile);
-    expect(result.profile).toEqual({ id: profile.id, name: profile.name, seaShards: 50 + Math.floor(1234 / WAR.goldToShardRate), gold: LOBBY.startingGold, xp: 0, skills: { sailing: 0, gunnery: 0, boarding: 0, fishing: 0, repair: 0 }, account: 'captain', tutorialDone: true, look: 12345, faction: null, materials: 0, ammoPacks: 0, reputation: 0, ownedShips: ['light_skiff'], stats: { voyages: 0, extractions: 0, sinks: 0, shipsSunk: 0, goldEarned: 0 }, prizeShips: [] });
+    expect(result.profile).toEqual({ id: profile.id, name: profile.name, seaShards: 50 + Math.floor(1234 / WAR.goldToShardRate), gold: LOBBY.startingGold, xp: 0, skills: { sailing: 0, gunnery: 0, boarding: 0, fishing: 0, repair: 0 }, account: 'captain', tutorialDone: true, look: 12345, faction: null, materials: 0, ammoPacks: 0, npcRecruits: 0, reputation: 0, ownedShips: ['light_skiff'], stats: { voyages: 0, extractions: 0, sinks: 0, shipsSunk: 0, goldEarned: 0 }, prizeShips: [] });
     expect(result.summary.goldConverted + result.summary.goldRemainderDiscarded).toBe(profile.gold);
     expect(result.summary.previousStats).toEqual(profile.stats);
     result.profile.ownedShips.push('sovereign'); result.summary.previousStats.voyages = 100;

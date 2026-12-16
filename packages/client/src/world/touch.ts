@@ -25,6 +25,7 @@ import { touchLabel } from '../ui/prompt';
 import type { SailingInput } from './input';
 import { getOnboardApi } from './onboard-api';
 import { autoFireState } from '../ui/autofire';
+import { actionLayer } from '../ui/action-layout';
 import { contextActions, onContextActionsChange, visibleContextActions } from '../ui/context-actions';
 import {
   TOUCH_CONTROL_IDS, TOUCH_LAYOUTS, TOUCH_OPACITY, TOUCH_SCALE, anchors, boxToPos, computeBoxes, effectiveScale, hudZone, layoutFor, orientOf,
@@ -386,6 +387,7 @@ export class TouchControls {
     const btns = document.createElement('div');
     btns.className = 'tce-btns';
     btns.append(
+      btn('On-land buttons', '', () => { store.setTouchEditing(false); actionLayer.setEditing(true); }),
       btn('Reset', '', () => this.resetCurrent()),
       btn('Done', 'primary', () => store.setTouchEditing(false)));
     this.editor.append(text, size.wrap, opacity.wrap, btns);
@@ -822,9 +824,10 @@ export class TouchControls {
   /** Registered contextual actions (shown only at sea with the controls up); <html data-ctx-actions> reserves the slot. */
   private renderContextActions(show: boolean): void {
     const list = show ? visibleContextActions() : [];
-    const key = list.map((a) => `${a.id}:${a.label}:${a.icon ?? ''}:${a.cls ?? ''}`).join('|');
+    const key = list.map((a) => `${a.id}:${a.label}:${a.icon ?? ''}:${a.cls ?? ''}`).join('|') + actionLayer.sig();
     if (key === this.ctxKey) return;
     this.ctxKey = key;
+    actionLayer.begin('touch');
     if (list.length) document.documentElement.dataset.ctxActions = 'on';
     else delete document.documentElement.dataset.ctxActions;
     this.ctxWrap.replaceChildren(...list.map((a) => {
@@ -848,8 +851,9 @@ export class TouchControls {
         if (b.classList.contains('pressed')) contextActions().find((x) => x.id === a.id)?.onRelease?.();
         b.classList.remove('pressed');
       });
-      return b;
-    }));
+      return actionLayer.place('touch', a.id, b) ? null : b;
+    }).filter((b): b is HTMLDivElement => !!b));
+    actionLayer.end('touch');
   }
 
   private onBtnDown(e: PointerEvent, kind: BtnKind, el: HTMLDivElement): void {

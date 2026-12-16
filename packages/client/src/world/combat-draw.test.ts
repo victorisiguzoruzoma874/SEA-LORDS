@@ -37,14 +37,14 @@ describe('draw / sheathe tied to combat state', () => {
   });
   it('X toggles draw manually but not mid-attack; I opens the equipment panel', () => {
     const r = rig(); r.c.switchTo('cutlass_t1');
-    expect(r.c.key('KeyX', true)).toBe(true); expect(r.c.drawn).toBe(true);
-    r.c.attackDown(); r.c.attackUp(); r.c.key('KeyX', true); expect(r.c.drawn).toBe(true);   // still on cooldown: refused
-    r.c.step(1); r.c.key('KeyX', true); expect(r.c.drawn).toBe(false);
+    expect(r.c.key('KeyZ', true)).toBe(true); expect(r.c.drawn).toBe(true);
+    r.c.attackDown(); r.c.attackUp(); r.c.key('KeyZ', true); expect(r.c.drawn).toBe(true);   // still on cooldown: refused
+    r.c.step(1); r.c.key('KeyZ', true); expect(r.c.drawn).toBe(false);
     expect(r.c.key('KeyI', true)).toBe(true); expect(r.equip).toHaveLength(1);
   });
   it('an unarmed player has nothing to draw', () => {
     const r = rig({}); expect(r.c.weapon).toBeNull();
-    r.c.key('KeyX', true); expect(r.c.drawn).toBe(false); r.c.attackDown(); expect(r.sent).toHaveLength(0);
+    r.c.key('KeyZ', true); expect(r.c.drawn).toBe(false); r.c.attackDown(); expect(r.sent).toHaveLength(0);
   });
   it('J and K no longer double as attack / guard (they belong to the Journal and Skills)', () => {
     const r = rig(); expect(r.c.key('KeyJ', true)).toBe(false); expect(r.c.key('KeyK', true)).toBe(false);

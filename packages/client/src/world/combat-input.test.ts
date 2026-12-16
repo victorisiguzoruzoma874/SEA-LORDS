@@ -84,15 +84,15 @@ describe('CombatController: default and rebound keys', () => {
     r.c.key('BracketLeft', true); expect(r.c.weapon).toBe('dagger_t1');
     expect(r.c.key('KeyQ', true)).toBe(true); expect(r.c.weapon).toBe('dagger_t1');
   });
-  it('the old keys do nothing (Z, Y, Space)', () => {
-    const r = rig(); for (const k of ['KeyZ', 'KeyY', 'Space']) expect(r.c.key(k, true)).toBe(false);
+  it('the old keys do nothing (U, Y, Space)', () => {
+    const r = rig(); for (const k of ['KeyU', 'KeyY', 'Space']) expect(r.c.key(k, true)).toBe(false);
   });
   it('a rebind takes effect at once and the old key is released', () => {
     const r = rig();
     try {
       controls.setKey('onfoot.draw', 'KeyG');
       expect(r.c.key('KeyG', true)).toBe(true); expect(r.c.drawn).toBe(true);
-      expect(r.c.key('KeyX', true)).toBe(false);
+      expect(r.c.key('KeyU', true)).toBe(false);
     } finally { controls.resetAll(); }
   });
   it('the mouse wheel swaps weapon only while one is drawn, throttled', () => {
@@ -133,7 +133,7 @@ describe('CombatController: Old Rusty Sword and deck mode', () => {
   });
   it('on the deck the ship keeps its keys: F (use), X (extract) and 1-5 stay with the ship; Guard Q, Gear I and Reload R fight', () => {
     const r = swordRig('deck'); r.sent.length = 0;
-    for (const k of ['KeyF', 'KeyX', 'Digit1', 'Digit4', 'KeyE', 'Space']) expect(r.c.key(k, true)).toBe(false);
+    for (const k of ['KeyF', 'KeyU', 'Digit1', 'Digit4', 'KeyE', 'Space']) expect(r.c.key(k, true)).toBe(false);
     expect(r.c.key('KeyQ', true)).toBe(true); expect(r.c.key('KeyQ', false)).toBe(true);
     expect(r.c.pointer(0, true)).toBe(false);   // the deck mouse belongs to the camera
   });

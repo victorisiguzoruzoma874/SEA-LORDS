@@ -35,10 +35,12 @@ export type ClientMessage =
   | { t: 'choose_faction'; faction: FactionId }
   /** Lobby: buy ammo packs with banked gold (GDD §9.1). */
   | { t: 'buy_ammo_pack'; count: number }
+  /** Lobby: hire NPC sailors for your next launch; the gold (NPC_CREW.hireCost each) is charged now, like ammo packs. */
+  | { t: 'buy_npc_crew'; count: number }
   /** Lobby: craft the next ship in progression order (GDD §4.2/4.4). */
   | { t: 'craft_ship'; shipClass: ShipClassId }
-  /** Lobby: launch a voyage as captain of one of your owned ships. `npcCrew` NPC sailors are hired with banked gold
-   *  (NPC_CREW.hireCost each, at most crewCapacity - 1) — GDD §12. */
+  /** Lobby: launch a voyage as captain of one of your owned ships. NPC sailors come from those already hired with
+   *  `buy_npc_crew` (at most crewCapacity - 1 board; any extra stay banked) — GDD §12. `npcCrew` above the number hired is paid for at launch. */
   | { t: 'launch'; shipClass: ShipClassId; npcCrew?: number; shipDesign?: import('./ship-designs.js').ShipDesignId;
       /** Campaign: launch this stage (1–10) instead of a free voyage. Must be unlocked. */ stage?: number }
   /** Lobby: create an account for this profile (name 3–20 chars [A-Za-z0-9_], password 8–128 chars). */

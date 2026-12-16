@@ -21,6 +21,7 @@ import { RepairPanel, isCritical } from './repair';
 import type { RepairKind } from '@ahoy/shared';
 import { autoFireState, canToggleAutoFire, toggleAutoFire } from './autofire';
 import { createFullscreenButton } from '../platform/fullscreen';
+import { actionLayer } from './action-layout';
 import { contextActions, onContextActionsChange, visibleContextActions } from './context-actions';
 import { createCenterLayer } from './center-layer';
 import { keyKbd, keyKbds } from './key-hint';
@@ -291,15 +292,15 @@ export class Hud {
     this.controlsExternal = h('div', 'controls-strip', null,
       ...([
         [keyKbds(['move.forward', 'move.back']), 'Sail'], [keyKbds(['move.left', 'move.right']), 'Steer'], [keyKbds(['ship.port', 'ship.starboard']), 'Broadsides'],
-        [keyKbds(['ship.bow']), 'Bow gun'], [keyKbds(['ui.camera']), 'Camera'], [['1–5'], 'Stations'], [keyKbds(['ship.extract']), 'Extract'], [keyKbds(['ship.trade']), 'Trade'],
+        [keyKbds(['ship.bow']), 'Bow gun'], [keyKbds(['ui.camera']), 'Camera'], [keyKbds(['ship.station1', 'ship.station5'], '–'), 'Stations'], [keyKbds(['ship.extract']), 'Extract'], [keyKbds(['ship.trade']), 'Trade'],
         [keyKbds(['ship.repair']), 'Repair'], [keyKbds(['ship.primary']), 'Jump / climb'], [keyKbds(['ship.crew']), 'NPC crew'], [keyKbds(['ship.autofire']), 'Auto-fire'],
-        [keyKbds(['ui.skills']), 'Skills'], [['Enter'], 'Chat'],
+        [keyKbds(['ui.skills']), 'Skills'], [keyKbds(['ui.chat']), 'Chat'],
       ] as const).map(([k, d]) => h('span', 'ctl', null, ...k.map((n) => (typeof n === 'string' ? h('kbd', null, null, n) : n)), d)));
 
     this.controlsOnboard = h('div', 'controls-strip', null,
       ...([
         [keyKbds(['move.forward', 'move.left', 'move.back', 'move.right'], ''), 'Walk / steer at helm'], [keyKbds(['onfoot.sprint']), 'Run'], [keyKbds(['ship.primary']), 'Interact'],
-        [keyKbds(['ship.view']), 'External view'], [keyKbds(['ship.repair']), 'Repair'], [['1–5'], 'Stations'], [keyKbds(['ship.autofire']), 'Auto-fire'], [['Enter'], 'Chat'],
+        [keyKbds(['ship.view']), 'External view'], [keyKbds(['ship.repair']), 'Repair'], [keyKbds(['ship.station1', 'ship.station5'], '–'), 'Stations'], [keyKbds(['ship.autofire']), 'Auto-fire'], [keyKbds(['ui.chat']), 'Chat'],
       ] as const).map(([k, d]) => h('span', 'ctl', null, ...k.map((n) => (typeof n === 'string' ? h('kbd', null, null, n) : n)), d)));
     this.controlsOnboard.hidden = true;
     this.keysCard = h('section', 'hud-keys ui-panel interactive', { role: 'dialog', 'aria-label': 'Keyboard controls' },
@@ -451,9 +452,10 @@ export class Hud {
   /** Contextual actions (ui/context-actions.ts) as `.ui-btn`s; with touch controls on, world/touch.ts draws them. */
   private renderContextActions(): void {
     const list = this.touchMode ? [] : visibleContextActions();
-    const key = list.map((a) => `${a.id}:${a.label}:${a.icon ?? ''}:${a.cls ?? ''}`).join('|');
+    const key = list.map((a) => `${a.id}:${a.label}:${a.icon ?? ''}:${a.cls ?? ''}`).join('|') + actionLayer.sig();
     if (key === this.ctxKey) return;
     this.ctxKey = key;
+    actionLayer.begin('hud');
     this.ctxWrap.replaceChildren(...list.map((a) => {
       const icon = a.icon ? h('span', 'ui-ico', null, a.icon.trim().startsWith('<') ? html(a.icon) : a.icon) : null;
       const press = () => contextActions().find((x) => x.id === a.id)?.onPress();
@@ -466,9 +468,10 @@ export class Hud {
       for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) btn.addEventListener(ev, () => {
         if (btn.classList.contains('pressed')) { btn.classList.remove('pressed'); contextActions().find((x) => x.id === a.id)?.onRelease?.(); }
       });
-      return btn;
-    }));
-    setHidden(this.ctxWrap, list.length === 0);
+      return actionLayer.place('hud', a.id, btn) ? null : btn;
+    }).filter((b): b is HTMLButtonElement => !!b));
+    actionLayer.end('hud');
+    setHidden(this.ctxWrap, this.ctxWrap.childElementCount === 0);
   }
 
   // ───────── Actions ─────────

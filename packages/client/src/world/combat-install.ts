@@ -7,7 +7,7 @@
 // listeners and the HUD/touch weapon buttons, and asks `stance()` (combat-context.ts) whether weapons are usable, so a
 // player at the helm or in the water never reaches the combat controller. Touch and the desktop HUD get a hold button
 // via registerContextAction; keyboard/mouse use the same controller methods, so every input triggers the same logic.
-import { weaponDef, type WeaponFamily, type WeaponId } from '@ahoy/shared';
+import { weaponDef, weaponTiming, type WeaponFamily, type WeaponId } from '@ahoy/shared';
 import type { Character } from './characters';
 import type { Quality } from '../state/store';
 import type { CombatIntent } from '@ahoy/shared';
@@ -17,6 +17,7 @@ import { getOnFoot } from './onfoot';
 import { stanceCanFight, stanceNote, type CombatStance } from './combat-context';
 import { fightView, fightLabelWithKey } from './fight-button';
 import { SlashFx } from './slash-fx';
+import { createSlashAudio } from './slash-audio';
 import { MuzzleFx } from './muzzle-fx';
 import { registerContextAction } from '../ui/context-actions';
 
@@ -70,7 +71,17 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   // Bright slash trails for every melee swing (the local player's and remote players'); the ribbons live in the enemies' group so the scene mounts them with it.
   const slash = new SlashFx(o.quality);
   client.enemies.group.add(slash.group);
-  client.onAttackClip = (ch, w, combo, clip) => slash.start(ch, w, combo, clip);
+  const sfx = createSlashAudio();
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  client.onAttackClip = (ch, w, combo, clip) => {
+    slash.start(ch, w, combo, clip);
+    // The swish of the blade, timed to the cut (not the wind-up); the finisher of a combo is heavier. Other players' swings are quieter.
+    const me = client.controller.weapon === w.id && ch === o.local();
+    const wait = Math.max(0, weaponTiming(w, combo).impactSec - 0.22);
+    const t = setTimeout(() => { timers.delete(t); sfx.swish(w.comboLength > 1 ? combo / (w.comboLength - 1) : 0.5, me ? 1 : 0.45); }, wait * 1000);
+    timers.add(t);
+  };
+  client.onMeleeHit = (ev, w, mine) => sfx.impact(ev.crit || ev.killed ? 1 : Math.min(0.8, ev.damage / 40), mine ? 1 : 0.5);
   // Muzzle flash, sparks, smoke and a tracer for every gun shot (the local player's and remote players').
   const muzzle = new MuzzleFx(o.quality);
   client.enemies.group.add(muzzle.group);
@@ -112,6 +123,7 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
       for (const off of offs) off();
       win?.removeEventListener('keydown', down as EventListener, { capture: true }); win?.removeEventListener('keyup', up as EventListener);
       win?.removeEventListener('mousedown', pdown as EventListener); win?.removeEventListener('mouseup', pup as EventListener); win?.removeEventListener('contextmenu', ctx); win?.removeEventListener('blur', blur);
+      for (const t of timers) clearTimeout(t); timers.clear(); sfx.dispose(); client.onMeleeHit = undefined;
       client.onAttackClip = undefined; client.onShot = undefined; client.enemies.group.remove(slash.group); slash.dispose(); muzzle.dispose();
       client.dispose();
     },
