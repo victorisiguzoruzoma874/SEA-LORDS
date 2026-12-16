@@ -13,7 +13,7 @@ export class LandStore {
   progress(playerId: string): LandProgress {
     let p = this.players.get(playerId);
     if (!p) { p = emptyLandProgress(); this.players.set(playerId, p); }
-    // Default gear (Old Rusty Sword, Old Rifle, a few rounds): new players and old saves get it once, on first access.
+    // Default gear (the Old Rusty Sword): new players and old saves get it once, on first access.
     const g = withStarterGear(p);
     if (g !== p) { p = g; this.players.set(playerId, p); }
     return p;

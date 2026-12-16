@@ -30,7 +30,7 @@ export const SALTBORN_QUESTS: QuestDef[] = [
       { id: 'kill', kind: 'kill', target: 'scavenger', count: 3, text: 'Defeat the scavengers', zone: ZONE.cove },
       { id: 'clear', kind: 'clear', target: 'enc_cove_scavengers', text: 'Clear the cove', zone: ZONE.cove },
       { id: 'report', kind: 'return', target: NPC.bladeHand, after: ['clear'], text: 'Report to the Blade-Hand' },
-    ], rewards: { gold: 30, items: [{ item: ITEM.ammoPistol, qty: 6 }] }, worldChanges: [FLAG.coveCleared] },
+    ], rewards: { gold: 30 }, worldChanges: [FLAG.coveCleared] },
   // Weapon mission: a small, honest job for the Blade-Hand. The dirk is granted by the engine's one-shot quest claim
   // (claimedRewards), only once both objectives are genuinely done, and it joins LandProgress.items like any found weapon.
   { id: QUEST.blade, name: "The Blade-Hand's Errand", island, giver: NPC.bladeHand, prerequisites: { quests: [QUEST.landing] },

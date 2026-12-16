@@ -7,6 +7,7 @@ import { defaultLook, type FactionId, type SeizePublic, type ShipPublic } from '
 import type { Quality } from '../state/store';
 import { createCharacter, type Character } from './characters';
 import { createCrewCharacter } from './characters/model-character';
+import { fightKit } from './crew';
 import type { Effects } from './effects';
 import { seizeActors, type ActorState } from './seize-choreo';
 import type { ShipRef } from './swimmers';
@@ -91,7 +92,10 @@ export class SeizeLayer {
     const owner: FactionId | 'npc' = a.team === 'def' ? 'npc' : (f.factionOf(s.homeShipId) ?? 'npc');
     const look = a.leader ? (s.look > 0 ? s.look : defaultLook(s.byPlayerId)) : defaultLook(`${s.byPlayerId}:${s.seed}:${a.id}`);
     const own = a.leader && s.byPlayerId === f.myPlayerId;
-    const char = createCrewCharacter({ look, role: a.leader ? 'captain' : a.team === 'def' ? 'smuggler' : 'crew', owner, quality: f.quality, own });
+    const char = createCrewCharacter({ look, role: a.leader ? 'captain' : a.team === 'def' ? 'smuggler' : 'crew', owner, quality: f.quality, own, mocapCombat: true });
+    // Everyone fights armed: a spear (two-handed thrusts) or a sword (the captured cuts), stable per fighter; captains keep the sword.
+    const kit = a.leader ? { weapon: 'cutlass' as const } : fightKit(`${e.seize.byPlayerId}:${a.id}`);
+    char.setWeapon(kit.weapon); char.setCarry(kit.weapon); char.setDrawn(true);
     if (own) char.setOwn(true);
     this.scene.add(char.root);
     let h = 0; for (const ch of a.id) h = (h * 31 + ch.charCodeAt(0)) | 0;
@@ -144,7 +148,7 @@ export class SeizeLayer {
       if (a.mode === 'down') root.quaternion.multiply(qFall.setFromAxisAngle(RIGHT, -Math.PI / 2 * a.fall));
       // A fallen defender keeps the doubled-over 'hurt' body, toppled flat about the feet ('defeated' is a water pose
       // that hangs below its root, so switching to it would make the body jump).
-      const pose = a.mode === 'down' ? 'hurt' : a.pose;
+      const pose = a.mode === 'down' ? 'hurt' : a.pose === 'attack' ? 'slash' : a.pose; // duelling: thrusts and cuts, not the unarmed fencing stance
       fig.char.setPose(pose);
       fig.char.update(f.dt, f.t);
       pos.set(a.id, root.position);

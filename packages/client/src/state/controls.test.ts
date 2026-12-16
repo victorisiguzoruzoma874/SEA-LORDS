@@ -26,7 +26,7 @@ describe('default key map', () => {
     const c = new Controls(null);
     const want: Record<string, string> = {
       'move.forward': 'KeyW', 'move.left': 'KeyA', 'move.back': 'KeyS', 'move.right': 'KeyD', 'onfoot.sprint': 'ShiftLeft', 'onfoot.jump': 'Space',
-      'onfoot.interact': 'KeyE', 'onfoot.attack': 'KeyF', 'onfoot.guard': 'KeyQ', 'onfoot.reload': 'KeyR', 'onfoot.draw': 'KeyZ',
+      'onfoot.interact': 'KeyE', 'onfoot.attack': 'KeyF', 'onfoot.guard': 'KeyQ', 'onfoot.draw': 'KeyZ',
       'onfoot.next': 'BracketRight', 'onfoot.prev': 'BracketLeft', 'onfoot.slot1': 'Digit1', 'onfoot.slot5': 'Digit5', 'onfoot.equipment': 'KeyI',
       'ui.journal': 'KeyJ', 'ui.skills': 'KeyK', 'ui.camera': 'KeyC',
     };

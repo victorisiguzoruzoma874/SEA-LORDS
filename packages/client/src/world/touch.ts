@@ -347,7 +347,7 @@ export class TouchControls {
     const sub = document.createElement('div');
     sub.className = 'tce-sub';
     this.edOrient = document.createElement('span');
-    sub.append('Saved on this device for ', this.edOrient, ' screens.');
+    sub.append('Saved on this device for ', this.edOrient, ' screens. The round Fight, Guard, Swap, Gear, Jump, Sheathe and Run buttons are here too.');
     this.edWarn = document.createElement('div');
     this.edWarn.className = 'tce-warn';
     this.edWarn.textContent = 'Some buttons overlap (red).';
@@ -387,7 +387,6 @@ export class TouchControls {
     const btns = document.createElement('div');
     btns.className = 'tce-btns';
     btns.append(
-      btn('On-land buttons', '', () => { store.setTouchEditing(false); actionLayer.setEditing(true); }),
       btn('Reset', '', () => this.resetCurrent()),
       btn('Done', 'primary', () => store.setTouchEditing(false)));
     this.editor.append(text, size.wrap, opacity.wrap, btns);
@@ -704,6 +703,7 @@ export class TouchControls {
     this.veil.hidden = !on;
     this.editor.hidden = !on;
     this.ghostLayer.hidden = !on;
+    actionLayer.embed(on ? this.ghostLayer : null);
     this.drag = null;
     this.dragPos = null;
     this.hudDrag = null;
@@ -739,6 +739,7 @@ export class TouchControls {
   /** Reset this layout: the touch controls' spots for this orientation, their size and opacity (when they are on),
    *  and the HUD buttons' spots for the current HUD layout. */
   private resetCurrent(): void {
+    actionLayer.reset();
     const st = this.store.settings;
     const hudLayout = { ...st.hudLayout };
     if (this.hudState) delete hudLayout[this.hudState.key];

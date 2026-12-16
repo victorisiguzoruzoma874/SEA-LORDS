@@ -13,7 +13,7 @@ describe('found swords', () => {
   it('are all valid weapons and items, listed in FOUND_WEAPONS', () => {
     expect(validateWeaponTable()).toEqual([]);
     for (const f of FOUND_SWORDS) { expect(FOUND_WEAPONS).toContain(f.id); expect(WEAPONS[f.id]!.damage).toBe(f.damage); expect(ITEM_BY_ID.get(f.id)?.category).toBe('weapon'); }
-    expect(FOUND_WEAPONS.length).toBe(2 + FOUND_SWORDS.length);
+    expect(FOUND_WEAPONS.length).toBe(1 + FOUND_SWORDS.length);   // the Old Rusty Sword + the found swords
   });
   it('deal more damage the better they are: merchant < cave < boss, and all beat the starter sword', () => {
     const best = (s: string) => Math.max(...FOUND_SWORDS.filter(f => f.source === s && !/great/.test(f.id)).map(f => f.damage)), worst = (s: string) => Math.min(...FOUND_SWORDS.filter(f => f.source === s && !/great/.test(f.id)).map(f => f.damage));

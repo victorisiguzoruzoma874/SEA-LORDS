@@ -23,7 +23,7 @@ describe('normalizeWeapons', () => {
     expect(n.weaponTiers.dagger).toBe(1);
   });
   it('drops an equipped weapon the player does not own', () => {
-    expect(normalizeWeapons(land({ equipped: 'deagle_t1' })).equipped).toBeUndefined();
+    expect(normalizeWeapons(land({ equipped: 'dagger_t1' })).equipped).toBeUndefined();
     expect(normalizeWeapons(land({ equipped: 'cutlass_t2', weaponTiers: { cutlass: 1 }, items: { cutlass_t1: 1 } })).equipped).toBeUndefined();
     expect(normalizeWeapons(land({ equipped: 'cutlass_t1', items: { cutlass_t1: 1 } })).equipped).toBe('cutlass_t1');
   });
@@ -32,16 +32,15 @@ describe('normalizeWeapons', () => {
 describe('loadoutSlots', () => {
   it('shows every family even with nothing owned, never inventing a weapon', () => {
     const s = loadoutSlots(land(), { level: 1 });
-    expect(s.map(x => x.family)).toEqual(['dagger', 'cutlass', 'deagle', ...FOUND_WEAPONS.map(id => WEAPONS[id].family)]);
-    for (const x of s.slice(0, 3)) { expect(x.weapon).toBeNull(); expect(x.state).toBe('empty'); expect(x.sources.length).toBeGreaterThan(0); }
+    expect(s.map(x => x.family)).toEqual(['dagger', 'cutlass', ...FOUND_WEAPONS.map(id => WEAPONS[id].family)]);
+    for (const x of s.slice(0, 2)) { expect(x.weapon).toBeNull(); expect(x.state).toBe('empty'); expect(x.sources.length).toBeGreaterThan(0); }
     expect(s.find(x => x.family === 'sword')).toMatchObject({ weapon: null, state: 'locked' });
-    expect(s.find(x => x.family === 'rifle')).toMatchObject({ weapon: null, state: 'locked' });
     expect(startingWeapon(land())).toBeNull();
   });
   it('marks owned vs equipped, and the best tier per family', () => {
     const p = land({ items: { dagger_t1: 1, cutlass_t1: 1 }, weaponTiers: { dagger: 1, cutlass: 3 }, equipped: 'cutlass_t3' });
     const s = loadoutSlots(p, { level: 1 });
-    expect(s.map(x => x.state)).toEqual(['owned', 'equipped', 'empty', ...FOUND_WEAPONS.map(() => 'locked')]);
+    expect(s.map(x => x.state)).toEqual(['owned', 'equipped', ...FOUND_WEAPONS.map(() => 'locked')]);
     expect(s[1].weapon).toBe('cutlass_t3');
     expect(ownedTier(p, 'cutlass')).toBe(3);
   });
@@ -49,11 +48,6 @@ describe('loadoutSlots', () => {
     const dag = weaponSources('dagger', land(), { level: 1 });
     expect(dag.filter(x => x.kind === 'merchant').length).toBe(MERCHANTS.filter(m => m.stock.some(l => l.item === 'dagger_t1')).length);
     expect(dag.some(x => x.kind === 'mission')).toBe(true);
-    // the pistol is level-gated: shown but not yet available at level 1
-    const gun = weaponSources('deagle', land(), { level: 1 });
-    expect(gun.every(x => x.kind === 'merchant')).toBe(true);
-    expect(gun[0].available).toBe(false);
-    expect(weaponSources('deagle', land(), { level: WEAPON_ECONOMY.deagleMinLevel })[0].available).toBe(true);
   });
   it('a claimed mission is no longer offered', () => {
     const p = land({ quests: { [QUEST.blade]: 'claimed' } });
@@ -66,7 +60,7 @@ describe('buying weapons from merchants', () => {
   const ctx = (gold: number, l = land(), level = 1) => ({ gold, materials: 0, level, reputation: 0, land: l });
   it('data is valid and weapon items are single-stack, persistent, unsellable', () => {
     expect(validateMerchantData()).toEqual([]);
-    for (const id of ['dagger_t1', 'cutlass_t1', 'deagle_t1']) { const d = ITEM_BY_ID.get(id)!; expect(d.category).toBe('weapon'); expect(d.stack).toBe(1); expect(d.persistent).toBe(true); expect(d.sell).toBe(0); }
+    for (const id of ['dagger_t1', 'cutlass_t1']) { const d = ITEM_BY_ID.get(id)!; expect(d.category).toBe('weapon'); expect(d.stack).toBe(1); expect(d.persistent).toBe(true); expect(d.sell).toBe(0); }
   });
   it('charges the balance price once, grants the item, and refuses a second purchase', () => {
     const r = buyItem(m, 'dagger_t1', 1, 1, ctx(100));
@@ -79,12 +73,6 @@ describe('buying weapons from merchants', () => {
   it('refuses when broke, and when the player already holds that weapon upgraded', () => {
     expect(buyItem(m, 'cutlass_t1', 1, 1, ctx(WEAPON_ECONOMY.price.cutlass - 1))).toMatchObject({ ok: false, reason: 'not enough gold' });
     expect(buyItem(m, 'cutlass_t1', 1, 1, ctx(500, land({ weaponTiers: { cutlass: 2 } })))).toMatchObject({ ok: false, reason: 'already owned' });
-  });
-  it('the pistol needs the level and is not sold at merchants that do not stock it', () => {
-    const bay = merchantById('merch_crescent')!;
-    expect(buyItem(bay, 'deagle_t1', 1, 1, ctx(1000, land(), 1))).toMatchObject({ ok: false, reason: 'not for sale' });
-    expect(buyItem(bay, 'deagle_t1', 1, 1, ctx(1000, land(), WEAPON_ECONOMY.deagleMinLevel)).ok).toBe(true);
-    expect(buyItem(m, 'deagle_t1', 1, 1, ctx(1000, land(), 9))).toMatchObject({ ok: false, reason: 'not for sale' });
   });
 });
 
@@ -159,28 +147,31 @@ describe('found weapons (Old Rusty Sword)', () => {
 });
 
 describe('default gear', () => {
-  it('grants the Old Rusty Sword, the Old Rifle and some rounds, sword equipped, to a new player', () => {
+  it('grants the Old Rusty Sword, sword equipped, to a new player', () => {
     const p = withStarterGear(land());
-    expect(p.items).toMatchObject({ old_rusty_sword: 1, old_rifle: 1 });
-    expect(p.items.ammo_pistol).toBeGreaterThan(0);
+    expect(p.items).toMatchObject({ old_rusty_sword: 1 });
     expect(p.equipped).toBe('old_rusty_sword');
     expect(p.claimedRewards).toContain(STARTER_GEAR_KEY);
     const slots = loadoutSlots(p, { level: 1 });
     expect(slots.find(x => x.family === 'sword')).toMatchObject({ state: 'equipped', weapon: 'old_rusty_sword' });
-    expect(slots.find(x => x.family === 'rifle')).toMatchObject({ state: 'owned', weapon: 'old_rifle', name: 'Old Rifle' });
-    expect(ownsWeapon(p, 'old_rifle')).toBe(true);
+    expect(ownsWeapon(p, 'old_rusty_sword')).toBe(true);
   });
   it('is idempotent and never re-grants once marked', () => {
     const p = withStarterGear(land());
     expect(withStarterGear(p)).toBe(p);
-    const lost = { ...p, items: { ...p.items } }; delete lost.items.old_rifle;
-    expect(withStarterGear(lost).items.old_rifle).toBeUndefined();
+    const lost = { ...p, items: { ...p.items } }; delete lost.items.old_rusty_sword;
+    expect(withStarterGear(lost).items.old_rusty_sword).toBeUndefined();
   });
   it('migrates an old save without duplicating, downgrading or re-equipping', () => {
-    const old = land({ items: { old_rusty_sword: 1, dagger_t1: 1, ammo_pistol: 3 }, weaponTiers: { dagger: 1 }, equipped: 'dagger_t1' });
+    const old = land({ items: { old_rusty_sword: 1, dagger_t1: 1 }, weaponTiers: { dagger: 1 }, equipped: 'dagger_t1' });
     const p = withStarterGear(old);
-    expect(p.items).toMatchObject({ old_rusty_sword: 1, old_rifle: 1, dagger_t1: 1, ammo_pistol: 3 });
+    expect(p.items).toMatchObject({ old_rusty_sword: 1, dagger_t1: 1 });
     expect(p.equipped).toBe('dagger_t1');
-    expect(normalizeWeapons(land({ items: { old_rifle: 3 } })).items.old_rifle).toBe(1);
+  });
+  it('strips legacy gun items from an old save', () => {
+    const n = normalizeWeapons(land({ items: { old_rifle: 1, deagle_t2: 1, recipe_deagle_t3: 1, ammo_pistol: 9, ammo_pistol_piercing: 2, dagger_t1: 1, ration: 4 }, weaponTiers: { dagger: 1, deagle: 2 } as never, equipped: 'deagle_t2' as never }));
+    expect(Object.keys(n.items).sort()).toEqual(['dagger_t1', 'ration']);
+    expect((n.weaponTiers as Record<string, unknown>).deagle).toBeUndefined();
+    expect(n.equipped).toBeUndefined();
   });
 });

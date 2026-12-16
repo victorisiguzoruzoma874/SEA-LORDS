@@ -12,7 +12,7 @@ One combat system for islands, caves and the ship deck. Weapons work whenever th
 | `water` | swimming, diving | no (`swimming`) |
 
 The rule lives in two places that must agree: `client/src/world/combat-context.ts` (what the UI shows) and `server/src/combat.ts`
-`canFight` (what is enforced). `combat_switch` (choosing a weapon) is allowed in every stance; swing, guard and reload are not.
+`canFight` (what is enforced). `combat_switch` (choosing a weapon) is allowed in every stance; swing and guard are not.
 
 ## Input
 Keyboard/mouse/touch/HUD button all call the same `CombatController`. Island: Space or left click attack, Z / right click guard,

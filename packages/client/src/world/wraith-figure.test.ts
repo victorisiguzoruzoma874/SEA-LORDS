@@ -74,3 +74,36 @@ describe('EmpressView', () => {
     v.dispose();
   });
 });
+
+describe('EmpressView staff slam', () => {
+  const cave = altarCave();
+  it.skipIf(!cave)('floats toward the landing during the telegraph, then the blow shakes the camera and lights the floor', () => {
+    const msgs: ((m: unknown) => void)[] = [];
+    const shakes: number[] = [];
+    const v = new EmpressView(cave!, 'high', (cb) => { msgs.push(cb); return () => { msgs.length = 0; }; }, (a) => shakes.push(a));
+    const cam = new THREE.PerspectiveCamera(), ax = v.anchor.x, az = v.anchor.z;
+    const send = (event: unknown) => msgs[0]({ t: 'isl_boss', boss: 'boss_blackwing_empress', event, hp: 360, maxHp: 360, phase: 1, x: ax, z: az });
+    const landing = { x: ax + 8, z: az + 3, radius: 6.5 }, marks = [{ x: ax + 6, z: az + 1 }, { x: ax + 9, z: az + 4 }, landing];
+    send({ t: 'telegraph', attack: 'intro', seconds: 2, radius: 0, cue: '' });
+    let t = 0; const step = (n: number) => { for (let i = 0; i < n; i++) { v.update(t, 0.016, null, cam); t += 0.016; } };
+    step(60);
+    const priv = v as unknown as { slam: { struck: boolean } | null; pillars: { on: boolean }[]; cracks: { on: boolean }[]; sigils: { on: boolean }[]; bursts: { on: boolean }[]; sparkLife: Float32Array; pose: { lift: number } };
+    const x0 = v.group.position.x;
+    send({ t: 'telegraph', attack: 'staff_slam', seconds: 1.7, radius: 2.6, rMark: 2.6, marks, landing, cue: '' });
+    expect(priv.slam).not.toBeNull(); expect(priv.sigils.filter(s => s.on).length).toBe(3);
+    step(Math.round(1.0 / 0.016));
+    expect(v.group.position.x - x0).toBeGreaterThan(2);   // she has floated toward the landing
+    expect(priv.pose.lift).toBeGreaterThan(1);              // and risen with the staff
+    expect(shakes.length).toBe(0);                          // no shake before the blow
+    step(Math.round(0.7 / 0.016));
+    send({ t: 'strike', attack: 'staff_slam', radius: 2.6, damage: 14, rMark: 2.6, marks, landing: { ...landing, damage: 30 } });
+    step(3);
+    expect(priv.slam?.struck).toBe(true); expect(priv.pillars.some(p => p.on)).toBe(true); expect(priv.cracks.some(c => c.on)).toBe(true);
+    expect(Math.max(...shakes)).toBeGreaterThan(0.6);       // a heavy shake
+    expect(Array.from(priv.sparkLife).some(l => l > 0)).toBe(true);
+    step(Math.round(3 / 0.016));
+    expect(priv.slam).toBeNull();                           // recovered
+    expect(Math.abs(v.group.position.x - ax)).toBeLessThan(3);   // back at her place
+    v.dispose();
+  });
+});

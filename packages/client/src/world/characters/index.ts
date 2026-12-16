@@ -27,11 +27,11 @@ export type Pose =
   | 'run'                                                           // running on deck (in place; caller moves root at RUN_SPEED)
   | 'attack' | 'hurt' | 'cheer' | 'haul'                            // boarding fights / sabotage, hit reaction, victory, sail mending
   | 'defeated'
-  // Land combat (one-shot clips are driven with Character.play; guard/aim also hold as loops)
-  | 'guard' | 'parry' | 'slash' | 'stab' | 'lunge' | 'aim' | 'shoot' | 'reload' | 'stagger' | 'fall'
+  // Land combat (one-shot clips are driven with Character.play; guard also holds as a loop)
+  | 'guard' | 'parry' | 'slash' | 'stab' | 'lunge' | 'stagger' | 'fall'
   | 'draw' | 'sheathe' | 'jump';                                                                  // weapon out / away, the hop                                                     // knocked out, floating face-up (water pose like 'tread')
 
-export type CombatProp = 'cutlass' | 'dagger' | 'pistol' | 'rifle' | 'rustySword';
+export type CombatProp = 'cutlass' | 'dagger' | 'pistol' | 'rustySword' | 'harpoon';
 
 export interface CharacterOptions {
   /** Named art-reference model, or custom to retain the original wardrobe kit. */
@@ -56,9 +56,9 @@ export interface CharacterOptions {
   npcId?: string;
   /** Players (own and remote): never hold a weapon in the idle stance; blades come out only when drawn / fighting. */
   unarmedIdle?: boolean;
-  /** Players: idle, swim, tread, sword slash and pistol shot play the motion-captured clips. */
+  /** Players: idle, swim, tread and sword slash play the motion-captured clips. */
   mocap?: boolean;
-  /** Only the combat clips (sword slashes, pistol shot) are the captured ones; idle, walk and the rest stay as they are. Enemy humanoids. */
+  /** Only the combat clips (sword slashes) are the captured ones; idle, walk and the rest stay as they are. Enemy humanoids. */
   mocapCombat?: boolean;
 }
 
@@ -68,7 +68,9 @@ export interface Character {
   /** Rendered standing height in meters. */
   readonly height: number;
   setPose(pose: Pose): void;
-  /** Weapon prop used by the combat poses (default cutlass; 'pistol' for the sidearm). */
+  /** Optional: at the helm, follow the ship's real wheel turn (rad, + = starboard). */
+  setHelmTurn?(turn: number | undefined, wheel?: { x: number; y: number; z: number; r: number }): void;
+  /** Weapon prop used by the combat poses (default cutlass). */
   setWeapon(weapon: CombatProp): void;
   /**
    * The weapon this fighter carries (null = unarmed / pose props apply). A carried weapon rides in its sheath or

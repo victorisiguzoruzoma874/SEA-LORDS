@@ -178,13 +178,12 @@ export function applyStagger(d: Defender, sec: number): number {
 export function parryStagger(attacker: Defender): number { return applyStagger(attacker, COMBAT.parryStaggerSec); }
 
 /** Builds HitInput from a weapon swing. comboIndex is 0-based; the last combo step is the finisher. */
-export function weaponHit(w: WeaponDef, from: Vec2, comboIndex: number, opts: { riposte?: boolean; ammo?: 'standard' | 'piercing' | 'shrapnel' } = {}): HitInput {
-  const finisher = w.kind === 'melee' && w.comboLength > 1 && comboIndex >= w.comboLength - 1;
-  const piercing = opts.ammo === 'piercing';
+export function weaponHit(w: WeaponDef, from: Vec2, comboIndex: number, opts: { riposte?: boolean } = {}): HitInput {
+  const finisher = w.comboLength > 1 && comboIndex >= w.comboLength - 1;
   return {
     damage: w.damage * (finisher ? w.finisherMult : 1), staggerPower: w.stagger * (finisher ? 1.5 : 1), knockback: w.knockback * (finisher ? 1.5 : 1),
-    armorPierce: Math.max(w.armorPierce, piercing ? 0.8 : 0), critChance: w.critChance, critMult: w.critMult, flankMult: w.flankMult, unawareMult: w.unawareMult,
-    parryable: true, from, riposteMult: opts.riposte ? w.riposteMult : undefined, ignoresShield: piercing,
+    armorPierce: w.armorPierce, critChance: w.critChance, critMult: w.critMult, flankMult: w.flankMult, unawareMult: w.unawareMult,
+    parryable: true, from, riposteMult: opts.riposte ? w.riposteMult : undefined,
   };
 }
 /** Is `target` inside a melee swing? Distance to hit radius + cone check. */
@@ -200,43 +199,30 @@ export function inEnemyAttack(a: EnemyAttack, attacker: Vec2, heading: number, t
 
 // ───────── player weapon state ─────────
 export interface WeaponState {
-  weaponId: string; mag: number; reserve: number;
-  cooldownLeft: number; reloadLeft: number; recoveryLeft: number;
+  weaponId: string;
+  cooldownLeft: number;
   combo: number; comboLeft: number;
 }
-export const newWeaponState = (w: WeaponDef, reserve = 0): WeaponState => ({ weaponId: w.id, mag: w.magazine, reserve, cooldownLeft: 0, reloadLeft: 0, recoveryLeft: 0, combo: 0, comboLeft: 0 });
+export const newWeaponState = (w: WeaponDef): WeaponState => ({ weaponId: w.id, cooldownLeft: 0, combo: 0, comboLeft: 0 });
 export function stepWeapon(s: WeaponState, w: WeaponDef, dt: number): void {
   nn(dt, 'dt');
   s.cooldownLeft = Math.max(0, s.cooldownLeft - dt);
-  s.recoveryLeft = Math.max(0, s.recoveryLeft - dt);
   if (s.comboLeft > 0) { s.comboLeft -= dt; if (s.comboLeft <= 0) { s.comboLeft = 0; s.combo = 0; } }
-  if (s.reloadLeft > 0) {
-    s.reloadLeft -= dt;
-    if (s.reloadLeft <= 0) { s.reloadLeft = 0; const take = Math.min(w.magazine - s.mag, s.reserve); s.mag += take; s.reserve -= take; }
-  }
 }
-export type AttackDenied = 'cooldown' | 'stamina' | 'reloading' | 'empty' | 'recovering' | 'staggered' | 'dead';
+export type AttackDenied = 'cooldown' | 'stamina' | 'staggered' | 'dead';
 export type AttackStart = { ok: true; comboIndex: number } | { ok: false; reason: AttackDenied };
-/** Validates and starts a swing/shot (server-side authority). Mutates state/stamina only when it succeeds. */
+/** Validates and starts a swing (server-side authority). Mutates state/stamina only when it succeeds. */
 export function tryAttack(s: WeaponState, w: WeaponDef, self: Defender): AttackStart {
   if (self.hp <= 0) return { ok: false, reason: 'dead' };
   if (self.staggerLeft > 0) return { ok: false, reason: 'staggered' };
-  if (s.reloadLeft > 0) return { ok: false, reason: 'reloading' };
-  if (s.recoveryLeft > 0) return { ok: false, reason: 'recovering' };
   if (s.cooldownLeft > 0) return { ok: false, reason: 'cooldown' };
-  if (w.kind === 'ranged' && s.mag <= 0) return { ok: false, reason: 'empty' };
   if (w.staminaCost > 0 && !spendStamina(self.stamina, w.staminaCost)) return { ok: false, reason: 'stamina' };
-  const comboIndex = w.kind === 'melee' ? Math.min(s.combo, w.comboLength - 1) : 0;
+  const comboIndex = Math.min(s.combo, w.comboLength - 1);
   s.cooldownLeft = w.attackInterval;
-  if (w.kind === 'ranged') { s.mag -= 1; s.recoveryLeft = w.recoverySec; }
-  else if (comboIndex >= w.comboLength - 1) { s.combo = 0; s.comboLeft = 0; }
+  if (comboIndex >= w.comboLength - 1) { s.combo = 0; s.comboLeft = 0; }
   else { s.combo = comboIndex + 1; s.comboLeft = w.comboWindowSec + w.attackInterval; }
   setGuard(self, false);
   return { ok: true, comboIndex };
-}
-export function tryReload(s: WeaponState, w: WeaponDef, self: Defender): boolean {
-  if (w.kind !== 'ranged' || self.hp <= 0 || s.reloadLeft > 0 || s.mag >= w.magazine || s.reserve <= 0) return false;
-  s.reloadLeft = w.reloadSec; setGuard(self, false); return true;
 }
 /** Raising guard needs a guard-capable weapon. Returns whether guard is now up. */
 export function tryGuard(w: WeaponDef, self: Defender, on: boolean): boolean {

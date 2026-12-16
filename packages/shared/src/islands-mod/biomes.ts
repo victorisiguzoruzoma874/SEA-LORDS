@@ -42,7 +42,7 @@ export const BIOMES: readonly IslandBiome[] = [
   { islandId: 'sleepers_isle', biome: 'wreck_atoll', tier: 1, identity: 'Half-buried galleons, driftwood bridges and still water over the bearers\' graves.',
     zones: [
       { id: 'sleepers_tidepools', name: 'Flooded Tide Pools', loot: 'island.sleepers_isle', enemies: [{ archetype: 'beast', max: 5 }, { archetype: 'scavenger', max: 3 }] },
-      { id: 'sleepers_wreck', name: 'Broken Galleon', loot: 'container.wreck_chest', enemies: [{ archetype: 'raider', max: 4 }, { archetype: 'ranged', max: 2 }] },
+      { id: 'sleepers_wreck', name: 'Broken Galleon', loot: 'container.wreck_chest', enemies: [{ archetype: 'raider', max: 6 }] },
       { id: 'sleepers_captains_deck', name: 'Captain\'s Deck (boss arena)', loot: 'boss.wreck_captain', enemies: [{ archetype: 'elite', max: 1 }] },
     ],
     hazards: [

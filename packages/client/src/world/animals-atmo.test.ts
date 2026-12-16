@@ -21,7 +21,7 @@ describe('rest and hunch', () => {
     expect(approach(0.3, 1, -1, 2)).toBe(0.3);
   });
   it('puts a sleeping animal\'s head down, folds its wings and stops it watching the player', () => {
-    for (const sp of ['chicken', 'goat', 'parrot', 'dog'] as const) {
+    for (const sp of ['chicken', 'wolf'] as const) {
       const awake = buildAnimalModel(sp), asleep = buildAnimalModel(sp);
       animateModel(awake, { t: 1, state: 'idle', seed: 0.3, near: 0, look: 0 });
       animateModel(asleep, { t: 1, state: 'idle', seed: 0.3, near: 1, look: 0.8, rest: 1, hunch: 0 });
@@ -50,8 +50,6 @@ describe('the layer follows the atmosphere', () => {
     expect(mid.every(r => r > 0 && r < 1)).toBe(true); // half way: it eases, it does not pop
     t = run(layer, night, t, 6);
     expect(chickens().every(e => e.asleep && e.rest > 0.95)).toBe(true);
-    // The dog keeps watch all night.
-    expect([...entries(layer).values()].filter(e => e.model.species === 'dog').every(e => !e.asleep)).toBe(true);
     run(layer, day, t, 6);
     expect(chickens().every(e => !e.asleep && e.rest < 0.05)).toBe(true);
     layer.dispose();
@@ -59,23 +57,9 @@ describe('the layer follows the atmosphere', () => {
   it('tucks village animals in against the rain, hunched', () => {
     const layer = new AnimalLayer(new THREE.Scene());
     run(layer, rain, 0, 8);
-    const goats = [...entries(layer).values()].filter(e => e.model.species === 'goat' || e.model.species === 'pig' || e.model.species === 'chicken');
-    expect(goats.length).toBeGreaterThan(0);
-    expect(goats.every(e => e.sheltering && e.hunch > 0.9)).toBe(true);
-    layer.dispose();
-  });
-  it('fades gulls out at night and in storms instead of popping them, and back in at dawn', () => {
-    const layer = new AnimalLayer(new THREE.Scene());
-    let t = run(layer, day, 0, 4);
-    const gulls = () => [...entries(layer).values()].filter(e => e.model.species === 'seagull');
-    expect(gulls().length).toBeGreaterThan(0);
-    t = run(layer, storm, t, 0.4);
-    expect(gulls().some(e => e.leaving && e.fade > 0 && e.fade < 1)).toBe(true);
-    t = run(layer, storm, t, 3);
-    expect(gulls()).toHaveLength(0);
-    run(layer, day, t, 4);
-    expect(gulls().length).toBeGreaterThan(0);
-    expect(gulls().every(e => !e.leaving)).toBe(true);
+    const hens = [...entries(layer).values()].filter(e => e.model.species === 'chicken');
+    expect(hens.length).toBeGreaterThan(0);
+    expect(hens.every(e => e.sheltering && e.hunch > 0.9)).toBe(true);
     layer.dispose();
   });
   it('matches the shared moods for every species it draws', () => {

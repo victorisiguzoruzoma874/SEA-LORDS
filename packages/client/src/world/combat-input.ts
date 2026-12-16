@@ -3,7 +3,7 @@
 // the player is on foot with no modal open, via handleCombatKey / handleCombatPointer. The server stays authoritative:
 // the local cooldown/combo mirror only decides *when to animate*, never whether a hit lands.
 import { WEAPONS, WEAPON_FAMILIES, FISTS, FISTS_ID, weaponDef, weaponId, type CombatIntent, type CombatResult, type WeaponDef, type WeaponId, type WeaponFamily } from '@ahoy/shared';
-import { attackClip, reloadClip, stancePose, type Clip } from './combat-anim';
+import { attackClip, stancePose, type Clip } from './combat-anim';
 import { ACTIONS, controls } from '../state/controls';
 
 export interface CombatPorts {
@@ -42,14 +42,14 @@ export const SLOT_ACTIONS = ['onfoot.slot1', 'onfoot.slot2', 'onfoot.slot3', 'on
 /** Pointer buttons: 0 = left (attack), 2 = right (guard). */
 export const BUTTONS = { attack: 0, guard: 2 } as const;
 
-/** Number-key order: the forgeable families, then the Old Rusty Sword and the Old Rifle. */
-const SLOT_FAMILIES = [...WEAPON_FAMILIES, 'sword', 'rifle'] as const;
+/** Number-key order: the forgeable families, then the Old Rusty Sword. */
+const SLOT_FAMILIES = [...WEAPON_FAMILIES, 'sword'] as const;
 /** Seconds between two mouse-wheel weapon swaps (a wheel notch fires several events). */
 export const WHEEL_SWAP_SEC = 0.18;
 /** Ship actions that are dead while walking the deck off a post (world/onboard.ts blocksFire), so a combat action may share their key. */
 const DECK_DEAD = new Set(['ship.port', 'ship.starboard', 'ship.bow']);
 /** On the ship's deck the ship owns its other keys (the use key F, view, stations 1-5, extract...): a combat action fights
- *  there only when its key is none of them. With the default keys that leaves Guard (Q), Gear (I) and Reload (R). */
+ *  there only when its key is none of them. With the default keys that leaves Guard (Q) and Gear (I). */
 export function deckKeyFree(code: string): boolean {
   if (/^(Digit|Numpad)[1-5]$/.test(code)) return false;
   return !ACTIONS.some((a) => !a.id.startsWith('onfoot.') && !DECK_DEAD.has(a.id) && (a.contexts.includes('ship') || a.contexts.includes('ui')) && controls.matches(a.id, code));
@@ -61,7 +61,6 @@ export class CombatController {
   private attackHeld = false;
   private guardHeld = false;
   private cooldown = 0;
-  private reloadLeft = 0;
   private combo = 0;
   private comboLeft = 0;
   /** Drawn-weapon timer: >0 = in hand. Refreshed by every combat action, sheathes when it runs out. */
@@ -71,7 +70,7 @@ export class CombatController {
   /** Late-bound equipment panel toggle (the panel needs the controller, so it is mounted after it). */
   setToggleEquipment(fn: () => void): void { this.ports.toggleEquipment = fn; }
 
-  /** Best weapon per family the player owns, in dagger / cutlass / deagle slot order. */
+  /** Best weapon per family the player owns, in dagger / cutlass slot order. */
   owned(): WeaponId[] {
     const t = this.ports.tiers(); const out: WeaponId[] = [];
     for (const f of WEAPON_FAMILIES) { const tier = t[f] ?? 0; if (tier >= 1) out.push(weaponId(f, Math.min(4, tier) as 1 | 2 | 3 | 4)); }
@@ -110,7 +109,7 @@ export class CombatController {
   /** Manual draw / sheathe (draw key, touch button). Needs a weapon; refused mid-attack. */
   toggleDraw(): void {
     if (!this.def()) return;
-    if (this.drawLeft > 0) { if (this.attackHeld || this.guardHeld || this.reloadLeft > 0 || this.cooldown > 0) return; this.sheathe(); }
+    if (this.drawLeft > 0) { if (this.attackHeld || this.guardHeld || this.cooldown > 0) return; this.sheathe(); }
     else this.ready();
   }
   get drawn(): boolean { return this.drawLeft > 0; }
@@ -141,13 +140,8 @@ export class CombatController {
     this.guardHeld = false; this.ports.setStance(null);
     this.submit({ t: 'combat_guard', seq: this.nextSeq(), on: false, aim: this.ports.aim() ?? 0 });
   }
-  reload(): void {
-    const w = this.def(); if (!w || w.kind !== 'ranged' || this.reloadLeft > 0 || this.drawLeft <= 0) return;
-    this.ready(); this.reloadLeft = w.reloadSec; this.ports.playClip(reloadClip(w));
-    this.submit({ t: 'combat_reload', seq: this.nextSeq() });
-  }
   switchTo(id: WeaponId): void {
-    const w = WEAPONS[id]; if (!w || id === this.weapon || !this.owned().includes(id) || this.reloadLeft > 0) return;
+    const w = WEAPONS[id]; if (!w || id === this.weapon || !this.owned().includes(id)) return;
     this.weapon = id; this.combo = 0; this.comboLeft = 0; this.cooldown = 0;
     this.guardUp(); this.ports.setWeaponProp(w);
     this.submit({ t: 'combat_switch', seq: this.nextSeq(), weapon: id });
@@ -158,7 +152,7 @@ export class CombatController {
   }
 
   private tryAttack(): void {
-    const w = this.def(); if (!w || this.cooldown > 0 || this.reloadLeft > 0) return;
+    const w = this.def(); if (!w || this.cooldown > 0) return;
     const comboIndex = w.kind === 'melee' ? Math.min(this.combo, w.comboLength - 1) : 0;
     this.ready(); this.cooldown = w.attackInterval;
     if (w.kind === 'melee') { if (comboIndex >= w.comboLength - 1) { this.combo = 0; this.comboLeft = 0; } else { this.combo = comboIndex + 1; this.comboLeft = w.comboWindowSec + w.attackInterval; } }
@@ -168,10 +162,10 @@ export class CombatController {
 
   /** Advance timers; auto-repeat while the attack is held. */
   step(dt: number): void {
-    this.cooldown = Math.max(0, this.cooldown - dt); this.reloadLeft = Math.max(0, this.reloadLeft - dt);
+    this.cooldown = Math.max(0, this.cooldown - dt);
     if (this.drawLeft > 0) {
-      // Held attack / guard / reload keeps the weapon out; otherwise it returns to the sheath after the timeout.
-      if (this.attackHeld || this.guardHeld || this.reloadLeft > 0) this.drawLeft = SHEATHE_AFTER_SEC;
+      // Held attack / guard keeps the weapon out; otherwise it returns to the sheath after the timeout.
+      if (this.attackHeld || this.guardHeld) this.drawLeft = SHEATHE_AFTER_SEC;
       else { this.drawLeft -= dt; if (this.drawLeft <= 0) { this.drawLeft = 0; this.ports.setDrawn?.(false); } }
     }
     if (this.comboLeft > 0) { this.comboLeft -= dt; if (this.comboLeft <= 0) { this.comboLeft = 0; this.combo = 0; } }
@@ -184,7 +178,6 @@ export class CombatController {
     const i = this.pending.get(r.seq); this.pending.delete(r.seq);
     if (r.ok || !i) return;
     if (i.t === 'combat_attack') { this.cooldown = 0; this.combo = 0; this.comboLeft = 0; this.ports.stopClip(); }
-    if (i.t === 'combat_reload') { this.reloadLeft = 0; this.ports.stopClip(); }
     if (i.t === 'combat_guard' && i.on) { this.guardHeld = false; this.ports.setStance(null); }
     if (i.t === 'combat_switch' && r.reason === 'locked') this.weapon = null;
     this.ports.denied?.(r.reason, i);
@@ -207,8 +200,7 @@ export class CombatController {
     if (is('onfoot.equipment')) { if (down) this.ports.toggleEquipment?.(); return true; }
     if (is('onfoot.draw')) { if (down) this.toggleDraw(); return true; }
     const slot = SLOT_ACTIONS.findIndex((id) => is(id));
-    if (!down) return is('onfoot.reload') || is('onfoot.next') || is('onfoot.prev') || slot >= 0;
-    if (is('onfoot.reload')) { this.reload(); return true; }
+    if (!down) return is('onfoot.next') || is('onfoot.prev') || slot >= 0;
     if (is('onfoot.next')) { this.cycle(1); return true; }
     if (is('onfoot.prev')) { this.cycle(-1); return true; }
     if (slot >= 0) { const fam = SLOT_FAMILIES[slot]; const id = this.owned().find((w) => WEAPONS[w].family === fam); if (id) this.switchTo(id); return true; }

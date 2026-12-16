@@ -27,7 +27,7 @@ describe('graphics quality never changes what is in the world', () => {
   });
   it('wildlife and sea life', () => { same(ANIMAL_CAP); same(SHALLOWS_CAP); same(CREATURE_CAP); });
   it('crew figures on every ship', () => same(CREW_BUDGET));
-  it('weather, clouds, birds, backdrop (only the env-map refresh cadence may differ)', () => {
+  it('weather, clouds, backdrop (only the env-map refresh cadence may differ)', () => {
     const content = (q: Quality) => { const { envEvery: _e, ...rest } = ATMOSPHERE_QUALITY[q]; return rest; };
     for (const q of LEVELS) expect(content(q), q).toEqual(content('high'));
   });

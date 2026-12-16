@@ -21,14 +21,14 @@ import { bloodKind, dropletCount, isHeavy, isSuccessfulHit, staggerCurve, stagge
 import type { Quality } from '../state/store';
 
 /** Pose to hold per AI state (clips from events layer on top). */
-export function poseForState(s: EnemyView['state'], moving: boolean, fast: boolean, ranged = false): Pose {
+export function poseForState(s: EnemyView['state'], moving: boolean, fast: boolean): Pose {
   switch (s) {
     case 'idle': return moving ? 'walk' : 'idle';
     case 'alert': return 'guard';
     case 'approach': case 'reposition': case 'retreat': return moving ? (fast ? 'run' : 'walk') : 'guard';
     case 'investigate': case 'return': return moving ? 'walk' : 'idle';
     case 'block': return 'guard';
-    case 'attack': return ranged ? 'aim' : 'guard';
+    case 'attack': return 'guard';
     case 'stagger': return 'stagger';
     case 'dead': return 'fall';
   }
@@ -36,7 +36,7 @@ export function poseForState(s: EnemyView['state'], moving: boolean, fast: boole
 
 /** The Hushwater crocodiles (croc-figure.ts, killer-croc-figure.ts) are told the AI state each frame and the attack id + wind-up on a telegraph. */
 type Driven = { drive(d: { state: EnemyView['state']; vel: number; groundY: number; attackId?: string; windup?: number }): void; telegraph(id: string, windup: number): void };
-interface Entry { loco?: NpcLoco; id: string; ch: Character; target: THREE.Vector3; heading: number; view: EnemyView; scale: number; flash: number; dying: boolean; vel: number; /** A clip waiting for its delay (ranged enemies fire after aiming). */ queued: { left: number; clip: Clip } | null;
+interface Entry { loco?: NpcLoco; id: string; ch: Character; target: THREE.Vector3; heading: number; view: EnemyView; scale: number; flash: number; dying: boolean; vel: number;
   /** Visual stagger after a hit: seconds elapsed, the plan, the horizontal direction away from the attacker. Offset last applied to the root, to subtract before the next position lerp. */
   knock: { age: number; plan: StaggerPlan; dx: number; dz: number } | null; off: { x: number; z: number }; matFlash: MaterialFlash | null; heavy: boolean }
 
@@ -94,7 +94,7 @@ export class EnemyViews {
     ch.root.scale.setScalar(selfScaled ? 1 : def.kit.scale);
     ch.root.position.set(v.x, this.groundY(v.x, v.z), v.z); ch.root.rotation.y = v.heading;
     this.group.add(ch.root);
-    const e: Entry = { id: v.id, ch, target: new THREE.Vector3(v.x, ch.root.position.y, v.z), heading: v.heading, view: v, scale: selfScaled ? 1 : def.kit.scale, flash: 0, dying: false, vel: 0, queued: null, knock: null, off: { x: 0, z: 0 }, matFlash: null, heavy: isHeavy(v.archetype, def.kit.scale) };
+    const e: Entry = { id: v.id, ch, target: new THREE.Vector3(v.x, ch.root.position.y, v.z), heading: v.heading, view: v, scale: selfScaled ? 1 : def.kit.scale, flash: 0, dying: false, vel: 0, knock: null, off: { x: 0, z: 0 }, matFlash: null, heavy: isHeavy(v.archetype, def.kit.scale) };
     ch.root.rotation.order = 'YXZ';   // a lean back (rotation.x) turns about the body's own left-right axis, whatever its heading
     this.entries.set(v.id, e);
     return e;
@@ -108,7 +108,7 @@ export class EnemyViews {
       const a = ENEMIES[e.view.archetype].attacks.find((x) => x.id === ev.attackId);
       const clip = a ? enemyAttackClip(a) : { pose: 'slash' as Pose, sec: ev.windupSec / 0.4 };
       (e.ch as unknown as Partial<Driven>).telegraph?.(ev.attackId, ev.windupSec);
-      if (clip.delay) e.queued = { left: clip.delay, clip }; else e.ch.play(...clipArgs(clip));
+      e.ch.play(...clipArgs(clip));
     } else if (ev.t === 'combat_hit') this.onHit(ev);
     else if (ev.t === 'combat_enemy_died') { const e = this.entries.get(ev.enemyId); if (e && !e.dying) { e.dying = true; e.ch.play('fall', 1.1, true); } }
   }
@@ -116,7 +116,7 @@ export class EnemyViews {
     if (h.targetKind === 'enemy') {
       const e = this.entries.get(h.targetId); if (!e) return;
       if (isSuccessfulHit(h)) this.hitFeedback(e, h);
-      const r = reactionClip(h); if (r && !e.dying) { e.queued = null; e.ch.play(...clipArgs(r)); }
+      const r = reactionClip(h); if (r && !e.dying) e.ch.play(...clipArgs(r));
     } else {
       // The enemy's attack was parried: it recoils.
       const e = this.entries.get(h.attackerId); if (e && h.parried) e.ch.play('stagger', 0.8);
@@ -153,8 +153,7 @@ export class EnemyViews {
       let d = e.heading - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); r.rotation.y += d * k;
       e.vel = dt > 0 ? before.distanceTo(r.position) / dt : 0;
       this.stagger(e, dt);
-      if (e.queued) { e.queued.left -= dt; if (e.queued.left <= 0) { const c = e.queued.clip; e.queued = null; if (!e.dying) e.ch.play(...clipArgs(c)); } }
-      if (!e.dying && !e.ch.playing()) e.ch.setPose(poseForState(e.view.state, e.vel > 0.3, e.vel > 3.2, ENEMIES[e.view.archetype].preferredDist > 0));
+      if (!e.dying && !e.ch.playing()) e.ch.setPose(poseForState(e.view.state, e.vel > 0.3, e.vel > 3.2));
       e.flash = Math.max(0, e.flash - dt);
       const own = (e.ch as unknown as { setFlash?(v: number): void }).setFlash;
       if (own) own.call(e.ch, e.flash); else if (e.flash > 0 || e.matFlash?.on) (e.matFlash ??= new MaterialFlash()).set(e.ch.root, e.flash);   // humanoids and animals: tint their own material clones

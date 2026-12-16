@@ -57,6 +57,27 @@ describe('LairEncounter (Blackwing Empress)', () => {
     expect(hits.some(h => h[0] === 'mover')).toBe(false);
     expect(hits.some(h => h[0] === 'safe')).toBe(true);   // marked too, and did not move
   });
+  it('staff_slam: the landing hurts for 30 and throws players out of it; one hit per strike, whichever is worse', () => {
+    const f = fakeHost(); const shoves: { pid: string; dx: number; dz: number }[] = [];
+    const l = new LairEncounter({ ...f.host, shove: (pid, dx, dz) => shoves.push({ pid, dx, dz }) }, E, siteWith(ARENA));
+    f.state.ashore = [at('mark', 0, 0), at('burst', 4, 0), at('safe', 12, 0)];
+    l.step(f.state.ashore, 0.1);
+    // the landing is at (+4, 0) from the arena centre: 'mark' is outside the 2.6 m mark, 'burst' is on it, 'safe' is 8 m away
+    const lx = ARENA.x + 4, lz = ARENA.z;
+    const ev = { t: 'strike' as const, attack: 'staff_slam', radius: 2.6, damage: 14, rMark: 2.6, knock: 6, marks: [{ x: lx + 20, z: lz }, { x: lx + 20, z: lz + 5 }, { x: lx, z: lz }], landing: { x: lx, z: lz, radius: 6.5, damage: 30 } };
+    // 'mark' at 4 m from the last mark: in the landing, off every mark; 'burst' on the last mark: both hits, only the worse (30); 'safe' at 8 m: outside everything
+    (l as unknown as { applyStrike: (e: typeof ev, i: Ashore[]) => void }).applyStrike(ev, f.state.ashore);
+    const hits = f.log.damage.filter(d => d[2] === 'boss:staff_slam');
+    expect(hits.filter(h => h[0] === 'mark')).toEqual([['mark', 30, 'boss:staff_slam']]);
+    expect(hits.filter(h => h[0] === 'burst')).toEqual([['burst', 30, 'boss:staff_slam']]);
+    expect(hits.some(h => h[0] === 'safe')).toBe(false);
+    expect(shoves.map(s => s.pid).sort()).toEqual(['burst', 'mark']);
+    const m = shoves.find(s => s.pid === 'mark')!; expect(m.dx).toBeLessThan(0);   // thrown away from the landing (it is at +4, the player at 0)
+    // a player on a lone mark outside the landing: the 14 damage
+    f.log.damage.length = 0; shoves.length = 0;
+    (l as unknown as { applyStrike: (e: typeof ev, i: Ashore[]) => void }).applyStrike({ ...ev, marks: [{ x: ARENA.x + 12, z: ARENA.z }, ev.marks[1], ev.marks[2]] }, f.state.ashore);
+    expect(f.log.damage.find(d => d[0] === 'safe')?.[1]).toBe(14);
+  });
   it('phase 3 nova hurts inside 7 m of her and spares those outside', () => {
     const f = fakeHost(); const l = new LairEncounter(f.host, E, siteWith(ARENA));
     f.state.ashore = [at('near', 2, 0), at('far', 11, 0)];

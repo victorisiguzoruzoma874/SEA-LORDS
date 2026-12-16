@@ -31,7 +31,6 @@ export interface WorldModelDef {
 }
 
 const C = '/models/world/characters/', K = '/models/world/creatures/', A = '/models/world/animals/', B = '/models/world/buildings/', T = '/models/world/trees/';
-const HALF = Math.PI / 2;
 
 /** Every model the game draws through this library. Sizes are the game's, not the files'. */
 export const WORLD_MODELS = {
@@ -47,19 +46,13 @@ export const WORLD_MODELS = {
   mercenary_captain: { path: C + 'mercenary_captain.glb', size: 2.15, rigged: true },
   sellsword: { path: C + 'sellsword.glb', size: 2.05, rigged: true },
   // Creatures without a rig: they stand, sway and turn (world/creatures.ts).
-  dog_warrior: { path: K + 'dog_warrior.glb', size: 2.2 },
   female_spirit: { path: K + 'female_spirit.glb', size: 2.4 },
   orc_warchief: { path: K + 'orc_warchief.glb', size: 2.8 },
   guardian_angel: { path: K + 'guardian_angel.glb', size: 3.6 },
   orc_brute: { path: K + 'orc_brute.glb', size: 2.7 },
   varkhen: { path: K + 'varkhen.glb', size: 3.0 },
   // Animals (shared fauna.ts species of the same names).
-  deer: { path: A + 'deer.glb', size: 1.7, rigged: true },
   wolf: { path: A + 'wolf.glb', size: 1.5, fit: 'length', rigged: true },
-  donkey: { path: A + 'donkey.glb', size: 1.25 },
-  elephant: { path: A + 'elephant.glb', size: 3.1 },
-  highland_cattle: { path: A + 'highland_cattle.glb', size: 1.45 },
-  chital: { path: A + 'chital.glb', size: 1.3 },
   // Houses (world/settlements.ts fits them to a building's footprint itself: size is only the viewer's).
   rusty_house_a: { path: B + 'rusty_house_a.glb', size: 9, fit: 'length' },
   rusty_house_b: { path: B + 'rusty_house_b.glb', size: 9, fit: 'length' },
@@ -76,7 +69,7 @@ export type WorldModelId = keyof typeof WORLD_MODELS;
 export const WORLD_MODEL_IDS = Object.keys(WORLD_MODELS) as WorldModelId[];
 
 /** Facing corrections measured in the model viewer (?models=1): the file's front → +Z. */
-const YAW: Partial<Record<WorldModelId, number>> = { elephant: HALF, chital: -HALF, dog_warrior: HALF, deer: Math.PI };
+const YAW: Partial<Record<WorldModelId, number>> = {};
 const BRIGHTER: ReadonlySet<string> = new Set(['crimson_pirate', 'dwarf_runesmith', 'goblin_scavenger', 'bounty_hunter', 'harbour_cutthroat', 'crimson_warlord', 'minotaur', 'mercenary_captain', 'sellsword', 'varkhen', 'guardian_angel']);
 export function worldModelDef(id: WorldModelId): WorldModelDef { return { yaw: YAW[id] ?? 0, gain: BRIGHTER.has(id) ? 1.7 : 1, ...WORLD_MODELS[id] }; }
 

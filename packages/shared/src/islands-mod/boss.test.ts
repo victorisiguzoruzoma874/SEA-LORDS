@@ -86,6 +86,6 @@ describe('island quests through the real quest engine', () => {
     for (const f of quest.rewards.flags ?? []) expect(bundle.flags).not.toContain(f);
     expect(bossItems).toContain('key_forge_gate');
     expect(bossItems).toContain('relic_tide_charm');
-    expect(bundle.flags).toContain('flag_forge_deagle_t4');
+    expect(bundle.flags).toContain('flag_forge_cutlass_t4');
   });
 });

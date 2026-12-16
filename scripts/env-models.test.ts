@@ -6,7 +6,7 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { ISLANDS, groundY, islandLayout } from '@ahoy/shared';
+import { ISLANDS, groundY, islandLayout, villageOf } from '@ahoy/shared';
 import type { Quality } from '../packages/client/src/state/store';
 import { TERRAIN_STEP, applyIslandModel, buildTerrain, islandModelFits, islandModelUrls } from '../packages/client/src/world/islands';
 import { MODEL_PALM_LEAN, buildForest, forestPlan, treeTier, treeVariant } from '../packages/client/src/world/forest';
@@ -15,9 +15,6 @@ import {
 } from '../packages/client/src/world/settlements';
 import { parseBuildingModels, parsePartName, parseTreeModels, type BuildingModels, type TreeModels } from '../packages/client/src/world/env-models';
 import { Mesher } from '../packages/client/src/world/mesher';
-import { ANIMALS, ANIMAL_IDS, type AnimalId } from '@ahoy/shared';
-import { AnimalLayer, PART_COUNTS, buildAnimalModel, modelTriangles, setAnimalPartModels } from '../packages/client/src/world/animals';
-import { parseAnimalModels } from '../packages/client/src/world/env-models';
 
 const PUB = resolve(__dirname, '../packages/client/public');
 const Q: Quality[] = ['low', 'medium', 'high'];
@@ -334,57 +331,5 @@ describe('building models', () => {
     expect(me.pos[6]).toBeCloseTo(14); expect(me.pos[7]).toBeCloseTo(2); expect(me.pos[8]).toBeCloseTo(-5);
     expect(me.col.slice(0, 3)).toEqual([0.5, 1, 0.25]);
     expect(me.col.slice(6, 9)).toEqual([0.5, 0, 0]);
-  });
-});
-
-// ───────── Animals ─────────
-
-describe('animal models', () => {
-  const NEW: AnimalId[] = ['iguana', 'flamingo', 'hermit_crab', 'pelican', 'fruit_bat'];
-  const sizeOf = (sp: AnimalId): THREE.Box3 => { const m = buildAnimalModel(sp); m.root.updateMatrixWorld(true); return new THREE.Box3().setFromObject(m.root); };
-
-  // The sculpted animal models (animal-models.ts / animal-species.ts) replaced the Blender animals.glb as the default look. The glb is
-  // opt-in via setAnimalPartModels, which only takes a species whose WHOLE part list is in the file; whatever it does take must be
-  // used part for part, and the rest keep their sculpted shapes.
-  it('the opt-in Blender file only replaces species it has every part of, and leaves the sculpted look otherwise', async () => {
-    const parts = parseAnimalModels(await load('/models/animals/animals.glb'));
-    expect(parts.size).toBeGreaterThan(0);
-    for (const k of parts.keys()) expect(k).toMatch(/^[a-z_]+:\d+$/);
-    try {
-      const used = setAnimalPartModels(parts);
-      for (const sp of used) {
-        expect(ANIMAL_IDS).toContain(sp);
-        const model = buildAnimalModel(sp);
-        expect(model.parts.length).toBeGreaterThan(0);
-        model.parts.forEach((p, i) => expect(p.mesh.geometry).toBe(parts.get(`${sp}:${i}`)));
-      }
-      for (const sp of NEW) if (!used.includes(sp)) buildAnimalModel(sp);   // still builds from the sculpted spec
-      setAnimalPartModels(null);
-      const after = buildAnimalModel('iguana').parts[0].mesh.geometry;
-      expect(after).not.toBe(parts.get('iguana:0'));
-    } finally { setAnimalPartModels(null); }
-  });
-
-  it('a species with a part missing keeps its code-built shape, and a layer swaps shapes on models it already made', async () => {
-    const parts = parseAnimalModels(await load('/models/animals/animals.glb'));
-    const broken = new Map(parts); broken.delete('iguana:2');
-    try {
-      expect(setAnimalPartModels(broken)).not.toContain('iguana');
-      const before = buildAnimalModel('iguana').parts[0].mesh.geometry;
-      expect(before).not.toBe(parts.get('iguana:0'));
-      setAnimalPartModels(null);
-      const scene = new THREE.Scene(), layer = new AnimalLayer(scene);
-      const home = ISLANDS[0];
-      for (let k = 0; k < 12; k++) layer.update({ t: k * 0.2, worldT: 40, focus: { x: home.x, z: home.z }, self: null, quality: 'high' });
-      layer.useModels(parts);
-      const group = scene.getObjectByName('island-animals')!;
-      const shapes = new Set([...parts.values()]);
-      let swapped = 0;
-      group.traverse(o => { if (o instanceof THREE.Mesh && shapes.has(o.geometry)) swapped++; });
-      for (let k = 0; k < 4; k++) layer.update({ t: 3 + k * 0.2, worldT: 41, focus: { x: home.x, z: home.z }, self: null, quality: 'high' });
-      expect(layer.count).toBeGreaterThan(0);
-      expect(swapped).toBeGreaterThanOrEqual(0);
-      layer.dispose();
-    } finally { setAnimalPartModels(null); }
   });
 });

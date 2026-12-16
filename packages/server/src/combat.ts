@@ -4,7 +4,7 @@
 // Nothing here is persisted except what the host writes back (equipped weapon, spent ammo).
 import {
   ENEMIES, WEAPONS, scaleEnemyDamage, weaponDef, FISTS_ID, applyStatus, bearing, inEnemyAttack, makeRng, newDefender, newEnemyAi, newWeaponState,
-  parryStagger, resolveHit, setGuard, weaponTiming, stepDefender, stepEnemy, stepWeapon, tryAttack, tryGuard, tryReload, weaponHit,
+  parryStagger, resolveHit, setGuard, weaponTiming, stepDefender, stepEnemy, stepWeapon, tryAttack, tryGuard, weaponHit,
   type CombatEvent, type CombatIntent, type CombatResult, type Defender, type DenyReason, type EnemyAi, type EnemyDef, type EnemyView, type HitInput,
   type Rng, type StatusEvent, type WeaponDef, type WeaponState,
 } from '@ahoy/shared';
@@ -16,7 +16,7 @@ import { landAt, pushOutOfStructures } from '@ahoy/shared';
 export const COMBAT_SERVER = {
   playerDamageScale: 0.3,
   /** Noise radii (m) that wake/alert enemies. */
-  noiseMelee: 6, noiseGun: 22,
+  noiseMelee: 6,
   /** Dead enemies linger this long (corpse/loot readability) before removal. */
   corpseSec: 8,
   /** Players farther than this from an enemy are never considered (interest radius). */
@@ -60,7 +60,7 @@ export interface CombatHost {
 }
 
 export interface BossTarget { pos(): Vec2 | null; hit(attackerId: string, damage: number): number; /** Body radius (m) of a huge boss: added to the weapon's reach / aim tolerance (default: a person-sized target). */ radius?(): number | undefined }
-interface PlayerCombat { def: Defender; ws: WeaponState; states: Map<WeaponId, WeaponState>; weapon: WeaponDef; magKind: string; riposteLeft: number; intentWindow: number[]; hpSeen: number }
+interface PlayerCombat { def: Defender; ws: WeaponState; states: Map<WeaponId, WeaponState>; weapon: WeaponDef; riposteLeft: number; intentWindow: number[]; hpSeen: number }
 export interface EnemySpawn { id: string; archetype: EnemyArchetypeId; x: number; z: number; heading?: number; variant?: Partial<EnemyDef>; respawnSec?: number; /** Leash: enemies drop a target farther than this from their home and walk back. */ radius?: number; /** Groups enemies into an encounter for the cleared hook. */ encounterId?: string; /** While this world flag is set the enemy does not respawn after dying (Gorgath down: the cave guards stay down). */ noRespawnFlag?: string; /** Flag the encounter sets when cleared (passed through to the hook). */ flag?: string }
 /** Optional callbacks so quests/progression can react without combat importing them. */
 export interface CombatHooks {
@@ -71,8 +71,7 @@ export interface CombatHooks {
 }
 interface Enemy { roam: { to: Vec2 | null; wait: number }; participants: Set<string>; id: string; def: EnemyDef; ai: EnemyAi; self: Defender; spawn: EnemySpawn; deadFor: number; lastAttacker: string | null; windupLeft: number; target: string | null }
 
-/** Ranged weapons start empty: every round must come from the item store, so ammo accounting stays exact. */
-const freshState = (w: WeaponDef): WeaponState => { const s = newWeaponState(w); if (w.kind === 'ranged') s.mag = 0; return s; };
+const freshState = (w: WeaponDef): WeaponState => newWeaponState(w);
 const deny = (seq: number, reason: DenyReason): CombatResult => ({ t: 'combat_result', seq, ok: false, reason });
 const starter: WeaponId = 'cutlass_t1';
 
@@ -123,7 +122,7 @@ export class CombatSystem {
   drain(): CombatEvent[] { const e = this.events; this.events = []; return e; }
   status(id: string): StatusEvent | null {
     const p = this.players.get(id); const c = this.host.getCombatant(id); if (!p || !c) return null;
-    return { t: 'combat_state', playerId: id, hp: c.hp, stamina: Math.floor(p.def.stamina.value), mag: p.ws.mag, reserve: this.host.itemCount(id, p.weapon.ammoItem ?? ''), weapon: p.weapon.id, guarding: p.def.guarding };
+    return { t: 'combat_state', playerId: id, hp: c.hp, stamina: Math.floor(p.def.stamina.value), weapon: p.weapon.id, guarding: p.def.guarding };
   }
   forget(id: string): void { this.players.delete(id); this.strikes = this.strikes.filter((x) => x.id !== id); }
 
@@ -132,7 +131,7 @@ export class CombatSystem {
     let p = this.players.get(id);
     if (!p) {
       const eq = this.host.equipped(id); const w = (eq && WEAPONS[eq] && this.unlocked(id, WEAPONS[eq])) ? WEAPONS[eq] : WEAPONS[starter];
-      p = { def: newDefender({ maxHp: 1 }), ws: freshState(w), states: new Map(), weapon: w, magKind: 'standard', riposteLeft: 0, intentWindow: [], hpSeen: 0 };
+      p = { def: newDefender({ maxHp: 1 }), ws: freshState(w), states: new Map(), weapon: w, riposteLeft: 0, intentWindow: [], hpSeen: 0 };
       this.players.set(id, p);
     }
     return p;
@@ -163,55 +162,36 @@ export class CombatSystem {
       case 'combat_switch': {
         const w = weaponDef(intent.weapon); if (!w) return deny(intent.seq, 'unknown_weapon');
         if (!this.unlocked(id, w)) return deny(intent.seq, 'locked');
-        if (p.ws.reloadLeft > 0) return deny(intent.seq, 'reloading');
-        if (w.id !== p.weapon.id) { p.states.set(p.weapon.id, p.ws); p.weapon = w; p.ws = p.states.get(w.id) ?? freshState(w); p.magKind = 'standard'; setGuard(p.def, false); if (w.id !== FISTS_ID) this.host.setEquipped(id, w.id); }
+        if (w.id !== p.weapon.id) { p.states.set(p.weapon.id, p.ws); p.weapon = w; p.ws = p.states.get(w.id) ?? freshState(w); setGuard(p.def, false); if (w.id !== FISTS_ID) this.host.setEquipped(id, w.id); }
         return { t: 'combat_result', seq: intent.seq, ok: true, weapon: w.id };
       }
       case 'combat_guard': {
         if (!tryGuard(p.weapon, p.def, intent.on) && intent.on) return deny(intent.seq, p.weapon.blockStaminaCost <= 0 ? 'cannot_guard' : p.def.staggerLeft > 0 ? 'staggered' : 'stamina');
         return { t: 'combat_result', seq: intent.seq, ok: true, weapon: p.weapon.id };
       }
-      case 'combat_reload': {
-        const w = p.weapon; if (w.kind !== 'ranged') return deny(intent.seq, 'unknown_weapon');
-        const kind = intent.ammo ?? 'standard';
-        if (!w.ammoKinds.includes(kind)) return deny(intent.seq, 'bad_ammo');
-        if (p.ws.reloadLeft > 0) return deny(intent.seq, 'reloading');
-        if (p.ws.mag >= w.magazine) return deny(intent.seq, 'full');
-        const item = kind === 'standard' ? w.ammoItem! : `${w.ammoItem}_${kind}`;
-        const take = Math.min(w.magazine - p.ws.mag, this.host.itemCount(id, item));
-        if (take <= 0) return deny(intent.seq, 'no_ammo');
-        // Swapping ammo kinds mid-magazine isn't allowed (keeps accounting exact).
-        if (p.ws.mag > 0 && kind !== p.magKind) return deny(intent.seq, 'bad_ammo');
-        if (!this.host.spendItem(id, item, take)) return deny(intent.seq, 'no_ammo');
-        p.ws.reserve = take; p.magKind = kind; tryReload(p.ws, w, p.def);
-        return { t: 'combat_result', seq: intent.seq, ok: true, weapon: w.id };
-      }
       case 'combat_attack': {
         if (intent.weapon !== p.weapon.id) return deny(intent.seq, weaponDef(intent.weapon) ? 'locked' : 'unknown_weapon');
         // The fallback starter weapon is only usable if it is really owned (a new player with an empty loadout is unarmed).
         if (!this.unlocked(id, p.weapon)) return deny(intent.seq, 'locked');
         const w = p.weapon;
-        if (w.kind === 'ranged' && intent.ammo && intent.ammo !== p.magKind && p.ws.mag > 0) return deny(intent.seq, 'bad_ammo');
         const r = tryAttack(p.ws, w, p.def);
         if (!r.ok) return deny(intent.seq, r.reason);
         const from = { x: c.x, z: c.z };
-        this.noises.push({ ...from, r: w.kind === 'ranged' ? COMBAT_SERVER.noiseGun : COMBAT_SERVER.noiseMelee });
-        const riposte = p.riposteLeft > 0 && w.kind === 'melee'; if (riposte) p.riposteLeft = 0;
-        const ammo = w.kind === 'ranged' ? (p.magKind as 'standard' | 'piercing' | 'shrapnel') : undefined;
+        this.noises.push({ ...from, r: COMBAT_SERVER.noiseMelee });
+        const riposte = p.riposteLeft > 0; if (riposte) p.riposteLeft = 0;
         const impact = weaponTiming(w, r.comboIndex).impactSec;
         // The blade lands when the animation's cut does, not when the button was pressed.
         // Tell everyone nearby the swing happened (remote animation). Emitted here, after validation, never relayed from the client.
         this.events.push({ t: 'combat_swing', playerId: id, weapon: w.id, comboIndex: r.comboIndex, aim: intent.aim, x: c.x, z: c.z });
         if (impact > 0) this.strikes.push({ at: this.clock + impact, id, comboIndex: r.comboIndex, riposte, aim: intent.aim });
-        else this.resolveSwing(id, p, from, intent.aim, r.comboIndex, riposte, ammo);
+        else this.resolveSwing(id, p, from, intent.aim, r.comboIndex, riposte);
         return { t: 'combat_result', seq: intent.seq, ok: true, weapon: w.id };
       }
     }
   }
 
-  private resolveSwing(id: string, p: PlayerCombat, from: Vec2, aim: number, comboIndex: number, riposte: boolean, ammo?: 'standard' | 'piercing' | 'shrapnel'): void {
-    const hit = weaponHit(p.weapon, from, comboIndex, { riposte, ammo });
-    if (p.weapon.kind === 'melee') this.meleeStrike(id, p, from, aim, hit); else this.shoot(id, p, from, aim, hit);
+  private resolveSwing(id: string, p: PlayerCombat, from: Vec2, aim: number, comboIndex: number, riposte: boolean): void {
+    this.meleeStrike(id, p, from, aim, weaponHit(p.weapon, from, comboIndex, { riposte }));
   }
   /** Land the swings that have reached their impact time; a swing interrupted by stagger/death/leaving land never lands. */
   private flushStrikes(): void {
@@ -261,29 +241,6 @@ export class CombatSystem {
     }
     if (best) this.hitEnemy(id, best, hit, p.weapon);
   }
-  /** Hitscan: nearest un-occluded enemy inside the spread cone, within range. */
-  private shoot(id: string, p: PlayerCombat, from: Vec2, aim: number, hit: HitInput): void {
-    let best: Enemy | null = null, bestD = Infinity;
-    for (const e of this.enemies.values()) {
-      if (e.self.hp <= 0) continue;
-      const d = Math.hypot(e.ai.pos.x - from.x, e.ai.pos.z - from.z);
-      if (d > p.weapon.reach || d >= bestD) continue;
-      const off = Math.abs(wrap(bearing(from, e.ai.pos) - aim));
-      if (off > p.weapon.arc / 2 + Math.atan2(COMBAT_SERVER.hitRadius, Math.max(d, 0.5))) continue;
-      if (this.host.occluded(from, e.ai.pos)) continue;
-      best = e; bestD = d;
-    }
-    let bossBest: { t: BossTarget; d: number } | null = null;
-    for (const b of this.bosses()) {
-      const d = Math.hypot(b.pos.x - from.x, b.pos.z - from.z), body = b.t.radius?.() ?? 0;
-      const off = Math.abs(wrap(bearing(from, b.pos) - aim));
-      if (d <= p.weapon.reach + body && d < bestD && (!bossBest || d < bossBest.d) && off <= p.weapon.arc / 2 + Math.atan2(Math.max(2, body), Math.max(d, 0.5)) && !this.host.occluded(from, b.pos)) bossBest = { t: b.t, d };
-    }
-    if (bossBest) { bossBest.t.hit(id, hit.damage); return; }
-    if (best) this.hitEnemy(id, best, hit, p.weapon);
-    // piercing rounds also hit the next target in line (kept simple: none for standard)
-  }
-
   // ───────── tick ─────────
   step(dt: number): CombatEvent[] {
     if (!(dt >= 0) || !Number.isFinite(dt)) throw new RangeError('dt must be finite and nonnegative');
@@ -391,7 +348,6 @@ export class CombatSystem {
   private enemyStrike(e: Enemy, a: NonNullable<ReturnType<typeof stepEnemy>['strike']>, all: CombatantView[]): void {
     for (const c of all) {
       if (!inEnemyAttack(a, e.ai.pos, e.ai.heading, { x: c.x, z: c.z }, COMBAT_SERVER.hitRadius)) continue;
-      if (a.kind === 'ranged' && this.host.occluded(e.ai.pos, { x: c.x, z: c.z })) continue;
       const p = this.player(c.id); this.sync(c.id, p, c);
       const hit: HitInput = { damage: a.damage, staggerPower: a.staggerPower, knockback: a.knockback, armorPierce: 0, critChance: 0, critMult: 1, flankMult: 1, unawareMult: 1, parryable: a.parryable, from: { ...e.ai.pos } };
       const w = p.weapon;

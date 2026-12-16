@@ -44,7 +44,7 @@ export function newAnimals(known: ReadonlySet<AnimalId>, seen: readonly AnimalId
 
 /** Where an undiscovered animal can be found, for the log. */
 export const ANIMAL_HABITAT: Record<(typeof ANIMALS)[AnimalId]['habitat'], string> = {
-  village: 'island villages and farms', forest: 'the island forests', beach: 'the beaches', highland: 'the high ground', coast_air: 'the sky over the coast', wilds: 'the wild corners of one island or another',
+  village: 'island villages and farms', forest: 'the island forests', wilds: 'the wild corners of one island or another',
 };
 
 /** Breath bar fill (0..1) and a state class for its colour. Pure. */

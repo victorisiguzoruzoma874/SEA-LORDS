@@ -148,23 +148,7 @@ export class IslandMod {
   private armWildlife(): void {
     // Snakes live in the cave interiors (shared/caves.ts owns their homes); a short leash keeps them on the open floor.
     for (const s of caveSnakes()) this.combat.spawn({ id: `wild:snake:${s.id}`, archetype: 'snake', x: s.x, z: s.z, heading: 0, respawnSec: 90, radius: 3 });
-    for (const def of ISLANDS) {
-      const pois = islandLayout(def).pois;
-      const place = (kind: string, archetype: 'snake' | 'boar', count: number, ring: number, tag: string) => {
-        for (const poi of pois.filter(p => p.kind === kind)) for (let i = 0; i < count; i++) {
-          // Walk a ring around the site until a standable spot turns up.
-          for (let k = 0; k < 12; k++) {
-            const a = (i * 2.4 + k * 0.9) + poi.yaw, r = ring + (k % 3);
-            const x = poi.x + Math.sin(a) * r, z = poi.z + Math.cos(a) * r;
-            if (!islandTerrain.standable(x, z)) continue;
-            this.combat.spawn({ id: `wild:${tag}:${poi.id}:${i}`, archetype, x, z, heading: a + Math.PI, respawnSec: 120, radius: 14 });
-            break;
-          }
-        }
-      };
-      place('ridge', 'boar', 1, 5, 'boar');
-      place('lookout', 'boar', 1, 5, 'boar');
-    }
+    // (No wild boars: the island boar was removed with the other island animals.)
   }
 
   /** One named faction champion per island of the voyage chain. They return after `respawnSec` so a retry is always possible. */

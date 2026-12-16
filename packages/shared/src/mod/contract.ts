@@ -8,12 +8,12 @@
 export type ItemId = string;     // e.g. 'scrap_iron', 'key_watchtower'
 export type QuestId = string;    // e.g. 'q_saltborn_net_landing'
 export type NpcId = string;      // e.g. 'npc_harbor_master'
-export type WeaponId = string;   // e.g. 'dagger_t1', 'cutlass_t3', 'deagle_t2'
-export type EnemyArchetypeId = string; // scavenger|raider|stalker|ranged|brute|sentinel|beast|elite
+export type WeaponId = string;   // e.g. 'dagger_t1', 'cutlass_t3'
+export type EnemyArchetypeId = string; // scavenger|raider|stalker|brute|sentinel|beast|elite
 export type ZoneId = string;     // e.g. 'saltborn_cove'
 export type WorldFlagId = string; // e.g. 'flag_net_landing_dock_repaired'
 
-export const WEAPON_FAMILIES = ['dagger', 'cutlass', 'deagle'] as const;
+export const WEAPON_FAMILIES = ['dagger', 'cutlass'] as const;
 export type WeaponFamily = typeof WEAPON_FAMILIES[number];
 export const WEAPON_TIERS = [1, 2, 3, 4] as const;
 export type WeaponTier = typeof WEAPON_TIERS[number];
@@ -22,7 +22,7 @@ export const weaponId = (f: WeaponFamily, t: WeaponTier): WeaponId => `${f}_t${t
 
 /** Single-tier weapons found through exploration (not forgeable: no tiers, recipes or merchants). One slot family each. */
 export const FOUND_WEAPONS = [
-  'old_rusty_sword', 'old_rifle',
+  'old_rusty_sword',
   // Bought from merchants
   'dull_blade', 'cool_steel', 'katana', 'great_sword',
   // Found in caves
@@ -32,10 +32,10 @@ export const FOUND_WEAPONS = [
 ] as const;
 export type FoundWeaponId = typeof FOUND_WEAPONS[number];
 export const isFoundWeapon = (id: string): id is FoundWeaponId => (FOUND_WEAPONS as readonly string[]).includes(id);
-/** Equipment slot family: the forgeable families plus 'sword' (the Old Rusty Sword) and 'rifle' (the Old Rifle). */
-export type WeaponSlotFamily = WeaponFamily | 'sword' | 'rifle' | 'fists';
+/** Equipment slot family: the forgeable families plus 'sword' (the Old Rusty Sword). */
+export type WeaponSlotFamily = WeaponFamily | 'sword' | 'fists';
 
-export const ENEMY_ARCHETYPES = ['scavenger', 'raider', 'stalker', 'ranged', 'brute', 'sentinel', 'beast', 'elite', 'snake', 'boar', 'wraith', 'croc', 'croc_brute', 'chimp', 'gorilla', 'silverback', 'wolf_lesser', 'wolf', 'wolf_boss', 'tiger'] as const;
+export const ENEMY_ARCHETYPES = ['scavenger', 'raider', 'stalker', 'brute', 'sentinel', 'beast', 'elite', 'snake', 'boar', 'wraith', 'croc', 'croc_brute', 'chimp', 'gorilla', 'silverback', 'wolf_lesser', 'wolf', 'wolf_boss', 'tiger'] as const;
 
 export type ItemCategory = 'weapon' | 'ammo' | 'food' | 'utility' | 'material' | 'creature_drop'
   | 'quest' | 'key_relic' | 'treasure' | 'blueprint';

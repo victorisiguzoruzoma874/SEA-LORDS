@@ -82,6 +82,8 @@ interface ShipGeometry {
   masts: MastPoint[];
   /** Helm wheel + pedestal (centered at the origin; placed at `helm`), castle steps, and the station anchors (deck.ts). */
   wheel: THREE.BufferGeometry;
+  /** The pedestal the wheel turns on: its own mesh, so the wheel can spin while the post stays upright. */
+  wheelPost: THREE.BufferGeometry;
   steps: THREE.BufferGeometry | null;
   helm: HelmPoint;
   layout: DeckLayout;
@@ -227,7 +229,7 @@ function castleBox(cfg: HullConfig, freeboard: number, deckY: (t: number) => num
  * Deck fittings in body-local space: the spoked helm wheel on a pedestal (wheel plane faces fore/aft) and, on castle
  * hulls, the steps up to the castle top at the deck layout's stair spots.
  */
-function fittingsGeometry(r: number, height: number, layout: DeckLayout, castle: CastleBox | null, deckAt: (z: number) => number): { wheel: THREE.BufferGeometry; steps: THREE.BufferGeometry | null } {
+function fittingsGeometry(r: number, height: number, layout: DeckLayout, castle: CastleBox | null, deckAt: (z: number) => number): { wheel: THREE.BufferGeometry; post: THREE.BufferGeometry; steps: THREE.BufferGeometry | null } {
   const parts: THREE.BufferGeometry[] = [];
   const steps: THREE.BufferGeometry[] = [];
   if (castle) {
@@ -254,13 +256,12 @@ function fittingsGeometry(r: number, height: number, layout: DeckLayout, castle:
   parts.push(hub);
   const post = new THREE.BoxGeometry(0.2, height, 0.22);
   post.translate(0, -height / 2, 0.16);
-  parts.push(post);
   const merge = (list: THREE.BufferGeometry[]) => {
     const g = mergeGeometries(list.map((p) => p.toNonIndexed()));
     list.forEach((p) => p.dispose());
     return g;
   };
-  return { wheel: merge(parts), steps: steps.length ? merge(steps) : null };
+  return { wheel: merge(parts), post: merge([post]), steps: steps.length ? merge(steps) : null };
 }
 
 /** Rails, hull wales, stern gallery and ratlines inspired by the reference vessels.
@@ -473,10 +474,10 @@ function buildShipGeometry(cfg: HullConfig): ShipGeometry {
     wheel: { z: hz, r: wr }, fishers: cfg.fishers, capacity: cfg.crew,
   });
   const structure = buildStructure(cfg, freeboard, deckY, castle);
-  const { wheel, steps } = fittingsGeometry(wr, wheelLift, deckLayout, castle, deckAt);
+  const { wheel, post: wheelPost, steps } = fittingsGeometry(wr, wheelLift, deckLayout, castle, deckAt);
 
   return {
-    cfg, hull, spars: sparGeo, rigging: ropeGeo, fittings: structure.wood, windows: structure.windows, guns, carriages, sails, jib, flagGeo, flagPos, freeboard, draft, mastTop, mainSail, masts, wheel, steps, helm, layout: deckLayout,
+    cfg, hull, spars: sparGeo, rigging: ropeGeo, fittings: structure.wood, windows: structure.windows, guns, carriages, sails, jib, flagGeo, flagPos, freeboard, draft, mastTop, mainSail, masts, wheel, wheelPost, steps, helm, layout: deckLayout,
   };
 }
 
@@ -693,6 +694,9 @@ export class ShipVisual {
   /** Helm wheel center (ship-body-local) and radius. */
   readonly helm: HelmPoint;
   private wheel: THREE.Mesh;
+  private wheelPost: THREE.Mesh;
+  /** Current wheel turn (rad, + = starboard / clockwise from the helmsman's side), see setWheel. */
+  wheelAngle = 0;
   private fader: MaterialFader;
   private helmMark: { root: THREE.Group; glow: THREE.Sprite; wheel: THREE.Mesh } | null = null;
   private sails: THREE.Mesh[] = [];
@@ -759,6 +763,9 @@ export class ShipVisual {
     this.wheel = new THREE.Mesh(g.wheel, m.spar);
     this.wheel.position.set(0, g.helm.y, g.helm.z);
     this.body.add(this.wheel);
+    this.wheelPost = new THREE.Mesh(g.wheelPost, m.spar);
+    this.wheelPost.position.copy(this.wheel.position);
+    this.body.add(this.wheelPost);
     if (g.steps) this.body.add(new THREE.Mesh(g.steps, m.hull[2]));
 
     if (look.kind === 'merchant') this.addMerchantDressing(g);
@@ -871,6 +878,15 @@ export class ShipVisual {
     if (this.ring) this.ring.visible = alpha > 0.5;
   }
 
+  /**
+   * Turn the wheel to `angle` (rad; + = starboard). The sailor at the helm (crew.ts) reads `wheelAngle` so the hands follow the
+   * spokes. Bounded to about +/- 1.1 rad: a real wheel turns further, but the hands stay on the same spokes.
+   */
+  setWheel(angle: number): void {
+    this.wheelAngle = angle;
+    this.wheel.rotation.z = angle;
+  }
+
   /** Damaged-helm indicator (sabotage 'helm'): a red-glowing wheel on the stern deck. */
   setHelmDamaged(on: boolean, t: number): void {
     if (on && !this.helmMark) {
@@ -879,7 +895,7 @@ export class ShipVisual {
       const wheelGeo = new THREE.TorusGeometry(r, r * 0.12, 4, 10);
       const wheel = new THREE.Mesh(wheelGeo, lambert('#3a2414', { emissive: new THREE.Color('#ff3b1f'), emissiveIntensity: 0.6 }));
       wheel.position.set(0, this.helm.y, this.helm.z);
-      this.wheel.visible = false;
+      this.wheel.visible = false; this.wheelPost.visible = false;
       root.add(wheel);
       const glow = additiveSprite(glowTexture(), '#ff4a2a', 0.8);
       glow.userData.selfFade = true;
@@ -894,7 +910,7 @@ export class ShipVisual {
       (this.helmMark.wheel.material as THREE.Material).dispose();
       (this.helmMark.glow.material as THREE.Material).dispose();
       this.helmMark = null;
-      this.wheel.visible = !this.model;
+      this.wheel.visible = !this.model; this.wheelPost.visible = !this.model;
     }
     if (this.helmMark) {
       // Jerky, broken wobble + pulsing glow.

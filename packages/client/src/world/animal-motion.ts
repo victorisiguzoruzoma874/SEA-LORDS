@@ -8,10 +8,10 @@ const smooth01 = (t: number): number => { const k = clamp(t, 0, 1); return k * k
 const wrap01 = (u: number): number => u - Math.floor(u);
 
 /** How a species moves its feet. */
-export type Gait = 'walk' | 'trot' | 'bird' | 'sprawl' | 'crab' | 'none';
+export type Gait = 'walk' | 'trot' | 'bird' | 'none';
 
 /** Fraction of the cycle a foot is on the ground, per gait. */
-export const DUTY: Record<Gait, number> = { walk: 0.62, trot: 0.5, bird: 0.58, sprawl: 0.6, crab: 0.55, none: 0.5 };
+export const DUTY: Record<Gait, number> = { walk: 0.62, trot: 0.5, bird: 0.58, none: 0.5 };
 
 export interface QuadPhase { fl: number; fr: number; hl: number; hr: number }
 
@@ -71,41 +71,6 @@ export function groundTilt(height: (x: number, z: number) => number, x: number, 
 /** Approach a target angle without overshoot (used for the tilt so it eases over bumps). */
 export function easeTo(cur: number, target: number, dt: number, rate: number): number {
   return cur + (target - cur) * (1 - Math.exp(-rate * Math.max(0, dt)));
-}
-
-export type WingKind = 'soar' | 'flutter' | 'bound' | 'bat' | 'flap';
-export interface WingPose {
-  /** Raise of the inner wing (rad, + = tip up). */
-  flap: number;
-  /** Extra lag of the hand wing behind the arm (rad). */
-  lag: number;
-  /** 0 spread .. 1 half closed (bounding flight and the bat's upstroke fold the hand). */
-  tuck: number;
-}
-
-/**
- * Wing pose of a flying animal at time `t`. soar: gull / pelican, strong beats in bursts and long glides; bound: parrot, beats
- * then a closed-wing dip; bat: slow deep beats with the hand folding on the upstroke; flutter: a panicked blur.
- */
-export function wingPose(kind: WingKind, t: number, seed: number, scared = false): WingPose {
-  switch (kind) {
-    case 'soar': {
-      const g = smooth01((Math.sin(t * 0.45 + seed * 3) - 0.1) * 2.5);
-      const w = Math.sin(t * 5.2 + seed * 9), w2 = Math.sin(t * 5.2 + seed * 9 - 0.9);
-      return { flap: (1 - g) * w * 0.62 + g * (0.1 + 0.05 * Math.sin(t * 2.1 + seed * 5)), lag: (1 - g) * w2 * 0.3 - g * 0.05, tuck: 0 };
-    }
-    case 'bound': {
-      const cyc = t * 2.2 + seed * 5, burst = wrap01(cyc) < 0.7;
-      const w = Math.sin(t * 22 + seed * 9);
-      return { flap: burst ? w * 0.75 : 0.15, lag: burst ? Math.sin(t * 22 + seed * 9 - 1) * 0.25 : 0, tuck: burst ? 0 : 0.85 };
-    }
-    case 'bat': {
-      const r = scared ? 15 : 9.5, a = Math.sin(t * r + seed * 9);
-      return { flap: a * 0.85, lag: Math.sin(t * r + seed * 9 - 1.1) * 0.35, tuck: Math.max(0, -Math.cos(t * r + seed * 9)) * 0.4 };
-    }
-    case 'flutter': return { flap: 0.5 + Math.sin(t * 30 + seed) * 0.5, lag: 0.1, tuck: 0 };
-    default: return { flap: Math.sin(t * 12 + seed * 9) * 0.7, lag: Math.sin(t * 12 + seed * 9 - 1) * 0.25, tuck: 0 };
-  }
 }
 
 /** Lateral displacement (m) of snake body point `i` of `n` at time `t`: a travelling wave that grows toward the tail. */

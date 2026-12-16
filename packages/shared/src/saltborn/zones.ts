@@ -111,9 +111,9 @@ export function saltbornLayout(): SaltbornLayout {
   addC('cont_wreck_crate_a', 'crate', W, cove, 0.3, 3, 6, 'Split crate', [{ item: ITEM.salvage, qty: 2 }]);
   addC('cont_wreck_barrel', 'barrel', W, cove, 1.6, 3, 7, 'Tar barrel', [{ item: ITEM.dagger, qty: 1 }]);
   addC('cont_wreck_locker', 'locker', W, cove, 2.9, 4, 7, "Mate's locker", [{ item: ITEM.cutlass, qty: 1 }]);
-  addC('cont_wreck_captain', 'chest', W, cove, 4.2, 4, 8, "Captain's strongbox", [{ item: ITEM.deagle, qty: 1 }, { item: ITEM.ammoPistol, qty: 12 }], { gold: 25 });
+  addC('cont_wreck_captain', 'chest', W, cove, 4.2, 4, 8, "Captain's strongbox", [{ item: ITEM.salvage, qty: 6 }], { gold: 25 });
   addC('cont_wreck_wreckage', 'wreckage', W, cove, 5.3, 5, 9, 'Broken stern timbers', [{ item: ITEM.salvage, qty: 3 }]);
-  addC('cont_cove_cache', 'chest', ZONE.cove, cove, 3.6, 10, 16, 'Hidden smuggler cache', [{ item: ITEM.salvage, qty: 4 }, { item: ITEM.ammoPistol, qty: 6 }], { gold: 60, hiddenUntil: FLAG.weaponsFound });
+  addC('cont_cove_cache', 'chest', ZONE.cove, cove, 3.6, 10, 16, 'Hidden smuggler cache', [{ item: ITEM.salvage, qty: 4 }], { gold: 60, hiddenUntil: FLAG.weaponsFound });
   addC('cont_ridge_chest', 'chest', ZONE.ridge, ridge, 0.5, 3, 7, 'Lookout lockbox', [{ item: ITEM.keyWatchtower, qty: 1 }]);
   addC('cont_ridge_chart', 'locker', ZONE.ridge, ridge, 3.6, 4, 8, "Surveyor's tube", [{ item: ITEM.chartNext, qty: 1 }]);
 

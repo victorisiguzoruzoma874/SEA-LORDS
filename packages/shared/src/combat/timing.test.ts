@@ -12,21 +12,16 @@ describe('attack timing (visible cut == server strike)', () => {
       expect(t.impactSec).toBeCloseTo(a.windupSec, 6);
     }
   });
-  it('every weapon: impact falls inside the clip and ranged shots are instant', () => {
+  it('every weapon: impact falls inside the clip', () => {
     for (const w of Object.values(WEAPONS)) for (let i = 0; i < w.comboLength; i++) {
       const t = weaponTiming(w, i);
       expect(t.impactSec).toBeGreaterThanOrEqual(0); expect(t.impactSec).toBeLessThan(t.clipSec);
       expect(t.impactSec).toBeCloseTo(t.clipSec * IMPACT_U[t.pose], 9);
-      if (w.kind === 'ranged') expect(t.impactSec).toBe(0);
     }
   });
   it('dagger finishers lunge; cutlass always slashes; faster weapons land sooner', () => {
     expect(weaponTiming(WEAPONS.dagger_t1, 2).pose).toBe('lunge'); expect(weaponTiming(WEAPONS.dagger_t1, 0).pose).toBe('stab');
     expect(weaponTiming(WEAPONS.cutlass_t3, 2).pose).toBe('slash');
     expect(weaponTiming(WEAPONS.dagger_t4, 0).impactSec).toBeLessThan(weaponTiming(WEAPONS.cutlass_t4, 0).impactSec);
-  });
-  it('ranged enemies aim first, then fire', () => {
-    const t = enemyTiming(ENEMIES.ranged.attacks[0]);
-    expect(t.pose).toBe('shoot'); expect(t.delaySec).toBeCloseTo(ENEMIES.ranged.attacks[0].windupSec);
   });
 });

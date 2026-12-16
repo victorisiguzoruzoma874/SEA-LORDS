@@ -18,7 +18,6 @@ import { stanceCanFight, stanceNote, type CombatStance } from './combat-context'
 import { fightView, fightLabelWithKey } from './fight-button';
 import { SlashFx } from './slash-fx';
 import { createSlashAudio } from './slash-audio';
-import { MuzzleFx } from './muzzle-fx';
 import { registerContextAction } from '../ui/context-actions';
 
 export interface InstallOpts {
@@ -82,10 +81,6 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
     timers.add(t);
   };
   client.onMeleeHit = (ev, w, mine) => sfx.impact(ev.crit || ev.killed ? 1 : Math.min(0.8, ev.damage / 40), mine ? 1 : 0.5);
-  // Muzzle flash, sparks, smoke and a tracer for every gun shot (the local player's and remote players').
-  const muzzle = new MuzzleFx(o.quality);
-  client.enemies.group.add(muzzle.group);
-  client.onShot = (ch, w) => muzzle.fire(ch, w);
   client.controller.setToggleEquipment(() => o.toggleEquipment?.());
   const c = client.controller;
   const weapon = () => (c.weapon ? weaponDef(c.weapon) ?? null : null);
@@ -99,7 +94,6 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
     registerContextAction(fightAction as never),
     registerContextAction({ id: 'combat-sheathe', label: 'Sheathe', cls: 'ctx-round', icon: ICONS.swap, onPress: () => c.sheathe(), visible: () => view().canSheathe }),
     registerContextAction({ id: 'combat-guard', label: 'Guard', cls: 'ctx-round', icon: ICONS.guard, onPress: () => c.guardDown(), onRelease: () => c.guardUp(), visible: () => fighting() && (weapon()?.blockStaminaCost ?? 0) > 0 }),
-    registerContextAction({ id: 'combat-reload', label: 'Reload', cls: 'ctx-round', icon: ICONS.reload, onPress: () => c.reload(), visible: () => fighting() && weapon()?.kind === 'ranged' }),
     registerContextAction({ id: 'combat-equipment', label: 'Gear', cls: 'ctx-round', icon: ICONS.gear, onPress: () => o.toggleEquipment?.(), visible: () => fighting() && stance() === 'island' }),
     registerContextAction({ id: 'combat-swap', label: 'Swap', cls: 'ctx-round', icon: ICONS.swap, onPress: () => c.cycle(1), visible: () => view().canSwap }),
   ];
@@ -118,13 +112,13 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   win?.addEventListener('mousedown', pdown as EventListener); win?.addEventListener('mouseup', pup as EventListener); win?.addEventListener('contextmenu', ctx); win?.addEventListener('blur', blur);
   return {
     client, stance,
-    update(dt, t) { client.update(dt, t); slash.update(dt); muzzle.update(dt); },
+    update(dt, t) { client.update(dt, t); slash.update(dt); },
     dispose() {
       for (const off of offs) off();
       win?.removeEventListener('keydown', down as EventListener, { capture: true }); win?.removeEventListener('keyup', up as EventListener);
       win?.removeEventListener('mousedown', pdown as EventListener); win?.removeEventListener('mouseup', pup as EventListener); win?.removeEventListener('contextmenu', ctx); win?.removeEventListener('blur', blur);
       for (const t of timers) clearTimeout(t); timers.clear(); sfx.dispose(); client.onMeleeHit = undefined;
-      client.onAttackClip = undefined; client.onShot = undefined; client.enemies.group.remove(slash.group); slash.dispose(); muzzle.dispose();
+      client.onAttackClip = undefined; client.enemies.group.remove(slash.group); slash.dispose();
       client.dispose();
     },
   };

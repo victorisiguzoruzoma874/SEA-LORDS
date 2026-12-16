@@ -27,15 +27,7 @@ export class Herd {
   get count(): number { return this.cows.length; }
 
   /** Create the cows once the model is ready (a no-op until then). */
-  ensure(at: { x: number; z: number }): void {
-    if (this.cows.length || !canLoadWorldModels()) return;
-    for (let i = 0; i < COWS_PER_FARMER; i++) {
-      const fig = createFolk('highland_cattle', this.seed + i * 0.17);
-      if (!fig) { for (const c of this.cows) c.fig.dispose(); this.cows = []; void loadWorldModels(['highland_cattle']); return; }
-      this.group.add(fig.root);
-      this.cows.push({ fig, x: at.x + i, z: at.z + 1, yaw: 0, moving: false });
-    }
-  }
+  ensure(_at: { x: number; z: number }): void { /* the farmer's cattle are removed with the other island animals */ }
 
   update(dt: number, t: number, targets: { x: number; z: number }[]): void {
     this.cows.forEach((c, i) => {

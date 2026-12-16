@@ -16,7 +16,7 @@ export interface FightState {
   weapon: WeaponId | null;
   drawn: boolean;
 }
-export type FightAction = 'fists' | 'draw' | 'attack' | 'fire';
+export type FightAction = 'fists' | 'draw' | 'attack';
 export interface FightView {
   visible: boolean;
   /** Text on the button. */
@@ -29,10 +29,10 @@ export interface FightView {
   canSwap: boolean;
 }
 
-/** Everyday name for the weapon family: "Draw sword", "Draw dagger", "Draw pistol". */
+/** Everyday name for the weapon family: "Draw sword", "Draw dagger". */
 export function weaponNoun(id: WeaponId | null): string {
   const f = id ? weaponDef(id)?.family : undefined;
-  return f === 'dagger' ? 'dagger' : f === 'deagle' ? 'pistol' : f === 'rifle' ? 'rifle' : 'sword';   // cutlass and the Old Rusty Sword read as "sword"
+  return f === 'dagger' ? 'dagger' : 'sword';   // cutlass and the Old Rusty Sword read as "sword"
 }
 
 export function fightView(s: FightState): FightView {
@@ -42,9 +42,7 @@ export function fightView(s: FightState): FightView {
   if (s.owned.length === 0 || !def || s.weapon === FISTS_ID) return { visible: true, label: 'Fight', action: 'fists', canSheathe: false, canSwap: false };
   const canSwap = s.owned.length > 1;
   if (!s.drawn) return { visible: true, label: `Draw ${weaponNoun(s.weapon)}`, action: 'draw', canSheathe: false, canSwap };
-  return def.kind === 'ranged'
-    ? { visible: true, label: 'Fire', action: 'fire', canSheathe: true, canSwap }
-    : { visible: true, label: 'Attack', action: 'attack', canSheathe: true, canSwap };
+  return { visible: true, label: 'Attack', action: 'attack', canSheathe: true, canSwap };
 }
 
 /** Face text with the desktop key hint ("Draw sword [X]"), for the on-screen pill. */

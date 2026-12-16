@@ -40,7 +40,7 @@ export function poseStandIn(pose: Pose, h: number): PoseStandIn {
   switch (pose) {
     case 'walk': case 'board': return { act: 'walk', ...UP };
     case 'run': return { act: 'run', ...UP };
-    case 'attack': case 'slash': case 'stab': case 'lunge': case 'shoot': return { act: 'attack', ...UP };
+    case 'attack': case 'slash': case 'stab': case 'lunge': return { act: 'attack', ...UP };
     case 'repair': case 'bail': case 'haul': case 'work': case 'trade': case 'wave': case 'cheer': case 'hurt': case 'stagger': case 'fishing':
       return { act: 'look', ...UP };
     // Water: y = 0 is the surface. Treading keeps head and shoulders out; swimming lies forward along the surface.
@@ -50,9 +50,18 @@ export function poseStandIn(pose: Pose, h: number): PoseStandIn {
     // Knocked out: on the back, floating at the surface (defeated) or lying on the deck (fall).
     case 'defeated': return { act: 'idle', pitch: -Math.PI / 2, y: -0.12, z: h * 0.5 };
     case 'fall': return { act: 'idle', pitch: -Math.PI / 2, y: 0.22, z: h * 0.5 };
-    default: return { act: 'idle', ...UP };   // idle, helm, cannons, guard, parry, aim, reload
+    default: return { act: 'idle', ...UP };   // idle, helm, cannons, guard, parry
   }
 }
+
+/**
+ * Poses only the code-built figure can play: its captured squat (repair), the hands on the wheel (helm) and the armed
+ * fighting poses with a spear or sword in hand. The model has six clips and no props, so for these the figure is shown
+ * and the model is hidden; every other pose stays with the model.
+ */
+export const FIGURE_POSES: ReadonlySet<Pose> = new Set<Pose>([
+  'repair', 'helm', 'attack', 'slash', 'stab', 'lunge', 'guard', 'parry',
+]);
 
 class ModelCharacter implements Character {
   readonly root = new THREE.Group();
@@ -64,6 +73,8 @@ class ModelCharacter implements Character {
   private fade = 1;
   private disposed = false;
   private shown: Pose | null = null;
+  /** The code-built figure (not the model) is on screen, for a pose only it can play. */
+  private figureShown = false;
   /** This figure's own copies of the shared model materials, made only while it is faded or highlighted. */
   private mine = new Map<THREE.Material, THREE.MeshStandardMaterial>();
   private shared = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
@@ -80,7 +91,7 @@ class ModelCharacter implements Character {
     const fig = createFolk(this.modelId, Math.random());
     if (!fig) return;
     fig.root.traverse(o => { o.userData.skipAutoShadow = true; if (o instanceof THREE.Mesh) this.shared.set(o, o.material); });
-    this.inner.root.visible = false;
+    this.inner.root.visible = this.figureShown;
     this.root.add(fig.root);
     this.fig = fig;
     this.shown = null;
@@ -88,6 +99,7 @@ class ModelCharacter implements Character {
   }
 
   setPose(pose: Pose): void { this.pose = pose; this.inner.setPose(pose); }
+  setHelmTurn(turn: number | undefined, wheel?: { x: number; y: number; z: number; r: number }): void { this.inner.setHelmTurn?.(turn, wheel); }
   setWeapon(weapon: CombatProp): void { this.inner.setWeapon(weapon); }
   setCarry(weapon: CombatProp | null): void { this.inner.setCarry(weapon); }
   setDrawn(drawn: boolean): void { this.inner.setDrawn(drawn); }
@@ -104,6 +116,9 @@ class ModelCharacter implements Character {
     const fig = this.fig;
     if (!fig) { this.inner.update(dt, t); return; }
     const pose = this.clip?.pose ?? this.pose;
+    const figureShows = FIGURE_POSES.has(pose);
+    if (figureShows !== this.figureShown) { this.figureShown = figureShows; this.restyle(); }
+    if (figureShows) { this.inner.update(dt, t); return; }
     if (pose !== this.shown) {
       this.shown = pose;
       const s = poseStandIn(pose, fig.height);
@@ -126,8 +141,9 @@ class ModelCharacter implements Character {
   /** Gold rim for the local player's own figure, and opacity while fading. Models share materials: a styled figure gets its own. */
   private restyle(): void {
     if (!this.fig) return;
+    this.inner.root.visible = this.figureShown && this.fade > 0.01;
     const styled = this.own || this.fade < 1;
-    this.fig.root.visible = this.fade > 0.01;
+    this.fig.root.visible = this.fade > 0.01 && !this.figureShown;
     for (const [mesh, orig] of this.shared) {
       if (!styled) { mesh.material = orig; continue; }
       const one = (m: THREE.Material): THREE.Material => {

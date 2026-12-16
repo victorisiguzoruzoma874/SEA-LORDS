@@ -31,9 +31,9 @@ const CSS = `.combat-hud{position:absolute;inset:0;pointer-events:none;overflow:
 .combat-hud .bar{width:46px;height:6px;background:#0008;border:1px solid #000a;border-radius:3px;text-shadow:none}
 .combat-hud .bar i{display:block;height:100%;background:#d94a3a;border-radius:2px}.combat-hud .bar.alert i{background:#ff9a2a}`;
 
-export interface CombatStatusView { weapon: string; hp: number; stamina: number; mag: number; reserve: number; ranged: boolean; guarding: boolean }
+export interface CombatStatusView { weapon: string; hp: number; stamina: number; guarding: boolean }
 /** Plain-text status line + stamina fraction (pure, for tests and the DOM panel). */
-export function statusText(s: CombatStatusView): string { return s.ranged ? `${s.weapon}  ${s.mag} / ${s.reserve}` : s.weapon; }
+export function statusText(s: CombatStatusView): string { return s.weapon; }
 export const staminaFrac = (stamina: number, max = 100): number => Math.max(0, Math.min(1, stamina / max));
 
 export class CombatHud {

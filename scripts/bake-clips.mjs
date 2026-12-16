@@ -40,7 +40,7 @@ const args = process.argv.slice(2);
  * The clips. t0..t1 = window (s) of the source clip; fps = resampling rate; loop = the window is one seamless cycle (the last frame
  * is dropped, it repeats the first); impact = time (s) of the blow / shot inside the window, for one-shots;
  * drift = the clip carries root motion (it travels while it loops): the straight-line travel of the pelvis is removed so it stays in place;
- * prop = how the right-hand weapon direction is read: 'blade' (thumb axis of the hand, back edge = palm normal), 'gun' (the forearm) or 'rifle' (a two-handed long gun: the barrel runs from the right hand to the left, sights up).
+ * prop = how the right-hand weapon direction is read: 'blade' (thumb axis of the hand, back edge = palm normal).
  */
 export const SPECS = [
   { id: 'idle', file: 'Standing Idle 03.fbx', t0: 0, t1: 11.4, fps: 10, loop: true },          // the fidget: hands and shoulders keep moving
@@ -55,15 +55,9 @@ export const SPECS = [
   { id: 'slashSlam', file: 'Great Sword Casting.fbx', t0: 1.8, t1: 4.3, fps: 24, loop: false, impact: 2.3, prop: 'blade' },
   // The hop (jump.ts / figure.ts jump): Jump.fbx is a standing jump forward; its travel is removed (the body is lifted by the figure's root, see applyClip `grounded`).
   { id: 'jump', file: 'Jump.fbx', t0: 0, t1: 0.87, fps: 30, loop: false, drift: true },
-  { id: 'shoot', file: 'Shooting.fbx', t0: 0.2, t1: 1.17, fps: 30, loop: false, impact: 0.25, prop: 'gun' },
   // Putting a weapon away. `gripNear`: the instant the right hand is nearest that hip joint is the moment the weapon is in (or out of) its
   // sheath; stored as `impact`. Drawing plays the same clip backwards.
   { id: 'sheatheSword', file: 'Sheathing Sword.fbx', t0: 0, t1: 1.67, fps: 30, loop: false, prop: 'blade', gripNear: 'LeftUpLeg' },
-  { id: 'holsterGun', file: 'Drawing Gun.fbx', t0: 0, t1: 2, fps: 30, loop: false, prop: 'gun', gripNear: 'RightUpLeg' },
-  // The long gun (two hands). Rifle Aiming Idle.fbx is one seamless 3.1 s breathing cycle of the shouldered rifle (the ready stance);
-  // Firing Rifle.fbx starts in that stance, kicks at ~0.1 s and settles back into it.
-  { id: 'rifleAim', file: 'Rifle Aiming Idle.fbx', t0: 0, t1: 3.1, fps: 15, loop: true, prop: 'rifle' },
-  { id: 'rifleFire', file: 'Firing Rifle.fbx', t0: 0, t1: 1.17, fps: 30, loop: false, impact: 0.1, prop: 'rifle' },
   // Melee guard: the body rocking back as a heavy blow lands on a raised guard (the blow lands near 0.15 s).
   { id: 'blockReact', file: 'Standing Block React Large.fbx', t0: 0, t1: 1.33, fps: 30, loop: false, impact: 0.15 },
   // The axe fighter's swings (Standing Melee *.fbx, 30 fps; blows found from the speed of the axe head). Each combo file holds several cuts in a row: they are cut apart
@@ -82,6 +76,10 @@ export const SPECS = [
   { id: 'axeLeap', file: 'Standing Melee Run Jump Attack.fbx', t0: 0.9, t1: 2.5, fps: 30, loop: false, impact: 1.73, prop: 'blade', drift: true },
   { id: 'axeTaunt', file: 'Standing Taunt Chest Thump.fbx', t0: 0, t1: 2.83, fps: 30, loop: false, impact: 0.7 },
   // Sword_-_heavy_slash_A.glb (Unreal-style rig, metres): a crouching wind-up (0 - 0.35 s), then a fast two-step lunging cut (the hand peaks near 33 m/s at ~0.43 s) and a hold; the pelvis travels ~1.3 m, removed by `drift`, and the body ends ~130 deg round, turned back by `settleFrom`.
+  // Crouched over a stack of papers, rummaging: two seconds of the held squat (the clip stands up at both ends and its hands wander, so it does not loop: poses.ts repair plays it back and forth), used by the deck crew to repair: legs and torso play, the arms swing the hammer.
+  { id: 'squatFiles', file: 'Looking Through Files Low.fbx', t0: 4, t1: 6, fps: 10, loop: false },
+  // Standing with the arms out in front, holding a box: the stance at the ship's wheel (poses.ts helm: legs, hips, torso and head from the clip, the hands on the rim).
+  { id: 'boxIdle', file: 'Box Idle.fbx', t0: 0, t1: 6.3, fps: 10, loop: true },
   { id: 'slashHeavy', file: 'Sword_-_heavy_slash_A.glb', t0: 0, t1: 0.7333, fps: 30, loop: false, impact: 0.43, prop: 'blade', drift: true, settleFrom: 0.5 },
   { id: 'axeReact', file: 'Standing React Large From Right.fbx', t0: 0, t1: 1.77, fps: 30, loop: false, impact: 0.2 },
 ];
@@ -154,37 +152,19 @@ function bake(spec0) {
     if (spec.prop) {
       const hm = M4(W[id.RightHand]), col = (i) => new THREE.Vector3().setFromMatrixColumn(hm, i).normalize();
       let dir, up;
-      if (spec.prop === 'blade') { dir = col(0); up = col(2); }
-      else if (spec.prop === 'rifle') { dir = posOf(W[id.LeftHand]).sub(posOf(W[id.RightHand])).normalize(); up = perp(new THREE.Vector3(0, 1, 0), dir).normalize(); }
-      else { dir = posOf(W[id.RightHand]).sub(posOf(W[id.RightForeArm])).normalize(); up = perp(col(0), dir).normalize(); }
+      dir = col(0); up = col(2);   // the blade: thumb axis of the hand, back edge = palm normal
       up = perp(up, dir).normalize();
       f.push(dir.x, dir.y, dir.z, up.x, up.y, up.z);
     } else f.push(0, 0, 0, 0, 0, 0);
     frames.push(f);
   }
-  if (spec.prop === 'rifle') faceBarrelForward(frames);
   if (spec.settleFrom !== undefined) settleYaw(frames, spec);
   return { spec, frames, Lc, armLen };
 }
 
 /**
- * Mixamo's rifle stance turns the body ~25 degrees: the barrel does not point where the character faces. The game fires along the facing, so the
- * whole clip is turned about the vertical (the mean barrel direction of the clip becomes +Z): world-space channels (pelvis path and rotation, ankles,
- * knee poles, barrel and sight directions) are rotated; everything stated in the chest's own axes is untouched.
- */
-function faceBarrelForward(frames) {
-  let x = 0, z = 0; for (const f of frames) { x += f[45]; z += f[47]; }
-  const th = Math.atan2(x, z), q = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -th), v = new THREE.Vector3();
-  const rot = (f, i) => { v.set(f[i], f[i + 1], f[i + 2]).applyQuaternion(q); f[i] = v.x; f[i + 1] = v.y; f[i + 2] = v.z; };
-  for (const f of frames) {
-    for (const i of [0, 31, 34, 38, 41, 45, 48]) rot(f, i);
-    const p = new THREE.Quaternion(f[3], f[4], f[5], f[6]).premultiply(q); f[3] = p.x; f[4] = p.y; f[5] = p.z; f[6] = p.w;
-  }
-}
-
-/**
  * A clip that ends turned (a spin-slash leaves the body ~130 degrees round): from `settleFrom` (s into the window) the whole body is turned back about the vertical,
- * smoothly, so the last frame faces where the first one did and the game's return to the stance does not snap. World-space channels are rotated like in faceBarrelForward.
+ * smoothly, so the last frame faces where the first one did and the game's return to the stance does not snap. World-space channels are rotated.
  */
 function settleYaw(frames, spec) {
   const L = frames[frames.length - 1], endYaw = Math.atan2(2 * (L[6] * L[4] + L[3] * L[5]), 1 - 2 * (L[4] * L[4] + L[3] * L[3]));
@@ -215,10 +195,10 @@ function build() {
   const head = `// GENERATED FILE: do not edit by hand. Re-generate with:  node scripts/bake-clips.mjs   (from the repo root; needs the Mixamo
 // FBX animations in the repository root, which are git-excluded and never shipped. --check verifies this file is current.)
 //
-// Motion for the local player's idle, swimming, treading, sword slashes, pistol shot, rifle stance and shot and guard reaction. Only the MOTION of the downloaded Mixamo
+// Motion for the local player's idle, swimming, treading, sword slashes and guard reaction. Only the MOTION of the downloaded Mixamo
 // animations is stored (joint trajectories normalised by leg length): no mesh, texture or skeleton. Baked ${BAKE_DATE} by scripts/bake-clips.mjs.
 //   Source animations: 'Standing Idle', 'Standing Idle 03', 'Treading Water', 'Swimming', 'Stable Sword Outward Slash', 'Stable Sword Inward Slash',
-//   'Shooting', 'Sheathing Sword', 'Drawing Gun', 'Rifle Aiming Idle', 'Firing Rifle', 'Standing Block React Large' (Mixamo, Adobe; licence terms are not recorded in the files, see /CREDITS.md).
+//   'Sheathing Sword', 'Standing Block React Large' (Mixamo, Adobe; licence terms are not recorded in the files, see /CREDITS.md).
 // Frame layout: see the header of scripts/bake-clips.mjs (STRIDE = ${STRIDE} numbers per frame).
 export interface ClipData {
   fps: number; frames: number; loop: boolean;

@@ -13,7 +13,7 @@ describe('merchants', () => {
   });
   it('first merchant never shows late-game gear', () => {
     const shown = visibleStock(first, ctx()).map(l => l.item);
-    for (const late of ['recipe_cutlass_t3', 'recipe_deagle_t4', 'forge_ember', 'obsidian_shard', 'tempered_steel']) expect(shown).not.toContain(late);
+    for (const late of ['recipe_cutlass_t3', 'recipe_cutlass_t4', 'forge_ember', 'obsidian_shard', 'tempered_steel']) expect(shown).not.toContain(late);
     expect(shown).toContain('ration');
   });
   it('stock scales with progression flags and items', () => {
@@ -66,9 +66,9 @@ describe('merchants', () => {
     expect(upgradeWeapon(first, 'dagger', ctx({}, base))).toMatchObject({ reason: 'you do not own that weapon' });
   });
   it('tier IV is only reachable at the forge', () => {
-    const land = { ...emptyLandProgress(), weaponTiers: { deagle: 3 as const }, flags: ['flag_forge_deagle_t4'], items: { recipe_deagle_t4: 1, tempered_steel: 4, forge_ember: 2 } };
-    expect(upgradeWeapon(merchantById('merch_sleepers')!, 'deagle', ctx({}, land))).toMatchObject({ reason: 'this smith cannot work that tier' });
-    expect(upgradeWeapon(merchantById('merch_rumour')!, 'deagle', ctx({}, land)).ok).toBe(true);
-    expect(upgradeWeapon(merchantById('merch_rumour')!, 'deagle', ctx({}, { ...land, flags: [] }))).toMatchObject({ reason: 'the forge is not lit' });
+    const land = { ...emptyLandProgress(), weaponTiers: { cutlass: 3 as const }, flags: ['flag_forge_cutlass_t4'], items: { recipe_cutlass_t4: 1, tempered_steel: 4, forge_ember: 2 } };
+    expect(upgradeWeapon(merchantById('merch_sleepers')!, 'cutlass', ctx({}, land))).toMatchObject({ reason: 'this smith cannot work that tier' });
+    expect(upgradeWeapon(merchantById('merch_rumour')!, 'cutlass', ctx({}, land)).ok).toBe(true);
+    expect(upgradeWeapon(merchantById('merch_rumour')!, 'cutlass', ctx({}, { ...land, flags: [] }))).toMatchObject({ reason: 'the forge is not lit' });
   });
 });

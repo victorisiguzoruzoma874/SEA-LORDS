@@ -3,6 +3,7 @@ import {
   ARENA_WALL_MARGIN, EMPRESS_HEIGHT, EMPRESS_SCALE, EMPRESS_WINGSPAN, approach, castEnvelope, clipWeights, empressFloat, floatReach, hoverHeight, featherAt, featherFlights, idleFlapWeight, moveFlap, moveLean, orbPosition, planBossEvent, spikeEnvelope, turnToward, type V3,
 } from './empress-motion';
 import { EmpressView } from './empress-view';
+import { SLAM_ATTACK, SLAM_REST, planBossEvent as planEv, slamRecover, slamWind } from './empress-motion';
 import { dissolve, lunge, swingPose, IDLE_ARMS, WINDUP, STRIKE_END } from './wraith-swing';
 
 describe('size', () => {
@@ -132,5 +133,32 @@ describe('feather volley (ranged skill)', () => {
   it('spike envelope rises, holds and sinks; lean / flap grow with speed', () => {
     expect(spikeEnvelope(0)).toBe(0); expect(spikeEnvelope(0.3)).toBe(1); expect(spikeEnvelope(1.5)).toBe(0);
     expect(moveLean(0)).toBe(0); expect(moveLean(3.5)).toBeGreaterThan(0.1); expect(moveFlap(99)).toBeCloseTo(0.35);
+  });
+});
+
+describe('the staff slam (staff_slam)', () => {
+  const landing = { x: 4, z: 9, radius: 6.5 };
+  it('plans a wind-up (sigils on the marks, no orbs) and then the blow on the landing', () => {
+    const marks = [{ x: 1, z: 1 }, { x: 2, z: 2 }, { x: 4, z: 9 }];
+    const tel = planEv({ t: 'telegraph', attack: SLAM_ATTACK, seconds: 1.7, radius: 2.6, rMark: 2.6, marks, landing });
+    expect(tel.slam).toEqual({ x: 4, z: 9, radius: 6.5, seconds: 1.7 });
+    expect(tel.sigils).toHaveLength(3); expect(tel.sigils.every(s => !s.orb)).toBe(true); expect(tel.cast).toBe(false);
+    const hit = planEv({ t: 'strike', attack: SLAM_ATTACK, radius: 2.6, marks, landing: { ...landing, damage: 30 } });
+    expect(hit.slamStrike).toEqual({ x: 4, z: 9, radius: 6.5 }); expect(hit.strike).toBe(true); expect(hit.feathers).toBe(false);
+  });
+  it('the wind-up floats her down on the target, rises and leans back, then the staff falls: the lowest and most forward lean is exactly at the blow', () => {
+    const T = 1.7, at = (t: number) => slamWind(t, T);
+    expect(at(0).slide).toBeCloseTo(0, 5); expect(at(T).slide).toBeCloseTo(1, 5);
+    const peak = at(T * 0.85); expect(peak.lift).toBeGreaterThan(2.5); expect(peak.pitch).toBeLessThan(-0.3); expect(peak.charge).toBeGreaterThan(0.9);
+    const end = at(T); expect(end.lift).toBeCloseTo(-2, 5); expect(end.pitch).toBeGreaterThan(0.3);   // -2 = the staff's tip is in the floor
+    let prev = at(T * 0.88).lift; for (let t = T * 0.9; t <= T; t += T * 0.02) { const l = at(t).lift; expect(l).toBeLessThanOrEqual(prev + 1e-9); prev = l; }   // the fall never goes back up
+    for (let t = 0; t <= T; t += 0.05) { const q = at(t); for (const v of [q.slide, q.lift, q.pitch, q.roll, q.glow, q.ripple, q.charge]) expect(Number.isFinite(v)).toBe(true); }
+  });
+  it('after the blow she holds the pose, rebounds a little, then floats back up and back to her place', () => {
+    expect(slamRecover(0).slide).toBeCloseTo(1, 5); expect(slamRecover(0).lift).toBeCloseTo(-2, 1);
+    expect(slamRecover(0.2).lift).toBeLessThan(-1.5);   // still down
+    const done = slamRecover(2.4); expect(done.slide).toBeCloseTo(0, 2); expect(Math.abs(done.lift)).toBeLessThan(0.1); expect(done.pitch).toBeCloseTo(0, 1);
+    expect(slamRecover(0.05).glow).toBeGreaterThan(SLAM_REST.glow + 1);   // the flare of light at the impact, then it settles
+    expect(slamRecover(3).glow).toBeCloseTo(SLAM_REST.glow, 1);
   });
 });

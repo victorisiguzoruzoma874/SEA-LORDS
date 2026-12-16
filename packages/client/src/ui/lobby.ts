@@ -805,7 +805,7 @@ export class Lobby {
         row(keyHint('ship.trade'), 'Trade (near a merchant)'),
         row(`${keyHint('onfoot.interact')} / ${keyHint('onfoot.jump')}`, 'On foot: use / jump'),
         row(`${keyHint('onfoot.attack')} / ${keyHint('onfoot.guard')}`, 'On foot: attack / guard (or left / right mouse)'),
-        row(`${keyHint('onfoot.draw')} / ${keyHint('onfoot.reload')}`, 'On foot: draw or sheathe / reload'),
+        row(keyHint('onfoot.draw'), 'On foot: draw or sheathe'),
         row(`${keyHint('onfoot.prev')} ${keyHint('onfoot.next')}`, 'On foot: previous / next weapon (or mouse wheel)'),
         row('Settings', 'Every key can be changed under Settings > Controls'),
         row(keyHint('ui.chat'), 'Chat'),

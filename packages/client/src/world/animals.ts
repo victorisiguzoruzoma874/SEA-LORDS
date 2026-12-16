@@ -1,5 +1,4 @@
-// Island animals renderer. Draws the deterministic animals from shared fauna.ts (chickens, pigs, dogs, goats, boars, monkeys,
-// parrots, crabs, tortoises, seagulls, iguanas, flamingos, hermit crabs, pelicans, fruit bats) as sculpted, jointed models.
+// Island animals renderer. Draws the deterministic animals from shared fauna.ts (chickens, wolves and the creature folk) as sculpted, jointed models.
 // POSITIONS ARE NEVER SIMULATED HERE: the shared animalAt() is the single source of truth (the server counts spotted animals from
 // the very same function); this file only samples it ~8 times a second, interpolates between samples, and animates the body from
 // the animal's state (idle/walk/fly). Legs are driven by DISTANCE TRAVELLED (a stance foot stays planted: no sliding), bodies tilt
@@ -12,11 +11,10 @@ import { publishSolid, removeSolid, sidestep } from './animal-solids';
 import { ANIMALS, animalsNear, groundY, type Animal, type AnimalId, type AtmosphereState } from '@ahoy/shared';
 import type { Quality } from '../state/store';
 import { hashStr } from './mesher';
-import { loadAnimalModels } from './env-models';
 import { createFolk, type FolkFigure } from './folk';
 import { canLoadWorldModels, loadWorldModels, type WorldModelId } from './model-library';
 import { speciesSpec, SPECIES_IDS, type PartSpec, type Spec } from './animal-species';
-import { DUTY, advanceStride, alertness, easeTo, groundTilt, headBob, idleBehaviour, legCycle, strideLength, wingPose, type WingKind } from './animal-motion';
+import { DUTY, advanceStride, alertness, easeTo, groundTilt, headBob, idleBehaviour, legCycle, strideLength } from './animal-motion';
 import { SKIN_LOOK, applyWetness, createSkinMaterial, disposeSkinTextures, tintFor, type SkinKind } from './animal-skins';
 import { GroundFx, contactStrength, footSurface } from './ground-fx';
 
@@ -54,8 +52,8 @@ export function selectVisible(animals: readonly Animal[], fx: number, fz: number
 /** Every species has a model. */
 /** Species drawn from a world model (world/model-library.ts) once it has loaded. */
 export const WORLD_ANIMALS: Partial<Record<AnimalId, WorldModelId>> = {
-  deer: 'deer', chital: 'chital', wolf: 'wolf', donkey: 'donkey', highland_cattle: 'highland_cattle', elephant: 'elephant',
-  goblin: 'goblin_scavenger', orc_brute: 'orc_brute', orc_warchief: 'orc_warchief', minotaur: 'minotaur', houndfolk: 'dog_warrior',
+  wolf: 'wolf',
+  goblin: 'goblin_scavenger', orc_brute: 'orc_brute', orc_warchief: 'orc_warchief', minotaur: 'minotaur',
   huntress: 'female_spirit', oathbreaker: 'varkhen', guardian: 'guardian_angel',
 };
 /** Creatures that square up to you when you walk in close (the others just watch). */
@@ -67,23 +65,7 @@ export const MODEL_SPECIES = SPECIES_IDS;
 export const PART_COUNTS: Record<string, number> = Object.fromEntries(MODEL_SPECIES.map(sp => [sp, speciesSpec(sp).parts.length]));
 
 const geoCache = new Map<string, THREE.BufferGeometry>();
-/** Optional replacement part shapes (e.g. from a Blender file), keyed `<species>:<part>`. Empty by default: the sculpted models are used. */
-const modelGeo = new Map<string, THREE.BufferGeometry>();
-/** Use externally made part shapes where a species has ALL of its parts in `parts`; null goes back to the sculpted shapes. */
-export function setAnimalPartModels(parts: Map<string, THREE.BufferGeometry> | null): AnimalId[] {
-  modelGeo.clear();
-  const used: AnimalId[] = [];
-  if (parts) for (const sp of MODEL_SPECIES) {
-    const n = speciesSpec(sp).parts.length;
-    if (!Array.from({ length: n }, (_, i) => parts.has(`${sp}:${i}`)).every(Boolean)) continue;
-    for (let i = 0; i < n; i++) modelGeo.set(`${sp}:${i}`, parts.get(`${sp}:${i}`)!);
-    used.push(sp);
-  }
-  return used;
-}
 function partGeometry(sp: AnimalId, i: number, lod: 0 | 1 = 0): THREE.BufferGeometry {
-  const ext = modelGeo.get(`${sp}:${i}`);
-  if (ext) return ext;
   const key = `${sp}:${i}:${lod}`;
   let g = geoCache.get(key);
   if (!g) { g = speciesSpec(sp).parts[i].build({ lod }); geoCache.set(key, g); }
@@ -94,7 +76,7 @@ export interface AnimalModel {
   species: AnimalId;
   /** Placed and rotated (heading, ground tilt) by the layer. */
   root: THREE.Group;
-  /** Inside the root: body bob, lean and the hanging pose of a roosting bat. */
+  /** Inside the root: body bob and lean. */
   rig: THREE.Group;
   /** The sculpted model standing in for the parts (WORLD_ANIMALS), once loaded. */
   fig?: FolkFigure | null;
@@ -230,32 +212,29 @@ export function approach(cur: number, target: number, dt: number, rate: number):
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
-const wingKind = (sp: AnimalId): WingKind => (sp === 'parrot' ? 'bound' : sp === 'fruit_bat' ? 'bat' : 'soar');
-const KNEE: Record<string, number> = { quad: 1.05, biped: 0.9, tortoise: 0.25, lizard: 0.5, flyer: 0.9 };
+const KNEE: Record<string, number> = { quad: 1.05, biped: 0.9 };
 const _q = new THREE.Quaternion(), _v = new THREE.Vector3();
 
 /** Pose the model's limbs for this instant. Pure with respect to the scene: only touches this model's meshes. */
 export function animateModel(model: AnimalModel, c: AnimCtx): void {
   const sp = model.species, spec = model.spec, fam = spec.family;
   const rest = c.rest ?? 0, hunch = c.hunch ?? 0;
-  const walk = c.state === 'walk', fly = c.state === 'fly';
+  const walk = c.state === 'walk';
   const speed = ANIMALS[sp].speed;
-  const w = 3 + speed * 5 + (c.near > 0.5 && sp === 'crab' ? 8 : 0);
+  const w = 3 + speed * 5;
   const cycles = c.stride ?? (c.t * w + c.seed * 20) / TAU;
   const move = clamp(c.move ?? (walk ? 1 : 0), 0, 1);
   const alert = alertness(c.near) * (1 - rest);
   const scared = c.near > 0.4;
   const duty = DUTY[spec.gait];
   const gait = spec.gait;
-  const flies = fam === 'flyer' || fam === 'bat';
-  const wing = flies && fly && rest <= 0.5 && hunch <= 0.5 ? wingPose(wingKind(sp), c.t, c.seed, scared) : null;
-  const fold = wing ? wing.tuck : sp === 'chicken' && scared && rest < 0.5 ? 0.3 : 1;
-  const flap = wing ? wing.flap : sp === 'chicken' && scared && rest < 0.5 ? 0.5 + Math.sin(c.t * 30) * 0.5 : 0;
-  const lag = wing ? wing.lag : 0;
+  const fold = sp === 'chicken' && scared && rest < 0.5 ? 0.3 : 1;
+  const flap = sp === 'chicken' && scared && rest < 0.5 ? 0.5 + Math.sin(c.t * 30) * 0.5 : 0;
+  const lag = 0;
   const idleB = c.state === 'idle' && rest < 0.3 ? idleBehaviour(c.t, c.seed, 3) : { which: -1, u: 0 };
-  const breathe = Math.sin(c.t * (sp === 'tortoise' ? 0.9 : 2.4) + c.seed * 9) * (fam === 'crab' ? 0.004 : 0.012);
+  const breathe = Math.sin(c.t * 2.4 + c.seed * 9) * 0.012;
   let minStance = Infinity;
-  const spineY = Math.sin(cycles * TAU + 1) * (fam === 'lizard' ? 0.2 : fam === 'quad' ? 0.04 : 0.02) * move;
+  const spineY = Math.sin(cycles * TAU + 1) * (fam === 'quad' ? 0.04 : 0.02) * move;
   for (const { mesh, spec: p, base } of model.parts) {
     mesh.position.set(p.pos[0], p.pos[1], p.pos[2]);
     mesh.rotation.copy(base);
@@ -263,96 +242,55 @@ export function animateModel(model: AnimalModel, c: AnimCtx): void {
     const side = p.side ?? 1;
     switch (p.anim) {
       case 'leg': {
-        if (fam === 'bat') { mesh.rotation.x = fly ? 0.9 : 0; break; }
-        if (flies && fly) { mesh.rotation.x = 1.3; break; }
-        if (!flies || !fly) {
-          const L = p.len ?? spec.legLen;
-          const arm = p.tag === 'arm';
-          const ls = legCycle(cycles + (p.phase ?? 0) / TAU, spec.amp * (arm ? 0.8 : 1), L, duty);
-          const th = ls.theta * move;
-          if (fam === 'crab') { mesh.rotation.y = side * th * 0.8; mesh.rotation.z = side * ls.lift * 0.35 * move; if (scared) mesh.rotation.z += side * 0.15; }
-          else if (fam === 'lizard') { mesh.rotation.y = side * th; mesh.rotation.z = side * ls.lift * 0.3 * move; }
-          else {
-            mesh.rotation.x = th;
-            if (!arm && ls.stance && move > 0.05) minStance = Math.min(minStance, Math.abs(ls.theta));
-          }
-          if (arm && sp === 'monkey' && c.state === 'idle' && side > 0 && idleB.which === 0) mesh.rotation.x = -1.5 + Math.sin(c.t * 9) * 0.35; // scratching its head
-          if (alert > 0.3 && !walk && !arm) mesh.rotation.x = 0; // freezes
-        }
+        const L = p.len ?? spec.legLen;
+        const arm = p.tag === 'arm';
+        const ls = legCycle(cycles + (p.phase ?? 0) / TAU, spec.amp * (arm ? 0.8 : 1), L, duty);
+        mesh.rotation.x = ls.theta * move;
+        if (!arm && ls.stance && move > 0.05) minStance = Math.min(minStance, Math.abs(ls.theta));
+        if (alert > 0.3 && !walk && !arm) mesh.rotation.x = 0; // freezes
         break;
       }
       case 'shin': {
-        if (fam === 'bat') break;
         const L = p.len ?? spec.legLen;
-        if (flies && fly) { mesh.rotation.x = 1.0; break; }
         const ls = legCycle(cycles + (p.phase ?? 0) / TAU, spec.amp * (p.tag === 'arm' ? 0.8 : 1), L, duty);
-        const k = KNEE[fam] ?? 0.8;
-        if (fam === 'crab') mesh.rotation.z = side * ls.lift * 0.55 * move;
-        else mesh.rotation.x = ls.lift * k * move + (ls.stance ? 0.06 * move : 0);
+        mesh.rotation.x = ls.lift * (KNEE[fam] ?? 0.8) * move + (ls.stance ? 0.06 * move : 0);
         break;
       }
       case 'head': {
         let pitch = 0;
         const idle = c.state === 'idle';
         if (sp === 'chicken') pitch = idle ? Math.max(0, Math.sin(c.t * 3 + c.seed * 9)) * 0.9 : 0;
-        else if (sp === 'pig' || sp === 'boar') pitch = idle ? 0.35 + Math.sin(c.t * 2 + c.seed * 5) * 0.12 : 0.12 * Math.sin(cycles * TAU * 2) * move; // rooting / sniffing
-        else if (sp === 'goat') pitch = idle ? 0.4 * Math.max(0, Math.sin(c.t * 0.6 + c.seed * 7)) : 0;                                                  // grazing
-        else if (sp === 'dog') pitch = idle ? (idleB.which === 0 ? 0.5 * Math.sin(idleB.u * Math.PI) : 0) : 0.06 * Math.sin(cycles * TAU * 2) * move; // sniffs the ground
-        else if (sp === 'tortoise') pitch = Math.sin(c.t * 0.5 + c.seed * 3) * 0.12;
-        else if (fam === 'flyer' || fam === 'bat') pitch = Math.sin(c.t * 1.3 + c.seed * 6) * 0.1;
-        else if (sp === 'flamingo') pitch = idle ? 1.15 * Math.max(0, Math.sin(c.t * 0.7 + c.seed * 9)) : 0.1 * Math.sin(cycles * TAU) * move; // head down, sieving the shallows
-        else if (sp === 'iguana') pitch = idle && Math.sin(c.t * 0.9 + c.seed * 11) > 0.2 ? -0.3 * Math.abs(Math.sin(c.t * 7)) : 0;             // head bobs
-        else if (sp === 'monkey') pitch = idle ? Math.sin(c.t * 1.4 + c.seed * 5) * 0.12 : 0;
         // Alert: looks up and stands still. Asleep: head down on the chest; hunched: tucked in against the rain.
         mesh.rotation.x = (pitch - alert * 0.32) * (1 - rest) + rest * 1.0 + hunch * 0.45;
         mesh.rotation.y = clamp(c.look, -0.9, 0.9) * c.near * (1 - rest) - spineY * 0.5;
-        if (fam === 'biped' && (sp === 'chicken' || sp === 'flamingo')) mesh.position.z += headBob(cycles) * (sp === 'chicken' ? 0.03 : 0.04) * move; // head bob
-        if (sp === 'tortoise') mesh.position.z -= alert * 0.07;
+        if (fam === 'biped' && sp === 'chicken') mesh.position.z += headBob(cycles) * 0.03 * move; // head bob
         break;
       }
       case 'ear': {
         const flick = idleBehaviour(c.t * 1.7, c.seed + side * 0.31, 1, 3.3);
         const f = flick.which === 0 ? Math.sin(flick.u * Math.PI) : 0;
-        mesh.rotation.z = side * (0.25 * f + (sp === 'dog' || sp === 'pig' || sp === 'goat' ? 0 : 0)) - side * rest * 0.2;
-        mesh.rotation.x = -alert * 0.4 + 0.15 * (sp === 'dog' && walk ? Math.sin(cycles * TAU * 2) : 0);
+        mesh.rotation.z = side * 0.25 * f - side * rest * 0.2;
+        mesh.rotation.x = -alert * 0.4;
         break;
       }
       case 'tail': {
-        const idle = c.state === 'idle';
-        if (sp === 'iguana') mesh.rotation.y = Math.sin(cycles * TAU + 0.5) * 0.3 * move + Math.sin(c.t * 0.7 + c.seed * 3) * 0.04;
-        else {
-          const rate = sp === 'dog' && idle ? 11 : 5;
-          mesh.rotation.y = Math.sin(c.t * rate + c.seed * 4) * (sp === 'monkey' ? 0.25 : sp === 'dog' ? 0.5 : sp === 'pig' ? 0.2 : 0.35);
-          if (sp === 'dog') mesh.rotation.x = -0.35 + alert * 0.4;
-          if (fam === 'flyer' && fly) mesh.rotation.x = Math.sin(c.t * 2 + c.seed) * 0.08 + 0.05;
-          if (sp === 'chicken') mesh.rotation.x = -0.1 + (walk ? Math.sin(cycles * TAU * 2) * 0.05 : 0) + (idleB.which === 1 ? Math.sin(idleB.u * 18) * 0.12 : 0);
-        }
+        mesh.rotation.y = Math.sin(c.t * 5 + c.seed * 4) * 0.35;
+        if (sp === 'chicken') mesh.rotation.x = -0.1 + (walk ? Math.sin(cycles * TAU * 2) * 0.05 : 0) + (idleB.which === 1 ? Math.sin(idleB.u * 18) * 0.12 : 0);
         break;
       }
       case 'wing': {
-        mesh.rotation.set(-fold * 0.95, side * (fold * 1.36 + (sp === 'seagull' || sp === 'pelican' ? 0.05 : 0)), side * flap * (1 - fold * 0.85));
+        mesh.rotation.set(-fold * 0.95, side * (fold * 1.36 + 0), side * flap * (1 - fold * 0.85));
         if (rest > 0.5 || hunch > 0.5) mesh.rotation.z = 0;
         break;
       }
       case 'tip': {
         if (p.tag === 'wing') mesh.rotation.set(0, 0, side * lag * (1 - fold) + side * fold * Math.PI * 0.97);
-        else if (p.tag === 'claw') {
-          const snap = Math.max(0, Math.sin(c.t * 9 + side * 2)) * 0.25 * c.near;
-          mesh.rotation.y = -side * snap;
-        } else if (p.tag === 'tail1') mesh.rotation.y = Math.sin(cycles * TAU - 0.9) * 0.35 * move + Math.sin(c.t * 0.7 + c.seed * 3 - 0.8) * 0.05;
-        else if (p.tag === 'tail2') mesh.rotation.y = Math.sin(cycles * TAU - 1.8) * 0.45 * move + Math.sin(c.t * 0.7 + c.seed * 3 - 1.6) * 0.06;
-        break;
-      }
-      case 'claw': {
-        mesh.rotation.x = -c.near * 0.9 + Math.sin(c.t * 7 + side) * 0.12 * c.near + Math.sin(c.t * 1.3 + c.seed * 5 + side) * 0.12 * (1 - c.near);
-        mesh.rotation.z = -side * c.near * 0.25;
-        if (rest > 0.5) mesh.rotation.x = 0.3;
         break;
       }
       case 'body': {
         mesh.scale.set(1 + breathe * 0.5, 1 + breathe, 1);
         mesh.rotation.y = spineY;
-        mesh.rotation.z = Math.sin(cycles * TAU) * 0.02 * move + (fam === 'lizard' ? Math.sin(cycles * TAU) * 0.04 * move : 0);
+        mesh.rotation.z = Math.sin(cycles * TAU) * 0.02 * move;
         if (sp === 'chicken' && scared) mesh.position.y += Math.abs(Math.sin(c.t * 14)) * 0.08;
         break;
       }
@@ -368,25 +306,14 @@ export function animateModel(model: AnimalModel, c: AnimCtx): void {
     mesh.position.copy(parent.position).add(_v);
     mesh.quaternion.copy(parent.quaternion).multiply(_q);
   }
-  // Whole-body motion: the hip drops as a stance leg swings away from the vertical; a roosting bat hangs upside down.
+  // Whole-body motion: the hip drops as a stance leg swings away from the vertical; walkers lie on the slope.
   const rig = model.rig;
-  let dy = 0, hang = 0;
-  if (Number.isFinite(minStance) && fam !== 'crab' && fam !== 'lizard') dy = -spec.legLen * (1 - Math.cos(minStance)) * move;
-  if (fam === 'crab') dy = -0.045 * rest;
-  if (sp === 'fruit_bat' && rest > 0) { hang = rest; dy = -0.07 * rest; }
+  const dy = Number.isFinite(minStance) ? -spec.legLen * (1 - Math.cos(minStance)) * move : 0;
   rig.position.set(0, dy, 0);
-  rig.rotation.set(Math.PI * hang, 0, 0);
+  rig.rotation.set(0, 0, 0);
   if (fam === 'quad' && move > 0.1) rig.rotation.z = Math.sin(cycles * TAU) * 0.012 * move;
-  // Gulls bank into their wide circle; parrots dip a little as they flit; walkers lie on the slope.
-  const root = model.root;
-  if (flies && fly) {
-    root.rotation.z = sp === 'seagull' ? -0.3 : sp === 'pelican' ? -0.22 : sp === 'fruit_bat' ? -0.1 : 0;
-    root.rotation.x = sp === 'parrot' ? Math.sin(c.t * 5 + c.seed * 7) * 0.12 : sp === 'fruit_bat' ? Math.sin(c.t * 9.5 + c.seed * 9) * 0.06 : 0;
-  } else {
-    root.rotation.z = sp === 'seagull' ? -0.3 : sp === 'pelican' ? -0.22 : (c.tiltRoll ?? 0);
-    root.rotation.x = sp === 'parrot' ? Math.sin(c.t * 5 + c.seed * 7) * 0.12 : (c.tiltPitch ?? 0);
-    if (flies) { root.rotation.z = 0; root.rotation.x = 0; }
-  }
+  model.root.rotation.z = c.tiltRoll ?? 0;
+  model.root.rotation.x = c.tiltPitch ?? 0;
 }
 
 // ───────── The layer ─────────
@@ -407,7 +334,7 @@ interface Entry {
 
 const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Species that leave dust, prints and splashes when their feet land. */
-const LEAVES_PRINTS = new Set<AnimalId>(['dog', 'pig', 'goat', 'boar', 'tortoise', 'monkey', 'iguana', 'flamingo']);
+const LEAVES_PRINTS = new Set<AnimalId>(['chicken', 'wolf']);
 
 export interface AnimalUpdate {
   /** Frame clock (seconds) for animation. */
@@ -438,21 +365,11 @@ export class AnimalLayer {
   constructor(private scene: THREE.Scene) {
     this.group.name = 'island-animals';
     scene.add(this.group);
-    // The Blender shapes arrive a moment later (or never): swap them into the models already made.
-    void loadAnimalModels().then(parts => { if (parts && !this.disposed) this.useModels(parts); });
     // The big game's sculpted models: animals already out (as code-built stand-ins) change over when the files arrive.
     if (canLoadWorldModels()) void loadWorldModels(Object.values(WORLD_ANIMALS)).then(() => {
       if (this.disposed) return;
       for (const m of [...this.active.values()].map(e => e.model).concat(...this.pool.values())) useWorldModel(m);
     });
-  }
-
-  /** Switch to externally made part shapes (null = back to the sculpted ones), also on models already drawn or pooled. */
-  useModels(parts: Map<string, THREE.BufferGeometry> | null): AnimalId[] {
-    const used = setAnimalPartModels(parts);
-    const all = [...this.active.values()].map(e => e.model).concat(...this.pool.values());
-    for (const m of all) m.parts.forEach((p, i) => { p.mesh.geometry = partGeometry(m.species, i, m.lod); });
-    return used;
   }
 
   /** How many animals are currently drawn (tests and budgets). */
@@ -490,7 +407,7 @@ export class AnimalLayer {
       const m = e.model, root = m.root, spec = m.spec;
       let x = f.x + (to.x - f.x) * alpha, y = f.y + (to.y - f.y) * alpha, z = f.z + (to.z - f.z) * alpha;
       // Solid: a walking animal steps out of the player's way and the others', and blocks the player (animal-solids.ts).
-      if (spec.family !== 'flyer' && spec.family !== 'bat' && e.state !== 'fly' && e.fade > 0.5) {
+      if (e.fade > 0.5) {
         const rad = clamp(Math.max(spec.halfLen, spec.halfWid) * spec.scale * 0.8, 0.15, 1.2);
         const q = sidestep(id, x, z, rad); x = q.x; z = q.z;
         publishSolid(id, x, z, rad);
@@ -517,9 +434,9 @@ export class AnimalLayer {
       if (dFocus2 < ANIMATE_RANGE * ANIMATE_RANGE) {
         const lod: 0 | 1 = dFocus2 > (m.lod ? 40 : 55) ** 2 ? 1 : 0;
         setModelLod(m, lod);
-        setCast(m, u.quality === 'high' && dFocus2 < SHADOW_RANGE * SHADOW_RANGE && !(spec.family === 'flyer' || spec.family === 'bat'));
+        setCast(m, u.quality === 'high' && dFocus2 < SHADOW_RANGE * SHADOW_RANGE);
         // Lie on the slope: pitch / roll to the ground, capped and eased.
-        const flying = spec.family === 'flyer' || spec.family === 'bat' || e.state === 'fly';
+        const flying = e.state === 'fly';
         if (!flying && dFocus2 < 50 * 50) {
           const tl = groundTilt(groundY, x, z, yaw, spec.halfLen * sc, spec.halfWid * sc);
           e.pitch = easeTo(e.pitch, tl.pitch, dt, 6); e.roll = easeTo(e.roll, tl.roll, dt, 6);

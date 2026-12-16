@@ -45,13 +45,12 @@ describe('standing idle: calm, then the fidget', () => {
 });
 
 describe('drawing and putting away a weapon', () => {
-  it('swords and guns have a captured motion, daggers do not', () => {
+  it('swords have a captured motion, daggers do not', () => {
     expect(drawKindOf('cutlass')).toBe('sword'); expect(drawKindOf('rustySword')).toBe('sword');
-    expect(drawKindOf('pistol')).toBe('gun'); expect(drawKindOf('rifle')).toBe('gun');
     expect(drawKindOf('dagger')).toBeNull(); expect(drawKindOf(undefined)).toBeNull();
   });
   it('the weapon leaves the sheath when the hand reaches it and is in the hand by the end of the draw', () => {
-    for (const kind of ['sword', 'gun'] as const) {
+    for (const kind of ['sword'] as const) {
       expect(drawFrame(kind, 'draw', 0).inHand).toBe(0);
       expect(drawFrame(kind, 'draw', 1).inHand).toBe(1);
       expect(drawFrame(kind, 'sheathe', 0).inHand).toBe(1);
@@ -67,7 +66,7 @@ describe('drawing and putting away a weapon', () => {
     expect(d.t).toBeCloseTo(c.impact!, 1); expect(s.t).toBeCloseTo(c.impact!, 1);
   });
   it('the poses are finite on every build and put the carried weapon in the right hand', () => {
-    for (const pose of ['draw', 'sheathe'] as const) for (const weapon of ['cutlass', 'pistol'] as const) for (const v of [0, 1, 2] as const) for (let i = 0; i <= 20; i++) {
+    for (const pose of ['draw', 'sheathe'] as const) for (const weapon of ['cutlass', 'rustySword'] as const) for (const v of [0, 1, 2] as const) for (let i = 0; i <= 20; i++) {
       const P = at(pose, { T: (i / 20) * POSE_LOOP[pose], weapon }, v);
       expect(P.propR).toBe(weapon);
       const vals = [...P.hipsPos.toArray(), ...P.propDir.toArray()]; for (const [a] of P.arms) vals.push(...a.target.toArray()); for (const [l] of P.legs) vals.push(...l.target.toArray());
@@ -130,14 +129,13 @@ describe('the jump', () => {
 
 describe('enemy humanoids: captured fight clips, own idle', () => {
   const enemy = () => createCharacter({ look: 7, role: 'npc_sailor', owner: 'npc', quality: 'high', mocapCombat: true });
-  const solved = (c: ReturnType<typeof enemy>, pose: 'slash' | 'shoot' | 'idle', u: number) => {
+  const solved = (c: ReturnType<typeof enemy>, pose: 'slash' | 'idle', u: number) => {
     const cx = (c as unknown as { ctx: PoseCtx }).ctx; const P = new PoseState();
     POSES[pose](P, { ...cx, T: u * POSE_LOOP[pose] }); return P;
   };
-  it('slashes and shots use the captured clips; idle does not', () => {
+  it('slashes use the captured clips; idle does not', () => {
     const e = enemy(), plain = createCharacter({ look: 7, role: 'npc_sailor', owner: 'npc', quality: 'high' });
     expect(solved(e, 'slash', 0.4).armR.target.distanceTo(solved(plain, 'slash', 0.4).armR.target)).toBeGreaterThan(0.02);
-    expect(solved(e, 'shoot', 0.3).armR.target.distanceTo(solved(plain, 'shoot', 0.3).armR.target)).toBeGreaterThan(0.01);
     expect(solved(e, 'idle', 0.3).hipsPos.distanceTo(solved(plain, 'idle', 0.3).hipsPos)).toBeLessThan(1e-9);
   });
   it('consecutive enemy slashes alternate the outward and the inward cut', () => {

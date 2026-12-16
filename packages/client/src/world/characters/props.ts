@@ -7,8 +7,8 @@ import { MeshBuilder, col } from './builder';
 import { surfaceColor } from './materials';
 import { RUST_SURFACE, STEEL_SURFACE, appendBlade, makeBlade, type Blade } from './swords';
 
-export type PropId = 'hammer' | 'bucket' | 'rod' | 'rammer' | 'ball' | 'ledger' | 'cutlass' | 'dagger' | 'harpoon' | 'tankard' | 'line' | 'rope' | 'pistol' | 'rapier' | 'cane' | 'staff' | 'rifle' | 'rustySword';
-export const PROP_IDS: readonly PropId[] = ['hammer', 'bucket', 'rod', 'rammer', 'ball', 'ledger', 'cutlass', 'dagger', 'harpoon', 'tankard', 'line', 'rope', 'pistol', 'rapier', 'cane', 'staff', 'rifle', 'rustySword'];
+export type PropId = 'hammer' | 'bucket' | 'rod' | 'rammer' | 'ball' | 'ledger' | 'cutlass' | 'dagger' | 'harpoon' | 'tankard' | 'line' | 'rope' | 'pistol' | 'rapier' | 'cane' | 'staff' | 'rustySword';
+export const PROP_IDS: readonly PropId[] = ['hammer', 'bucket', 'rod', 'rammer', 'ball', 'ledger', 'cutlass', 'dagger', 'harpoon', 'tankard', 'line', 'rope', 'pistol', 'rapier', 'cane', 'staff', 'rustySword'];
 
 /** Fishing rod length (grip → tip) and other prop dimensions the animator needs. */
 export const ROD_TIP = 2.2;
@@ -32,7 +32,7 @@ export const PROP_GRIP: Readonly<Partial<Record<PropId, PropGrip>>> = {
   tankard: { axis: AY, sign: 0, body: AZ },
   // Heavy sidearm: the handle runs along Y, the slide and barrel are the bulk beyond the curled fingers (+Z).
   pistol: { axis: AY, sign: 0, body: AZ },
-  rifle: { axis: AY, sign: 0, body: AZ }, rustySword: { axis: AZ, sign: 1 },
+  rustySword: { axis: AZ, sign: 1 },
   bucket: { axis: AX, sign: 0, body: NEG_Y },
   ledger: { axis: AX, sign: 0, body: AZ },
 };
@@ -116,8 +116,6 @@ export function propGeometry(id: PropId, quality: Quality, style: PropStyle = 'd
       break;
     case 'rustySword':
       blade = rustySword(m, lo, segs); break;
-    case 'rifle':
-      oldRifle(m, lo); break;
     case 'dagger':
       m.paint(leather).between(0, 0, -0.065, 0, 0, 0.05, 0.03, 0.03);
       if (!lo) for (let i = 0; i < 4; i++) m.paint(woodDark).between(0, 0, -0.056 + i * 0.026, 0, 0, -0.05 + i * 0.026, 0.034, 0.034);
@@ -176,9 +174,6 @@ export function propGeometry(id: PropId, quality: Quality, style: PropStyle = 'd
   }
   g = m.build(false);
   if (blade) g = appendBlade(g, blade);
-  // Where the shot leaves (prop-local metres), read by the muzzle flash (muzzle-fx.ts); +Z is the barrel direction.
-  if (id === 'rifle') g.userData.muzzle = [0, 0.115, 1.03];
-  else if (id === 'pistol') g.userData.muzzle = st === 'captain' ? [0, 0.108, 0.33] : [0, 0.125, 0.375];
   cache.set(key, g);
   return g;
 }
@@ -222,33 +217,6 @@ function rustySword(m: MeshBuilder, lo: boolean, segs: number): Blade {
     widthMod: (t) => (t > 0.48 && t < 0.54 ? 0.82 : 1) * (t > 0.93 ? 0.85 : 1),
     tint: (t, r) => (((Math.floor(t * 23) * 7 + r * 3) % 5 === 0) ? 0.62 : ((Math.floor(t * 11) + r) % 4 === 0 ? 1.18 : 1)),
   }, segs);
-}
-
-/** Old Rifle: a long flintlock musket. Grip at the origin (hand round the wrist of the stock, along Y), barrel along +Z (~1.1 m),
- *  butt behind the hand along -Z. Walnut stock, dark barrel, brass bands and trigger guard, flint hammer and pan. */
-function oldRifle(m: MeshBuilder, lo: boolean): void {
-  const wood = col('#4a2c1a'), woodLight = col('#6a4328'), iron = col('#3c3f43'), steel = col('#9aa0a6'), brass = col('#a9863c');
-  for (const c of [iron, steel, brass]) surfaceColor(c, 'metal');
-  for (const c of [wood, woodLight]) surfaceColor(c, 'wood');
-  m.paint(wood).between(0, -0.05, -0.34, 0, 0.0, -0.1, 0.03, 0.09);
-  m.paint(wood).between(0, 0.0, -0.1, 0, 0.07, 0.02, 0.034, 0.05);
-  m.paint(brass).box(0.04, 0.1, 0.014, 0, -0.05, -0.345);
-  m.paint(woodLight).between(0, 0.075, 0.02, 0, 0.082, 0.7, 0.034, 0.03);
-  m.paint(iron).cyl(0.017, 0.015, 1.0, lo ? 6 : 8, 0, 0.115, 0.5, { rx: Math.PI / 2, flatFront: false });
-  m.paint(brass).cyl(0.019, 0.019, 0.016, lo ? 6 : 8, 0, 0.115, 1.0, { rx: Math.PI / 2, flatFront: false });
-  m.paint(steel).box(0.008, 0.04, 0.13, 0.024, 0.095, -0.01);
-  m.paint(iron).between(0.03, 0.115, -0.04, 0.03, 0.16, -0.055, 0.01, 0.012);
-  m.paint(iron).between(0.03, 0.16, -0.055, 0.03, 0.168, -0.01, 0.008, 0.014);
-  if (!lo) {
-    m.paint(iron).box(0.01, 0.05, 0.012, 0.03, 0.145, 0.03, -0.3, 0, 0);
-    m.paint(brass).box(0.016, 0.01, 0.03, 0.026, 0.12, 0.025);
-    for (const z of [0.3, 0.55, 0.8]) m.paint(brass).box(0.04, 0.05, 0.012, 0, 0.098, z);          // barrel bands
-    m.paint(iron).cyl(0.006, 0.006, 0.7, 6, 0, 0.06, 0.4, { rx: Math.PI / 2, flatFront: false });  // ramrod
-    m.paint(brass).between(0, 0.025, -0.07, 0, -0.01, -0.02, 0.008, 0.01);                          // trigger guard
-    m.paint(brass).between(0, -0.01, -0.02, 0, -0.01, 0.03, 0.008, 0.01);
-    m.paint(brass).between(0, -0.01, 0.03, 0, 0.03, 0.02, 0.008, 0.01);
-    m.paint(iron).between(0, 0.03, -0.045, 0, 0.0, -0.04, 0.006, 0.008);
-  }
 }
 
 /** Straight rapier: wire-bound grip, ring-and-quillon swept hilt, long thin diamond blade (~1.05 m). */
@@ -344,5 +312,3 @@ function staff(m: MeshBuilder, lo: boolean): void {
   }
 }
 
-/** The muzzle recorded on a gun prop geometry (prop-local metres), or null for props that do not shoot. */
-export const muzzleAnchor = (g: THREE.BufferGeometry): [number, number, number] | null => (g.userData.muzzle as [number, number, number] | undefined) ?? null;

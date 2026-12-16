@@ -15,7 +15,7 @@ import { showConfirmCard } from './confirm-card';
 import './island-shop.css';
 
 type Tab = 'buy' | 'sell' | 'upgrade';
-const FAMILY_LABEL = { dagger: 'Dagger', cutlass: 'Cutlass', deagle: 'Desert Eagle' } as const;
+const FAMILY_LABEL = { dagger: 'Dagger', cutlass: 'Cutlass' } as const;
 
 /** The merchant that trades for a given NPC (by island). Used to route dialogue `shop` actions. */
 export function merchantForNpc(npcId: string): string | null {

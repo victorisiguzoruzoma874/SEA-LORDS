@@ -121,7 +121,7 @@ export class SettingsPanel {
           h('div', 'set-label', null, h('span', null, null, 'Button layout'), this.layoutHint),
           h('div', 'set-ctl', null, this.layoutBtn, this.layoutReset)),
         h('div', 'set-row', null,
-          h('div', 'set-label', null, h('span', null, null, 'On-land buttons'), h('span', 'set-hint', null, 'Place Fight, Guard, Sheathe, Reload, Swap, Gear, Jump and Run where you need them')),
+          h('div', 'set-label', null, h('span', null, null, 'On-land buttons'), h('span', 'set-hint', null, 'Place Fight, Guard, Sheathe, Swap, Gear, Jump and Run where you need them')),
           h('div', 'set-ctl', null, this.landBtn, this.landReset)),
         h('details', 'set-controls', null,
           h('summary', 'set-controls-sum', null, 'Controls (keyboard)'),

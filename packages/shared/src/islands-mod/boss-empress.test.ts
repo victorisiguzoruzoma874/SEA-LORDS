@@ -77,6 +77,32 @@ describe('blackwing empress fight', () => {
   });
 });
 
+describe('staff_slam (Moonbound Oracle signature move)', () => {
+  const ps = [{ x: 4, z: 0 }];
+  it('is defined, validates and sits in every phase', () => {
+    expect(E.attacks.staff_slam).toMatchObject({ telegraph: 1.7, radius: 2.6, damage: 14, recover: 2.4, knockback: 6, marks: { kind: 'lock', count: 3 }, landing: { radius: 6.5, damage: 30 } });
+    expect(validateBossData([E])).toEqual([]);
+    for (const p of E.phases) expect(p.attacks).toContain('staff_slam');
+  });
+  it('is reachable by the rotation in every phase, with telegraph then strike carrying marks + landing round the last mark', () => {
+    for (const hp of [1, 0.5, 0.2]) {
+      const { ev } = run(240, ctx(ps), hp);
+      const i = ev.findIndex(e => e.t === 'telegraph' && e.attack === 'staff_slam');
+      expect(i).toBeGreaterThanOrEqual(0);
+      const tel = ev[i] as Extract<BossEvent, { t: 'telegraph' }>, st = ev[i + 1] as Extract<BossEvent, { t: 'strike' }>;
+      expect(tel).toMatchObject({ seconds: 1.7, rMark: 2.6 }); expect(tel.marks).toHaveLength(3);
+      const last = tel.marks![2];
+      expect(tel.landing).toEqual({ x: last.x, z: last.z, radius: 6.5 });
+      expect(st).toMatchObject({ t: 'strike', attack: 'staff_slam', damage: 14, knock: 6, rMark: 2.6 });
+      expect(st.marks).toEqual(tel.marks);
+      expect(st.landing).toEqual({ x: last.x, z: last.z, radius: 6.5, damage: 30 });
+      // the first mark is on the player, and the last mark is close enough that the player is inside the landing burst
+      expect(tel.marks![0]).toEqual(ps[0]);
+      expect(Math.hypot(last.x - ps[0].x, last.z - ps[0].z)).toBeLessThanOrEqual(6.5);
+    }
+  });
+});
+
 describe('isl_boss protocol with marks', () => {
   it('round-trips through JSON, and a mark-less message stays valid', () => {
     const m: IslandsRuntimeS2C = { t: 'isl_boss', boss: EMPRESS_ID, hp: 300, maxHp: 360, phase: 2, x: -1000, z: -1200, event: { t: 'telegraph', attack: 'light_orbs', cue: 'c', seconds: 1.1, radius: 2.2, marks: [{ x: 1, z: 2 }], rMark: 2.2 } };

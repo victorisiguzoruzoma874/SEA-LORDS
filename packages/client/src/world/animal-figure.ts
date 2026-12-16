@@ -1,15 +1,14 @@
-// Procedural combat wildlife (snake, boar), standing in for the humanoid Character where an enemy archetype is an animal. It
+// Procedural combat wildlife (snake), standing in for the humanoid Character where an enemy archetype is an animal. It
 // implements only the slice of Character that EnemyViews uses (root, height, play/stopPlay/playing, setPose, setWeapon, update,
 // dispose), so enemies-view treats both alike. Snake: one scaled, tapering lofted body re-skinned every frame along a slithering
 // path (travelling lateral wave; raised head and a lunge when it guards or strikes), with a wedge head, glossy eyes and a flicking
-// forked tongue. Boar: the island boar model (sculpted, jointed, gait driven by distance) scaled up, lunging when it gores.
+// forked tongue.
 // Facing is +Z (like Character).
 import * as THREE from 'three';
 import type { Pose } from './characters';
 import { body, coat, eye, make, rgb, shade, smoothstep, st } from './animal-models';
 import { createSkinMaterial } from './animal-skins';
-import { advanceStride, snakeWave } from './animal-motion';
-import { animateModel, buildAnimalModel, disposeAnimalModel, tintModel, type AnimalModel } from './animals';
+import { snakeWave } from './animal-motion';
 
 /** Centre line of the snake's body: `n` points from the head (index 0, +Z end) trailing back along -Z. Pure; `out` has 3 floats per point. */
 export function snakePath(out: Float32Array, n: number, t: number, speed: number, amp: number, raise: number, lunge: number, length = 1.15): void {
@@ -24,10 +23,10 @@ export function snakePath(out: Float32Array, n: number, t: number, speed: number
 /** Body radius (m) at position s (0 head .. 1 tail tip): slim neck, thick middle, long taper. */
 export function snakeRadius(s: number): number { return 0.034 * (0.62 + 0.38 * smoothstep(0, 0.28, s)) * (1 - 0.93 * Math.pow(smoothstep(0.55, 1, s), 1.3)) + 0.002; }
 
-export type AnimalKind = 'snake' | 'boar';
+export type AnimalKind = 'snake';
 interface Shot { pose: Pose; t: number; dur: number; hold: boolean; base: Pose }
 
-const STRIKE = new Set<Pose>(['slash', 'stab', 'lunge', 'shoot']);
+const STRIKE = new Set<Pose>(['slash', 'stab', 'lunge']);
 const RINGS = 30, SIDES = 9;
 
 export class AnimalFigure {
@@ -45,14 +44,10 @@ export class AnimalFigure {
   private tongue: THREE.Mesh | null = null;
   private path = new Float32Array(RINGS * 3);
   private slither = 0;
-  // Boar.
-  private model: AnimalModel | null = null;
-  private stride = 0;
-  private move = 0;
 
   constructor(readonly kind: AnimalKind, seed = 0) {
     this.clock = (seed % 97) * 0.37;
-    if (kind === 'snake') { this.height = 0.45; this.buildSnake(seed); } else { this.height = 1.0; this.buildBoar(seed); }
+    this.height = 0.45; this.buildSnake(seed);
   }
 
   private track<T extends THREE.BufferGeometry>(g: T): T { this.geos.push(g); return g; }
@@ -94,16 +89,6 @@ export class AnimalFigure {
     const tongue = new THREE.Mesh(tg, tm); tongue.position.set(0, -0.004, 0.068); head.add(tongue); this.tongue = tongue;
     this.slither = (seed % 13) * 0.4;
     snakePath(this.path, RINGS, 0, 0, 0, 0, 0); this.skin();
-  }
-
-  private buildBoar(seed: number): void {
-    const m = buildAnimalModel('boar');
-    tintModel(m, ((seed * 37) % 100) / 100);
-    m.root.scale.setScalar(1.35 * m.spec.scale);
-    for (const p of m.parts) { p.mesh.castShadow = p.spec.skin !== 'eye'; }
-    this.root.add(m.root);
-    this.model = m;
-    this.stride = (seed % 7) / 7;
   }
 
   /** Write the current centre line into the body tube and refresh its normals. */
@@ -155,8 +140,7 @@ export class AnimalFigure {
     this.fallen = THREE.MathUtils.clamp(this.fallen + (dead ? dt * 4 : -dt * 4), 0, 1);
     const u = this.shot ? Math.min(1, this.shot.t / this.shot.dur) : 0;
     const strike = STRIKE.has(active) ? Math.sin(Math.min(1, u / 0.45) * Math.PI * 0.5) * (u < 0.6 ? 1 : 1 - (u - 0.6) / 0.4) : 0;
-    if (this.kind === 'snake') this.animSnake(active, strike, dt); else this.animBoar(active, strike, dt);
-    this.root.rotation.z = this.fallen * (this.kind === 'snake' ? 0 : Math.PI / 2 * 0.9);
+    this.animSnake(active, strike, dt);
   }
 
   private animSnake(active: Pose, strike: number, dt: number): void {
@@ -164,7 +148,7 @@ export class AnimalFigure {
     const alive = 1 - this.fallen;
     const speed = this.fallen > 0.5 ? 0 : moving ? (active === 'run' ? 9 : 5) : 1.4;
     const amp = (moving ? 0.1 : 0.04) * alive;
-    const raise = (active === 'guard' || active === 'aim' ? 1 : 0.15) * alive;
+    const raise = (active === 'guard' ? 1 : 0.15) * alive;
     this.slither += dt * speed;
     snakePath(this.path, RINGS, this.slither, 1, amp, raise, strike);
     if (this.fallen > 0.5) for (let i = 0; i < RINGS; i++) this.path[i * 3 + 1] = 0;
@@ -172,20 +156,9 @@ export class AnimalFigure {
     if (this.tongue) { const fl = Math.max(0, Math.sin(this.clock * 7)) ** 3; this.tongue.scale.set(1, 1, this.fallen > 0.5 ? 0.001 : 0.05 + fl); }
   }
 
-  private animBoar(active: Pose, strike: number, dt: number): void {
-    const m = this.model!;
-    const moving = active === 'walk' || active === 'run';
-    this.move += ((moving ? 1 : 0) - this.move) * (1 - Math.exp(-8 * dt));
-    this.stride = advanceStride(this.stride, dt * (active === 'run' ? 3.4 : 1.0) * (moving ? 1 : 0), 0.62);
-    animateModel(m, { t: this.clock, state: moving ? 'walk' : 'idle', seed: 0.37, near: active === 'guard' ? 0.9 : 0, look: 0, stride: this.stride, move: this.move });
-    // Lowers the head and gores forward.
-    m.rig.position.z += strike * 0.22; m.rig.rotation.x += strike * 0.28 - (active === 'guard' ? 0.04 : 0);
-  }
-
   dispose(): void {
     for (const g of this.geos) g.dispose();
     for (const m of this.mats) m.dispose();
-    if (this.model) disposeAnimalModel(this.model);
     this.root.clear();
   }
 }

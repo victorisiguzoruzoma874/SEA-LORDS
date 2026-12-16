@@ -1,13 +1,12 @@
 // The Axe Captain: a finished rigged character (Mixamo "Brute", see scripts/build-axe-captain.mjs) who can be chosen as your captain in the wardrobe.
 // His only weapon is the battle axe that comes with the model: in his hand while the weapon is drawn, on his back otherwise. He plays every clip from the
 // supplied animation files: the idle, the walks and runs, the three combos (cut into single swings so one press plays one cut and the next press the next),
-// the backhand, downward chop, low 360, kick and the leap attack, the draw and sheathe over the shoulder, the guard crouch, the hit reaction, the taunt, and the
-// rifle stance and shot (upper body only, so he can aim while walking).
+// the backhand, downward chop, low 360, kick and the leap attack, the draw and sheathe over the shoulder, the guard crouch, the hit reaction and the taunt.
 //
 // This is a Character like the code-built figure and sits on top of one: until the model has loaded (and for good where models cannot load: tests, the server)
 // the code-built captain is what is drawn, and every call is also passed to it so the state (weapon carried, drawn, ...) is always there.
 //
-// Blending: a base layer (idle / walk / run / crouch) always weighs 1; the rifle upper-body layer and the full-body one-shot layer are laid over it with the weight
+// Blending: a base layer (idle / walk / run / crouch) always weighs 1; the full-body one-shot layer is laid over it with the weight
 // that gives them their share (a layer with share f weighs f / (1 - f) against the base, which three's mixer normalises).
 import * as THREE from 'three';
 import { GLTFLoader, type GLTF } from 'three/examples/jsm/loaders/GLTFLoader.js';
@@ -39,8 +38,6 @@ const CHAIN_RESET_SEC = 1.9;
 
 const FADE_BASE = 0.2, FADE_LAYER = 0.14;
 const JUMP_SEC = 0.78, JUMP_HEIGHT = 0.75;
-/** Bones the rifle stance takes over (the legs and hips keep the walk). */
-const UPPER = /(Spine|Neck|Head|Shoulder|Arm|Hand)/, LOWER = /(UpLeg|Leg|Foot|Toe|Hips)/;
 const BASE_IDS: readonly AxeClipId[] = ['idle', 'walk', 'run', 'walkBack', 'runBack', 'walkLeft', 'crouch', 'swim', 'tread'];
 
 // ───────── model loading (once; every figure clones it) ─────────
@@ -51,11 +48,6 @@ export const axeCaptainReady = (): boolean => prepared !== null;
 /** Make a loaded glTF ready for cloning (also the way tests hand the class a model without a browser). */
 export function prepareAxeCaptain(gltf: GLTF): Prepared {
   const clips = new Map(gltf.animations.map((a) => [a.name, a]));
-  // the rifle stance and shot for the upper body alone: the tracks of the arms, spine and head
-  for (const [from, to] of [['rifleAim', 'rifleAimUp'], ['rifleFire', 'rifleFireUp']] as const) {
-    const src = clips.get(from); if (!src) continue;
-    clips.set(to, new THREE.AnimationClip(to, src.duration, src.tracks.filter((t) => { const b = t.name.split('.')[0]!; return UPPER.test(b) && !LOWER.test(b); }).map((t) => t.clone())));
-  }
   gltf.scene.traverse((o) => {
     const m = o as THREE.SkinnedMesh;
     if (m.isMesh) { o.userData.skipAutoShadow = true; m.frustumCulled = false; m.castShadow = true; }
@@ -89,7 +81,7 @@ function standIn(pose: Pose, h: number): { pitch: number; y: number; z: number; 
 interface OneShot {
   pose: Pose; cut: Cut | null; clip: AxeClipId; t: number; dur: number; hold: boolean;
   /** 'warp': the cut's blow is placed at the game's impact phase; 'real': plays at its own speed from t0. */
-  mode: 'warp' | 'real'; impactU: number; upper: boolean;
+  mode: 'warp' | 'real'; impactU: number;
 }
 
 class RigState {
@@ -145,11 +137,9 @@ export class AxeCaptain implements Character {
   private chain = 0; private lastSwing = -99; private clock = 0;
   private baseId: AxeClipId = 'idle';
   private running = false;
-  private layer = { upper: 0, full: 0 };
-  private upperShot = 0;
+  private layer = { full: 0 };
   private axeInHand = false;
   private drawing: { kind: 'draw' | 'sheathe'; t: number; grab: number; dur: number } | null = null;
-  private gun = new Map<PropId, THREE.Mesh>();
   private autoSwing = 0;
   private mine = new Map<THREE.Material, THREE.Material>();
   private shared = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
@@ -188,9 +178,8 @@ export class AxeCaptain implements Character {
     if (drawn === this.drawn) return;
     this.drawn = drawn; this.inner.setDrawn(drawn);
     const rig = this.rig; if (!rig) return;
-    const melee = this.carry !== 'rifle' && this.carry !== 'pistol';
     const still = !this.loco || this.loco.speed < 0.35;
-    if (melee && still && this.pose === 'idle' && !this.shot) {
+    if (still && this.pose === 'idle' && !this.shot) {
       // reach back over the shoulder and take the axe (or put it away): the axe changes places at the clip's own moment
       const kind = drawn ? 'draw' : 'sheathe', info = AXE_CLIPS[kind];
       this.drawing = { kind, t: 0, grab: info.grab ?? info.duration * 0.5, dur: info.duration / 1.9 };
@@ -201,7 +190,7 @@ export class AxeCaptain implements Character {
   jump(): boolean {
     if (this.shot || (this.pose !== 'idle' && this.pose !== 'walk' && this.pose !== 'run')) return false;
     if (!this.rig) return this.inner.jump?.() ?? false;
-    this.shot = { pose: 'jump', cut: AXE_CUTS.leap, clip: 'leap', t: 0, dur: JUMP_SEC, hold: false, mode: 'warp', impactU: 0.5, upper: false };
+    this.shot = { pose: 'jump', cut: AXE_CUTS.leap, clip: 'leap', t: 0, dur: JUMP_SEC, hold: false, mode: 'warp', impactU: 0.5 };
     // only the airborne part of the leap (the run-up and the landing blow are not a hop): shrink the cut to it
     this.shot.cut = { clip: 'leap', t0: 0.78, hit: 1.2, t1: 1.62 };
     return true;
@@ -214,7 +203,7 @@ export class AxeCaptain implements Character {
     if (!this.rig) return;
     if (pose === 'draw' || pose === 'sheathe') { return; }   // the draw / sheathe over the shoulder is driven by setDrawn
     this.drawing = null;
-    const base: OneShot = { pose, cut: null, clip: 'idle', t: 0, dur, hold, mode: 'warp', impactU: IMPACT_U.slash, upper: false };
+    const base: OneShot = { pose, cut: null, clip: 'idle', t: 0, dur, hold, mode: 'warp', impactU: IMPACT_U.slash };
     switch (pose) {
       case 'slash': case 'attack': {
         if (this.clock - this.lastSwing > CHAIN_RESET_SEC) this.chain = 0;
@@ -223,12 +212,11 @@ export class AxeCaptain implements Character {
       }
       case 'stab': this.shot = { ...base, cut: AXE_CUTS.kick, clip: 'kick', impactU: IMPACT_U.stab }; break;
       case 'lunge': this.shot = { ...base, cut: AXE_CUTS.leap, clip: 'leap', impactU: IMPACT_U.lunge }; break;
-      case 'shoot': this.shot = { ...base, cut: { clip: 'rifleFire', t0: 0.07, hit: 0.1, t1: 1.167 }, clip: 'rifleFire', mode: 'real', upper: true }; break;
       case 'parry': this.shot = { ...base, cut: { clip: 'blockReact', t0: 0, hit: 0.15, t1: 1.3 }, clip: 'blockReact' }; break;
       case 'stagger': case 'hurt': this.shot = { ...base, cut: { clip: 'react', t0: 0, hit: 0.2, t1: 1.7 }, clip: 'react' }; break;
       case 'cheer': case 'wave': this.shot = { ...base, cut: { clip: 'taunt', t0: 0, hit: 0.7, t1: 2.8 }, clip: 'taunt', impactU: 0.25 }; break;
       case 'fall': case 'defeated': this.shot = { ...base, cut: null, clip: 'idle' }; break;
-      default: this.shot = null;   // reload, aim, jump, guard and the rest are base / layer states, not one-shots
+      default: this.shot = null;   // jump, guard and the rest are base / layer states, not one-shots
     }
     if (this.shot && this.shot.pose !== 'jump') this.seatAxeNow();
   }
@@ -241,8 +229,8 @@ export class AxeCaptain implements Character {
   setFade(alpha: number): void { this.inner.setFade(alpha); const a = Math.max(0, Math.min(1, alpha)); if (a !== this.fade) { this.fade = a; this.restyle(); } }
 
   /** What the figure is doing right now (tests and debugging). */
-  debug(): { loaded: boolean; base: string; clip: string | null; axe: string | null; gun: boolean; upper: number; full: number } {
-    return { loaded: !!this.rig, base: this.baseId, clip: this.shot?.clip ?? null, axe: this.rig?.axe?.parent?.name ?? null, gun: [...this.gun.values()].some((g) => g.visible), upper: this.layer.upper, full: this.layer.full };
+  debug(): { loaded: boolean; base: string; clip: string | null; axe: string | null; full: number } {
+    return { loaded: !!this.rig, base: this.baseId, clip: this.shot?.clip ?? null, axe: this.rig?.axe?.parent?.name ?? null, full: this.layer.full };
   }
   /** The skeleton's bones by name (tests). */
   bone(name: string): THREE.Object3D | null { return this.rig?.scene.getObjectByName(name) ?? null; }
@@ -255,11 +243,9 @@ export class AxeCaptain implements Character {
     this.step(rig, Math.min(dt, 0.1));
   }
 
-  private gunDrawn(): boolean { return (this.carry === 'rifle' || this.carry === 'pistol') && this.drawn; }
   private axeShouldBeInHand(): boolean {
     if (this.drawing) return this.drawing.kind === 'draw' ? this.drawing.t >= this.drawing.grab : this.drawing.t < this.drawing.grab;
-    if (this.gunDrawn()) return false;
-    const s = this.shot; if (s && s.pose !== 'jump' && s.upper === false && ['slash', 'attack', 'stab', 'lunge'].includes(s.pose)) return true;
+    const s = this.shot; if (s && s.pose !== 'jump' && ['slash', 'attack', 'stab', 'lunge'].includes(s.pose)) return true;
     return this.drawn;
   }
   private seatAxeNow(): void { const rig = this.rig; if (!rig) return; const h = this.axeShouldBeInHand(); if (h !== this.axeInHand || !rig.axe?.parent) { this.axeInHand = h; rig.seatAxe(h); } }
@@ -272,12 +258,12 @@ export class AxeCaptain implements Character {
   }
 
   private step(rig: RigState, dt: number): void {
-    const loco = this.loco, still = !loco || loco.speed < 0.35, gun = this.gunDrawn();
+    const loco = this.loco, still = !loco || loco.speed < 0.35;
     // ── one-shot clock and the NPC fight loop ──
     const s = this.shot;
     if (s) {
       s.t += dt;
-      if (s.t >= s.dur && !s.hold && !(s.pose === 'shoot' && gun && false)) this.shot = null;
+      if (s.t >= s.dur && !s.hold) this.shot = null;
     }
     if (!this.shot && this.pose === 'attack') { this.autoSwing -= dt; if (this.autoSwing <= 0) { this.play('attack', 0.8); this.autoSwing = 1.5; } }
     // ── what the base layer plays ──
@@ -297,27 +283,21 @@ export class AxeCaptain implements Character {
     let sum = 0;
     for (const id of BASE_IDS) { const w = rig.weight.get(id) ?? 0, target = id === this.baseId ? 1 : 0; const nw = w + clamp(target - w, -rate, rate); rig.weight.set(id, nw); sum += nw; }
     // layers
-    const one = this.shot, oneUp = one?.upper ?? false;
+    const one = this.shot;
     // a one-shot eases in over its first 0.1 s and out over its last 0.22 s (it ends mid follow-through, so the way back to the stance has to be soft)
     const ease = (x: number) => { const k = clamp(x, 0, 1); return k * k * (3 - 2 * k); };
-    const wantFull = one && !oneUp && one.pose !== 'fall' && one.pose !== 'defeated' ? 0.985 * ease(one.t / 0.1) * (one.hold ? 1 : ease((one.dur - one.t) / 0.22)) : 0;
-    const wantUpper = gun && wantFull < 0.5 ? 0.97 : 0;
+    const wantFull = one && one.pose !== 'fall' && one.pose !== 'defeated' ? 0.985 * ease(one.t / 0.1) * (one.hold ? 1 : ease((one.dur - one.t) / 0.22)) : 0;
     const lr = dt / FADE_LAYER;
-    this.layer.full = one && !oneUp ? wantFull : this.layer.full + clamp(wantFull - this.layer.full, -lr, lr); this.layer.upper += clamp(wantUpper - this.layer.upper, -lr, lr);
-    this.upperShot += clamp((oneUp ? 1 : 0) - this.upperShot, -dt / 0.06, dt / 0.06);
+    this.layer.full = one ? wantFull : this.layer.full + clamp(wantFull - this.layer.full, -lr, lr);
     const asW = (f: number) => (f <= 0.001 ? 0 : f / (1 - Math.min(0.995, f)));
     const eff = new Map<string, number>();
     for (const id of BASE_IDS) eff.set(id, sum > 1e-3 ? (rig.weight.get(id) ?? 0) / sum : id === 'idle' ? 1 : 0);
-    const W_up = asW(this.layer.upper);
-    eff.set('rifleAimUp', W_up * (1 - this.upperShot)); eff.set('rifleFireUp', W_up * this.upperShot);
     // the one-shot clip: its time is set by hand (warped to the game's impact phase), so the action itself does not advance
     for (const [id, a] of rig.actions) {
-      const isOne = !!one && !oneUp && id === one.clip, w = isOne ? asW(this.layer.full) : (eff.get(id) ?? 0);
+      const isOne = !!one && id === one.clip, w = isOne ? asW(this.layer.full) : (eff.get(id) ?? 0);
       const on = w > 0.0005 || (isOne && this.layer.full > 0.001);
       a.enabled = on; a.setEffectiveWeight(on ? w : 0);
       if (isOne) { a.paused = false; a.setEffectiveTimeScale(0); a.time = this.shotTime(one!); }
-      else if (id === 'rifleFireUp') { a.setEffectiveTimeScale(0); a.time = oneUp && one ? this.shotTime(one) : 0; }
-      else if (id === 'rifleAimUp') a.setEffectiveTimeScale(1);
       else if (!BASE_IDS.includes(id as AxeClipId)) { if (!on) a.time = 0; a.setEffectiveTimeScale(0); }
     }
     // the draw / sheathe over the shoulder runs over the base layer as a full-body clip of its own
@@ -330,7 +310,6 @@ export class AxeCaptain implements Character {
     rig.mixer.update(dt);
     this.seatAxeNow();
     rig.scene.updateMatrixWorld(true);
-    this.placeGun(rig, gun);
   }
 
   /** Clip time of a one-shot at its current moment. */
@@ -355,35 +334,11 @@ export class AxeCaptain implements Character {
     if (clipT >= info.duration) { a.enabled = false; a.setEffectiveWeight(0); this.drawing = null; }
   }
 
-  /** The rifle or pistol rides in both hands: its barrel runs from the right hand toward the left, sights up. */
-  private placeGun(rig: RigState, show: boolean): void {
-    const id: PropId = this.carry === 'pistol' ? 'pistol' : 'rifle';
-    for (const [k, m] of this.gun) m.visible = show && k === id;
-    if (!show) return;
-    let m = this.gun.get(id);
-    if (!m) { m = new THREE.Mesh(propGeometry(id, this.quality), this.own ? ownCharacterMaterial() : characterMaterial()); m.frustumCulled = false; m.userData.skipAutoShadow = true; m.castShadow = true; this.gun.set(id, m); this.root.add(m); this.restyle(); }
-    m.visible = true;
-    this.root.updateWorldMatrix(true, false);
-    rig.hand.getWorldPosition(_v); rig.leftHand.getWorldPosition(_w);
-    _z.copy(_w).sub(_v);
-    if (_z.lengthSq() < 1e-4) return;
-    _z.normalize(); _y.set(0, 1, 0).addScaledVector(_z, -_z.y).normalize();   // sights up, square to the barrel
-    _x.crossVectors(_y, _z).normalize();
-    _m.makeBasis(_x, _y, _z);
-    // a root-local pose: the world one is turned back through the figure's own transform
-    const inv = new THREE.Matrix4().copy(this.root.matrixWorld).invert();
-    const world = new THREE.Matrix4().makeBasis(_x, _y, _z).setPosition(_v.addScaledVector(_z, id === 'rifle' ? -0.2 : -0.04).addScaledVector(_y, id === 'rifle' ? -0.02 : 0.0));
-    const local = inv.multiply(world);
-    local.decompose(m.position, m.quaternion, _w.set(1, 1, 1));
-    m.scale.set(1, 1, 1);
-  }
-
   /** Gold rim for the local player's own figure, and opacity while fading: the model's materials are shared, so a styled figure gets its own. */
   private restyle(): void {
     const rig = this.rig; if (!rig) return;
     const styled = this.own || this.fade < 1;
     rig.scene.visible = this.fade > 0.01;
-    for (const m of this.gun.values()) { m.visible = !!m.visible && this.fade > 0.01; m.material = this.own ? ownCharacterMaterial() : characterMaterial(); }
     for (const [mesh, orig] of this.shared) {
       if (!styled) { mesh.material = orig; continue; }
       const one = (m: THREE.Material): THREE.Material => {
@@ -403,7 +358,7 @@ export class AxeCaptain implements Character {
     this.rig?.mixer.stopAllAction();
     this.rig?.mixer.uncacheRoot(this.rig.scene);
     for (const m of this.mine.values()) m.dispose();
-    this.mine.clear(); this.shared.clear(); this.gun.clear();
+    this.mine.clear(); this.shared.clear();
     this.inner.dispose();
     this.root.removeFromParent();
   }

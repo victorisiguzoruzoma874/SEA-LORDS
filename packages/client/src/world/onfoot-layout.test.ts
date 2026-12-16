@@ -35,9 +35,9 @@ describe('on-foot UI vs touch controls', () => {
 
 });
 
-describe('on-foot combat buttons (up to 4 + RUN in the context stack)', () => {
+describe('on-foot combat buttons (up to 3 + RUN in the context stack)', () => {
   const BTN_GAP = 8;
-  const STACK = 5; // attack, guard, reload, swap + RUN
+  const STACK = 4; // attack, guard, swap + RUN
   for (const vp of VIEWPORTS) {
     const orient = vp.w > vp.h ? 'landscape' : 'portrait';
     const L = [...TOUCH_LAYOUTS].reverse().find(e => e.name === orient)!.layout;

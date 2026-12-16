@@ -86,7 +86,7 @@ export const EXCHANGES: readonly Exchange[] = [
   { place: 'village', island: 'sleepers_isle', opener: ADULTS, other: ADULTS, lines: ['The bull-man was on the ridge at dawn.', 'Did it see you?', 'I did not stay to ask.'] },
   { place: 'village', island: 'sleepers_isle', opener: ADULTS, other: ADULTS, lines: ['Who is the winged one by the shallows?', 'A guardian, the elders say.', 'Guarding what?', 'Nobody has dared ask.'] },
   { place: 'village', island: 'sleepers_isle', opener: ADULTS, other: ADULTS, time: ['evening', 'night'], lines: ['She walks the woods after dusk.', 'The huntress?', 'Do not say it so loud.'] },
-  { place: 'village', island: 'lone_palm', opener: ADULTS, other: ADULTS, lines: ['The houndfolk lit their fire again.', 'They keep to their camp.', 'So far.'] },
+  { place: 'village', island: 'lone_palm', opener: ADULTS, other: ADULTS, lines: ['Someone lit a fire up the ridge again.', 'They keep to their camp.', 'So far.'] },
   { place: 'village', island: 'lone_palm', opener: ADULTS, other: ADULTS, lines: ['One of the hound people nodded at me.', 'Did you nod back?', 'Of course. I have manners.'] },
   { place: 'village', island: 'rumour_rock', opener: ADULTS, other: ADULTS, lines: ['There is a light near the summit.', 'The Oathbreaker.', 'Then the stories are true.', 'The worst ones always are.'] },
   { place: 'village', island: 'rumour_rock', opener: ADULTS, other: ADULTS, lines: ['What oath did he break?', 'One made to this island.', 'And he stays?', 'He cannot leave. That is the curse.'] },

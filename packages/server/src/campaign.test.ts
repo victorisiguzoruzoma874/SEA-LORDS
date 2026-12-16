@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  CAST, CAST_IDS, FACTION_IDS, STAGE_HINTS, atmosphereAt, islandById, shoreRadius, seabedDepth, villageOf, berthFor, HARBOR_POSITIONS, PROTOCOL_VERSION, STAGES, STAGE_COUNT, TICK_RATE, objectiveList, stageById, stageUnlocked,
+  CAST, CAST_IDS, FACTION_IDS, STAGE_HINTS, atmosphereAt, islandById, shoreRadius, seabedDepth, villageOf, islandHomes, berthFor, HARBOR_POSITIONS, PROTOCOL_VERSION, STAGES, STAGE_COUNT, TICK_RATE, objectiveList, stageById, stageUnlocked,
   type CampaignRunPublic, type Place,
 } from '@ahoy/shared';
 import { Game } from './game.js';
@@ -174,12 +174,13 @@ describe('campaign director', () => {
             break;
           }
           case 'spot': {
-            // Walk about the village square, the beach and the highlands until enough kinds have been seen.
+            // Walk about the village square, the shore and the wolf den until enough kinds have been seen.
             const sw = body(); const isl = ISLAND_FOR_STAGE[stage.id]; const v = villageOf(isl.id)!;
             let k = 0;
             while (c.game.campaign.runs.get(pid)?.idx === i && k < 600) {
               const a = k * 0.7;
-              const ring = k % 3 === 0 ? { x: v.x + Math.cos(a) * v.radius * 0.7, z: v.z + Math.sin(a) * v.radius * 0.7 } : { x: isl.x + Math.cos(a) * shoreRadius(isl, a) * 0.93, z: isl.z + Math.sin(a) * shoreRadius(isl, a) * 0.93 };
+              const wolfHome = islandHomes(isl).find(h => h.species === 'wolf');
+              const ring = k % 7 === 6 && wolfHome ? { x: wolfHome.x, z: wolfHome.z } : k % 3 === 0 ? { x: v.x + Math.cos(a) * v.radius * 0.7, z: v.z + Math.sin(a) * v.radius * 0.7 } : { x: isl.x + Math.cos(a) * shoreRadius(isl, a) * 0.93, z: isl.z + Math.sin(a) * shoreRadius(isl, a) * 0.93 };
               sw.state.x = ring.x; sw.state.z = ring.z; sw.state.hp = 30; safe(); c.steps(0.6); k++;
             }
             expect(c.game.campaign.runs.get(pid)?.idx, `stage ${stage.id} spot`).not.toBe(i);

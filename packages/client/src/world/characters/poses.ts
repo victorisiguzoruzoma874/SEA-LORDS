@@ -66,16 +66,18 @@ export interface PoseCtx {
   /** A player's figure: the reference idle stances that hold weapons (twin cutlasses, daggers, harpoon, saber) are skipped,
    *  so a standing player never has a blade in hand. Weapons appear only through the draw / combat poses. */
   unarmedIdle?: boolean;
-  /** Players: idle, swimming, treading, sword slashes and the pistol shot play the motion-captured clips (clip-data.ts). */
+  /** Players: idle, swimming, treading, sword slashes play the motion-captured clips (clip-data.ts). */
   mocap?: boolean;
-  /** Sword slashes and the pistol shot play the captured clips (set for every player, and for enemy humanoids, who keep their own idle and walk). */
+  /** Sword slashes play the captured clips (set for every player, and for enemy humanoids, who keep their own idle and walk). */
   mocapCombat?: boolean;
   /** Counts the sword swings played, so consecutive slashes alternate the outward and the inward cut. */
   combo?: number;
-  /** Length (s) of the one-shot being played: a captured clip that should run at its own speed (the rifle shot) reads real seconds from it. */
-  shotSec?: number;
   /** Seconds this player has stood still in the idle pose: the calm stand turns into the fidget after IDLE_CALM_SEC. */
   idleFor?: number;
+  /** At the helm: the wheel's current turn (rad, + = starboard, see ShipVisual.setWheel). Set = the hands follow the real wheel and the body leans into it; unset = the old idle steering loop. */
+  helmTurn?: number;
+  /** At the helm: where this ship's wheel really is, in the figure's own space (centre x / y above the feet / z ahead, and radius, m). Unset = the nominal HELM_WHEEL. */
+  helmWheel?: { x: number; y: number; z: number; r: number };
 }
 
 // ───────── helpers ─────────
@@ -166,12 +168,12 @@ function weaponOf(ref: string | undefined): Weapon {
 
 /** Loop length (T units) of every clip. All periodic terms of a pose complete whole cycles in it. */
 export const POSE_LOOP: Record<Pose, number> = {
-  idle: 12, helm: 12, cannons: 6.5, repair: 4, bail: 3.3, fishing: 11, trade: 12, wave: 4,
+  idle: 12, helm: CLIPS.boxIdle.duration, cannons: 6.5, repair: 4, bail: 3.3, fishing: 11, trade: 12, wave: 4,
   tread: 12, swim: CLIPS.swim.duration, climb: 2.4, board: 12, work: 5, walk: 1.1,
   run: 0.68, attack: 3, hurt: 2.4, defeated: 6, cheer: 3, haul: 2.4,
   // Combat clips: 1 T unit = 1 s. A one-shot is driven with u = elapsed / duration, so these only set the loop used by
-  // guard/aim holds; every clip starts and ends in the fight stance.
-  guard: 3, parry: 1, slash: 1, stab: 1, lunge: 1, aim: 3, shoot: 1, reload: 1, stagger: 1, fall: 1,
+  // guard holds; every clip starts and ends in the fight stance.
+  guard: 3, parry: 1, slash: 1, stab: 1, lunge: 1, stagger: 1, fall: 1,
   // One-shots driven with u = elapsed / duration: drawing and putting away a weapon, and the hop.
   draw: 1, sheathe: 1, jump: 1,
 };
@@ -217,25 +219,19 @@ function idleClip(P: PoseState, d: BuildDims, stoodFor: number): void {
   if (plan.fidget > 0) { applyClip(_fid, d, 'idle', plan.fidgetT); mixClipPoses(P, _fid, plan.fidget); }
 }
 
-// ───────── drawing and putting away a weapon (captured: Sheathing Sword, Drawing Gun) ─────────
+// ───────── drawing and putting away a weapon (captured: Sheathing Sword) ─────────
 
-/** Which captured motion a carried weapon uses: swords ride on the left hip, guns on the right; a dagger has none. */
-export type DrawKind = 'sword' | 'gun';
-export const drawKindOf = (weapon: string | undefined): DrawKind | null => (!weapon || weapon === 'dagger' ? null : weapon === 'pistol' || weapon === 'rifle' ? 'gun' : 'sword');
-/** Seconds of the Drawing Gun clip that are played (the draw and the raise to ready); the rest of it is the aim. */
-const GUN_WINDOW = 1.35;
+/** Which captured motion a carried weapon uses: swords ride on the left hip; a dagger has none. */
+export type DrawKind = 'sword';
+export const drawKindOf = (weapon: string | undefined): DrawKind | null => (!weapon || weapon === 'dagger' ? null : 'sword');
 /** Clip, clip time (s) and share of the weapon that is in the hand (0 = sheath, 1 = hand) at one-shot phase u. */
 export function drawFrame(kind: DrawKind, pose: 'draw' | 'sheathe', u: number): { clip: ClipId; t: number; inHand: number } {
   const x = Math.max(0, Math.min(1, u));
-  if (kind === 'sword') {
-    const c = CLIPS.sheatheSword;
-    return pose === 'sheathe'
-      ? { clip: 'sheatheSword', t: x * c.duration, inHand: 1 - ss((x - 0.62) / 0.2) }
-      : { clip: 'sheatheSword', t: (1 - x) * c.duration, inHand: ss((x - 0.22) / 0.24) };
-  }
+  void kind;
+  const c = CLIPS.sheatheSword;
   return pose === 'sheathe'
-    ? { clip: 'holsterGun', t: (1 - x) * GUN_WINDOW, inHand: 1 - ss((x - 0.7) / 0.2) }
-    : { clip: 'holsterGun', t: x * GUN_WINDOW, inHand: ss((x - 0.15) / 0.2) };
+    ? { clip: 'sheatheSword', t: x * c.duration, inHand: 1 - ss((x - 0.62) / 0.2) }
+    : { clip: 'sheatheSword', t: (1 - x) * c.duration, inHand: ss((x - 0.22) / 0.24) };
 }
 function drawPose(P: PoseState, c: PoseCtx, pose: 'draw' | 'sheathe'): void {
   const kind = drawKindOf(c.weapon);
@@ -398,23 +394,26 @@ function helm(P: PoseState, c: PoseCtx): void {
   stand(P, d);
   const w = (TAU * T) / POSE_LOOP.helm, u = frac(T / POSE_LOOP.helm);
   // Long slow corrections plus a quicker counter-steer; the body leans into the turn and settles on the outside leg.
-  const turn = 0.42 * Math.sin(w) + 0.12 * Math.sin(3 * w + 0.6) + 0.04 * Math.sin(7 * w + 2);
-  const lean = 0.42 * Math.cos(w) + 0.36 * Math.cos(3 * w + 0.6); // turn rate: the body leads the wheel
-  P.legL.target.set(d.hw + 0.1, Y.ankle, 0.08);
-  P.legR.target.set(-d.hw - 0.1, Y.ankle, -0.06);
-  P.hipsPos.set(-0.03 * turn - 0.012 * lean, Y.hips - 0.03 + 0.003 * breath(w), 0);
-  P.hips.set(0, 0.04 * turn, 0.02 * turn);
-  P.spine.set(0.05, 0.12 * turn + 0.03 * lean, 0.03 * turn);
-  P.chest.set(0.04 - 0.02 * breath(w), 0.06 * turn, 0);
+  const steered = c.helmTurn !== undefined;
+  const turn = steered ? c.helmTurn! : 0.42 * Math.sin(w) + 0.12 * Math.sin(3 * w + 0.6) + 0.04 * Math.sin(7 * w + 2);
+  const lean = steered ? 0.9 * turn : 0.42 * Math.cos(w) + 0.36 * Math.cos(3 * w + 0.6); // turn rate: the body leads the wheel
+  // Legs, hips, torso and head come from the captured "box idle" (a steady stance with the arms out in front: it breathes and shifts its weight);
+  // the body then leans into the turn, and the hands are put on the wheel below.
+  applyClip(P, d, 'boxIdle', T);
+  P.hipsPos.x += -0.03 * turn - 0.012 * lean; P.hips.y += 0.04 * turn; P.hips.z += 0.02 * turn;
+  P.spine.y += 0.12 * turn + 0.03 * lean; P.spine.z += 0.03 * turn; P.chest.y += 0.06 * turn;
   // Eyes on the horizon; a glance up at the sails, and one over the shoulder.
   const look = 0.4 * bump(u, 0.3, 0.42, 0.03) - 0.5 * bump(u, 0.66, 0.76, 0.03);
   const up = bump(u, 0.3, 0.42, 0.03);
-  P.head.set(-0.06 - 0.3 * up, 0.12 * turn + look + 0.03 * Math.sin(5 * w), 0);
-  const C = HELM_WHEEL.center, r = HELM_WHEEL.radius;
+  P.head.x += -0.3 * up; P.head.y += 0.12 * turn + (steered ? 0.4 : 1) * look + 0.01 * Math.sin(5 * w);
+  // The hands grip the rim itself (its real radius: a bigger ship has a bigger wheel), a little above the 3 and 9 o'clock spokes, turning with the wheel;
+  // the body leans in a touch to reach it.
+  const hw = c.helmWheel, C = hw ?? { x: HELM_WHEEL.center.x, y: HELM_WHEEL.center.y, z: HELM_WHEEL.center.z }, r = hw ? hw.r : HELM_WHEEL.radius;
+  if (hw) { P.spine.x += 0.1; P.hipsPos.z += 0.04; }
   for (const [a, s] of P.arms) {
     const phi = (s > 0 ? 0.62 : Math.PI - 0.62) + turn;
     a.ik = true;
-    a.target.set(C.x + Math.cos(phi) * r, C.y + Math.sin(phi) * r, C.z - 0.07);
+    a.target.set(C.x + Math.cos(phi) * r, C.y + Math.sin(phi) * r, C.z - 0.05);
     a.pole.set(s * 0.9, -1, -0.2);
     a.hand.set(-0.3, 0, 0);
   }
@@ -478,14 +477,12 @@ function repair(P: PoseState, c: PoseCtx): void {
   else up = 0.08 * Math.sin(Math.min(1, (s - 0.69) / 0.16) * Math.PI);
   up *= lift;
   const impact = s > 0.68 ? Math.exp(-(s - 0.68) * 30) : 0;
-  P.hipsPos.set(0, 0.57 - 0.008 * impact, 0.0);
-  P.hips.x = 0.12; P.spine.x = 0.3 + 0.04 * up - 0.03 * impact; P.chest.x = 0.03 * up;
-  P.spine.y = -0.06 * up;
-  P.head.set(0.15 + 0.05 * impact - 0.03 * up, 0.04 * Math.sin(w), 0);
-  // Kneel on the right knee: thigh near vertical so the knee rests on the deck (joint ≈ leg thickness above y = 0),
-  // shin rising back to a raised ankle, toes tucked under with the toe tips on the deck.
-  P.legL.target.set(d.hw + 0.04, Y.ankle, 0.34); P.legL.pole.set(0.2, 0.2, 1);
-  P.legR.target.set(-d.hw - 0.02, 0.22, -0.33); P.legR.pole.set(-0.1, -0.6, 1); P.legR.pitch = 0.9;
+  // The crouch is the captured "looking through files" squat (legs, hips, torso and head from clip-data.ts), kept over the work spot;
+  // the arms then swing the hammer on top of it, and the body gives a little with each lift and blow.
+  const sq = CLIPS.squatFiles.duration, ph = ((T % (2 * sq)) + 2 * sq) % (2 * sq);
+  applyClip(P, d, 'squatFiles', ph < sq ? ph : 2 * sq - ph, { anchorZ: 0 }); // back and forth: the captured squat does not loop on its own
+  P.spine.x += 0.06 * up - 0.05 * impact; P.chest.x += 0.03 * up; P.spine.y += -0.06 * up;
+  P.head.x += 0.1 + 0.05 * impact - 0.03 * up; P.head.y += 0.04 * Math.sin(w);
   const hamA = 0.85 + up * 1.55;
   P.armR.ik = true;
   P.armR.target.set(-0.13 - up * 0.2, 0.72 + up * 0.55, 0.5 - up * 0.38);
@@ -966,7 +963,7 @@ function haul(P: PoseState, c: PoseCtx): void {
 
 // ───────── land combat ─────────
 // Clips are functions of their own phase u in [0,1): u = 0 and u = 1 are both the fight stance, so a clip can chain
-// into itself or into guard/aim without a pop. Right (-X) hand holds the weapon. Heading: yaw + toward +X.
+// into itself or into guard without a pop. Right (-X) hand holds the weapon. Heading: yaw + toward +X.
 export const SLASH_KEYS = [
   [0.00, -0.2, 1.25, 0.35, 0.0, 0.6, 0.0, 0.0],
   [0.26, -0.42, 1.82, -0.06, 0.3, 1.25, -0.55, -0.1],   // wind-up: high and behind (the telegraph)
@@ -991,6 +988,17 @@ function freeArm(P: PoseState, x = 0.3, y = 1.15, z = 0.28): void {
 }
 function weaponProp(P: PoseState, c: PoseCtx, def: PropId): PropId { const w = c.weapon ?? def; P.propR = w; return w; }
 
+/**
+ * Two-handed spear: right hand at the butt end, left hand ahead on the shaft, the head pointing at the foe. `th` = thrust (0 held, 1 fully
+ * extended), `lift` = how high the grip sits (m), `tilt` = how far the point is raised.
+ */
+function spearHold(P: PoseState, th: number, lift = 1.22, tilt = 0.3): void {
+  P.armR.ik = true; P.armR.target.set(-0.16, lift, 0.04 + 0.38 * th); P.armR.pole.set(-1, -0.6, -0.4); P.armR.hand.set(0, 0, 0);
+  P.propR = 'harpoon'; P.propDir.set(0.1, tilt - 0.26 * th, 0.98).normalize(); P.propUp.set(0, 1, -0.1);
+  P.armL.ik = true; P.armL.target.copy(P.armR.target).addScaledVector(P.propDir, 0.34); P.armL.pole.set(1, -0.6, -0.4); P.twoHand = true;
+}
+const isSpear = (c: PoseCtx): boolean => c.weapon === 'harpoon';
+
 function guardPose(P: PoseState, c: PoseCtx): void {
   const { d, T } = c; stand(P, d);
   const u = frac(T / POSE_LOOP.guard), w = TAU * u;
@@ -998,6 +1006,7 @@ function guardPose(P: PoseState, c: PoseCtx): void {
   P.hipsPos.set(-0.02, Y.hips - 0.08 + 0.008 * Math.sin(w), 0.03);
   P.hips.set(0.06, 0.25, 0); P.spine.set(0.08, 0.2, 0); P.chest.set(0.06 + 0.012 * Math.sin(w), 0.12, 0); P.head.set(-0.1, -0.3, 0);
   P.armR.ik = true; P.armR.target.set(-0.1, 1.4 + 0.012 * Math.sin(w), 0.42); P.armR.pole.set(-1, -0.5, -0.5); P.armR.hand.set(0, 0, 0);
+  if (isSpear(c)) { spearHold(P, 0.02 * Math.sin(w), 1.2 + 0.012 * Math.sin(w), 0.38); return; } // point up and forward, ready to jab
   weaponProp(P, c, 'cutlass'); aimDir(P.propDir, P.propUp, 0.45, 1.15); // blade up and across the body
   freeArm(P);
 }
@@ -1027,6 +1036,15 @@ export const SLASH_COMBO: readonly ClipId[] = [
 function slash(P: PoseState, c: PoseCtx): void {
   const { d } = c; stand(P, d);
   const u = frac(c.T / POSE_LOOP.slash);
+  if (isSpear(c)) {
+    // A spear has no cut: the same swing is a drawn-back lunge and a driving thrust, landing at the shared impact phase.
+    const th = win(u, 0.22, 0.4) * (1 - win(u, 0.5, 0.82)), back = win(u, 0, 0.2) * (1 - win(u, 0.2, 0.4));
+    fightFeet(P, d, 0.14 * th);
+    P.hipsPos.set(-0.02, Y.hips - 0.08 - 0.04 * th, 0.03 + 0.16 * th - 0.04 * back);
+    P.hips.set(0.06 + 0.1 * th, 0.22, 0); P.spine.set(0.08 + 0.22 * th - 0.06 * back, 0.15, 0); P.chest.set(0.05, 0.1, 0); P.head.set(-0.1 - 0.1 * th, -0.25, 0);
+    spearHold(P, th - 0.25 * back, 1.2 + 0.1 * back, 0.34);
+    return;
+  }
   if (c.mocapCombat ?? c.mocap) {
     // Motion-captured cut, alternating outward / inward; its blow is placed at the shared impact phase so the visible hit lands with the server's.
     const id = SLASH_COMBO[(c.combo ?? 0) % SLASH_COMBO.length]!;
@@ -1050,13 +1068,14 @@ function strike(P: PoseState, c: PoseCtx, lunge: number): void {
   P.hipsPos.set(-0.02, Y.hips - 0.08 - 0.05 * lunge * Math.max(0, k[5]), 0.03 + lunge * k[5]);
   P.hips.set(0.06 + 0.1 * k[5] * lunge, 0.22, 0); P.spine.set(0.08 + 0.25 * k[5] * lunge + 0.1 * k[5], 0.15, 0); P.chest.set(0.05, 0.1, 0); P.head.set(-0.1 - 0.15 * k[5], -0.25, 0);
   P.armR.ik = true; P.armR.target.set(k[0], k[1], k[2]); P.armR.pole.set(-1, -0.5, -0.5); P.armR.hand.set(0, 0, 0);
+  if (isSpear(c)) { spearHold(P, Math.max(0, Math.min(1, k[5])), 1.2, 0.32); return; }
   weaponProp(P, c, 'dagger'); aimDir(P.propDir, P.propUp, k[3], k[4]);
   freeArm(P, 0.3 - 0.1 * k[5], 1.15, 0.28 - 0.1 * k[5]);
 }
 const stab = (P: PoseState, c: PoseCtx) => strike(P, c, 0.05);
 /** The lunge is the captured leap attack (a few strides in, a jump and the blow as the feet land) where the captured clips play. */
 function lunge(P: PoseState, c: PoseCtx): void {
-  if (c.mocapCombat ?? c.mocap) {
+  if ((c.mocapCombat ?? c.mocap) && !isSpear(c)) {
     stand(P, c.d);
     applyClip(P, c.d, 'axeLeap', oneShotTime('axeLeap', frac(c.T / POSE_LOOP.lunge), IMPACT_U.lunge), { prop: true });
     weaponProp(P, c, 'cutlass');
@@ -1065,97 +1084,6 @@ function lunge(P: PoseState, c: PoseCtx): void {
   strike(P, c, 0.3);
 }
 
-/** One-handed sidearm held out at eye height; the free arm back for balance. */
-function pistolStance(P: PoseState, c: PoseCtx, sway: number): void {
-  const { d } = c; stand(P, d);
-  P.legR.target.set(-d.hw - 0.08, Y.ankle, 0.16); P.legR.pole.set(-0.3, 0, 1);
-  P.legL.target.set(d.hw + 0.12, Y.ankle, -0.14); P.legL.pole.set(0.5, 0, 1); P.legL.pitch = 0;
-  P.hipsPos.set(-0.02, Y.hips - 0.05, 0.02);
-  P.hips.set(0.04, 0.18, 0); P.spine.set(0.05, 0.12, 0); P.chest.set(0.04 + 0.01 * sway, 0.1, 0); P.head.set(-0.04, -0.22, 0);
-  P.armR.ik = true; P.armR.target.set(-0.12, 1.5 + 0.01 * sway, 0.55); P.armR.pole.set(-1, -0.4, -0.5); P.armR.hand.set(0, 0, 0);
-  weaponProp(P, c, 'pistol'); P.propDir.set(0, 0.02, 1).normalize(); P.propUp.set(0, 1, -0.02);
-  P.armL.ik = false; P.armL.upper.set(0.15, 0, 0.55); P.armL.elbow = -0.5; P.armL.hand.set(0.2, 0, 0.3);
-}
-/** The long gun is held in two hands: its own captured stance and shot (rifleAim / rifleFire), not the pistol's. */
-const isRifle = (c: PoseCtx): boolean => c.weapon === 'rifle';
-function aim(P: PoseState, c: PoseCtx): void {
-  if (c.mocapCombat ?? c.mocap) {
-    stand(P, c.d);
-    if (isRifle(c)) {
-      // Shouldered rifle, breathing: the captured 3.1 s cycle plays at its own pace (T is in seconds while a hold runs on the clock).
-      applyClip(P, c.d, 'rifleAim', c.T, { prop: true });
-      weaponProp(P, c, 'rifle');
-      return;
-    }
-    // Held stance: the settled part of the shooting clip, breathing back and forth through a few frames of it (a smooth loop in POSE_LOOP.aim).
-    applyClip(P, c.d, 'shoot', 0.45 + 0.4 * (0.5 - 0.5 * Math.cos(TAU * frac(c.T / POSE_LOOP.aim))), { prop: true });
-    weaponProp(P, c, 'pistol');
-    return;
-  }
-  pistolStance(P, c, Math.sin(TAU * frac(c.T / POSE_LOOP.aim)));
-}
-/** How hard the shot shoves the shooter: snaps in over `up` seconds, settles over `down`. */
-const recoil = (s: number, up: number, down: number): number => (s < up ? ss(s / up) : 1 - ss((s - up) / down));
-function shoot(P: PoseState, c: PoseCtx): void {
-  if (c.mocapCombat ?? c.mocap) {
-    stand(P, c.d);
-    const u = frac(c.T / POSE_LOOP.shoot);
-    if (isRifle(c)) {
-      // The captured rifle shot at its own speed (the server's cooldown is longer than the clip: it ends back in the shouldered stance and holds it).
-      const clip = CLIPS.rifleFire, s = u * (c.shotSec ?? clip.duration - (clip.impact ?? 0));
-      applyClip(P, c.d, 'rifleFire', Math.min(clip.duration, (clip.impact ?? 0) + s), { prop: true });
-      weaponProp(P, c, 'rifle');
-      // A flintlock rifle kicks hard: the muzzle flips up, the shoulder is driven back, the head rocks and the body takes the shove through the legs.
-      const kick = recoil(s, 0.045, 0.34);
-      for (const [a] of P.arms) { a.target.y += 0.05 * kick; a.target.z -= 0.14 * kick; }
-      P.propDir.y += 0.34 * kick; P.propDir.normalize();
-      P.spine.x -= 0.1 * kick; P.chest.x -= 0.07 * kick; P.hipsPos.z -= 0.07 * kick; P.hipsPos.y -= 0.025 * kick; P.head.x -= 0.1 * kick;
-      return;
-    }
-    applyClip(P, c.d, 'shoot', oneShotTime('shoot', u, IMPACT_U.shoot), { prop: true });
-    weaponProp(P, c, 'pistol');
-    // The captured recoil is faint: add the snap of the muzzle and the shove of the body that the shot should have.
-    const kick = u < 0.1 ? ss(u / 0.1) : 1 - ss((u - 0.1) / 0.55);
-    for (const [a] of P.arms) { a.target.y += 0.07 * kick; a.target.z -= 0.09 * kick; }
-    P.propDir.y += 0.4 * kick; P.propDir.normalize();
-    P.spine.x -= 0.12 * kick; P.chest.x -= 0.06 * kick; P.hipsPos.z -= 0.05 * kick; P.head.x -= 0.08 * kick;
-    return;
-  }
-  pistolStance(P, c, 0);
-  const u = frac(c.T / POSE_LOOP.shoot);
-  const kick = u < 0.1 ? ss(u / 0.1) : 1 - ss((u - 0.1) / 0.55); // snap up, settle back
-  P.armR.target.set(-0.12, 1.5 + 0.12 * kick, 0.55 - 0.14 * kick);
-  pitchDir(P, 0.02 + 0.55 * kick);
-  P.spine.x -= 0.16 * kick; P.chest.x -= 0.08 * kick; P.hipsPos.z -= 0.06 * kick; P.head.x -= 0.1 * kick;
-  P.armL.upper.x -= 0.3 * kick;
-}
-/** Reloading the long gun: from the shouldered stance the muzzle comes up and the head drops to the lock, the left hand slides back to the breech, rams, and the rifle comes back down. */
-function rifleReload(P: PoseState, c: PoseCtx): void {
-  stand(P, c.d);
-  const u = frac(c.T / POSE_LOOP.reload);
-  applyClip(P, c.d, 'rifleAim', 0.4, { prop: true });
-  weaponProp(P, c, 'rifle');
-  const down = bump(u, 0.08, 0.86, 0.14), ram = bump(u, 0.3, 0.62, 0.06), jolt = bump(u, 0.62, 0.7, 0.025);
-  P.propDir.y += 0.75 * down; P.propDir.normalize();
-  P.head.x += 0.34 * down; P.spine.x += 0.1 * down; P.hipsPos.z += 0.02 * down;
-  // The left hand leaves the fore-end: back along the barrel toward the lock, then ramming forward and back.
-  P.armL.target.z -= 0.34 * down + 0.2 * ram * Math.sin(u * 40); P.armL.target.y -= 0.12 * down; P.armL.target.x += 0.1 * down;
-  P.armR.target.y -= 0.06 * jolt;
-}
-function reload(P: PoseState, c: PoseCtx): void {
-  if ((c.mocapCombat ?? c.mocap) && isRifle(c)) { rifleReload(P, c); return; }
-  pistolStance(P, c, 0);
-  const u = frac(c.T / POSE_LOOP.reload);
-  const down = bump(u, 0.08, 0.86, 0.14), grab = bump(u, 0.24, 0.7, 0.1);
-  const jolt = bump(u, 0.46, 0.56, 0.03);
-  P.armR.target.set(-0.1 + 0.06 * down, 1.5 - 0.42 * down - 0.03 * jolt, 0.55 - 0.2 * down);
-  pitchDir(P, 0.02 + 0.85 * down - 0.1 * jolt);
-  P.head.x += 0.38 * down; P.spine.x += 0.1 * down;
-  // Left hand comes across to the butt of the grip, slaps the magazine home.
-  P.armL.ik = true; P.armL.target.set(-0.02 + 0.2 * (1 - grab), 1.1 - 0.02 * grab - 0.05 * jolt, 0.42 - 0.1 * (1 - grab)); P.armL.pole.set(1, -0.6, -0.3);
-  P.armL.hand.set(0.1, 0, 0.2);
-  if (grab < 0.01) { P.armL.ik = false; P.armL.upper.set(0.15, 0, 0.55); P.armL.elbow = -0.5; P.armL.hand.set(0.2, 0, 0.3); }
-}
 function stagger(P: PoseState, c: PoseCtx): void {
   const { d } = c; stand(P, d);
   if (c.mocapCombat ?? c.mocap) {
@@ -1194,7 +1122,7 @@ export const POSES: Record<Pose, (P: PoseState, c: PoseCtx) => void> = {
   walk,
   idle, helm, cannons, repair, bail, fishing, trade, wave, tread, swim, climb, board, work,
   run, attack, hurt, defeated, cheer, haul,
-  guard: guardPose, parry, slash, stab, lunge, aim, shoot, reload, stagger, fall,
+  guard: guardPose, parry, slash, stab, lunge, stagger, fall,
   draw, sheathe, jump,
 };
 

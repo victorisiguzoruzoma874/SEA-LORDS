@@ -30,7 +30,7 @@ export interface ItemDef {
 }
 
 const I = (d: ItemDef): ItemDef => d;
-const WEAPON_NAMES = { dagger: "Rigger's Dirk", cutlass: 'Pitted Deck Cutlass', deagle: 'Salvaged Hand-Cannon' } as const;
+const WEAPON_NAMES = { dagger: "Rigger's Dirk", cutlass: 'Pitted Deck Cutlass' } as const;
 
 export const ITEMS: readonly ItemDef[] = [
   // Food, supplies, tonics
@@ -38,9 +38,6 @@ export const ITEMS: readonly ItemDef[] = [
   I({ id: 'healing_tonic', name: 'Healing Tonic', desc: 'Bitter herb tonic that knits wounds.', category: 'utility', stack: 10, sell: 8 }),
   I({ id: 'antivenom', name: 'Antivenom Draught', desc: 'Counters mire and reef venom.', category: 'utility', stack: 5, sell: 12 }),
   I({ id: 'lantern_oil', name: 'Lantern Oil', desc: 'Fuel for lanterns in wreck holds and caves.', category: 'food', stack: 10, sell: 4 }),
-  I({ id: 'ammo_pistol', name: 'Pistol Rounds', desc: 'Ammunition for the Desert Eagle line.', category: 'ammo', stack: 60, sell: 1 }),
-  I({ id: 'ammo_pistol_piercing', name: 'Piercing Pistol Rounds', desc: 'Armor-piercing rounds for the Sovereign\'s Deagle.', category: 'ammo', stack: 30, sell: 2 }),
-  I({ id: 'ammo_pistol_shrapnel', name: 'Shrapnel Pistol Rounds', desc: 'Scatter rounds for the Sovereign\'s Deagle.', category: 'ammo', stack: 30, sell: 2 }),
   // Fish, forage, creature drops (merchants buy these)
   I({ id: 'reef_fish', name: 'Reef Fish', desc: 'A fresh catch.', category: 'food', stack: 20, sell: 4, cargoKind: 'fish' }),
   I({ id: 'herb_bundle', name: 'Herb Bundle', desc: 'Foraged medicinal herbs.', category: 'material', stack: 20, sell: 5 }),
@@ -68,10 +65,8 @@ export const ITEMS: readonly ItemDef[] = [
   // never stackable, kept through death and sinking, not resellable (equipment, not cargo).
   I({ id: 'dagger_t1', name: WEAPON_NAMES.dagger, desc: 'A rigger\'s dirk. Quick, light, and best from behind.', category: 'weapon', stack: 1, sell: 0, persistent: true }),
   I({ id: 'cutlass_t1', name: WEAPON_NAMES.cutlass, desc: 'A pitted deck cutlass. Dependable, and it can guard.', category: 'weapon', stack: 1, sell: 0, persistent: true }),
-  I({ id: 'deagle_t1', name: WEAPON_NAMES.deagle, desc: 'A salvaged hand-cannon. Slow, loud, and it needs pistol rounds.', category: 'weapon', stack: 1, sell: 0, persistent: true }),
   // Found weapon: single tier, no recipes or merchants. Kept through death and sinking like the tiered weapons.
   I({ id: 'old_rusty_sword', name: 'Old Rusty Sword', desc: 'Pitted and flaking, but the edge still bites. A slow, honest swing.', category: 'weapon', stack: 1, sell: 0, persistent: true }),
-  I({ id: 'old_rifle', name: 'Old Rifle', desc: 'A long flintlock, older than the wreck it came from. Slow to load, but it carries far. Uses pistol rounds.', category: 'weapon', stack: 1, sell: 0, persistent: true }),
   // Found swords (combat/found-weapons.ts): bought, found in cave chests or dropped by bosses. One of each, kept through death and sinking.
   ...FOUND_SWORDS.map(w => I({ id: w.id, name: w.name, desc: w.desc, category: 'weapon', stack: 1, sell: 0, persistent: true })),
   // Weapon upgrade recipes: one per weapon id (names match combat/weapons.ts `upgrade.recipe`), permanent unlocks.
@@ -135,18 +130,18 @@ export interface LootTable {
 const E = (item: string, weight: number, min = 1, max = min): LootEntry => ({ item, weight, min, max });
 
 export const LOOT_TABLES: readonly LootTable[] = [
-  { id: 'container.crate', source: 'container', rolls: 1, nothing: 0.2, entries: [E('ration', 5, 1, 3), E('scrap_iron', 4, 1, 3), E('lantern_oil', 2), E('ammo_pistol', 3, 5, 15), E('healing_tonic', 1)] },
+  { id: 'container.crate', source: 'container', rolls: 1, nothing: 0.2, entries: [E('ration', 5, 1, 3), E('scrap_iron', 4, 1, 3), E('lantern_oil', 2), E('healing_tonic', 1)] },
   { id: 'container.wreck_chest', source: 'container', rolls: 2, nothing: 0.1, entries: [E('scrap_iron', 5, 2, 5), E('sailcloth', 4, 1, 4), E('trade_crate', 2), E('tempered_steel', 1), E('gold_idol', 0.3)] },
   { id: 'zone.reef_shallows', source: 'zone', rolls: 1, nothing: 0.3, entries: [E('reef_fish', 6, 1, 3), E('herb_bundle', 2), E('crab_shell', 3)] },
   { id: 'enemy.shore_crab', source: 'enemy', rolls: 1, nothing: 0.4, entries: [E('crab_shell', 6), E('reef_fish', 1)] },
-  { id: 'enemy.scavenger', source: 'enemy', rolls: 1, nothing: 0.35, entries: [E('scrap_iron', 4, 1, 2), E('sailcloth', 3), E('ration', 2), E('ammo_pistol', 2, 2, 6)] },
+  { id: 'enemy.scavenger', source: 'enemy', rolls: 1, nothing: 0.35, entries: [E('scrap_iron', 4, 1, 2), E('sailcloth', 3), E('ration', 2)] },
   { id: 'enemy.snake', source: 'enemy', rolls: 1, nothing: 0.6, entries: [E('viper_fang', 3), E('herb_bundle', 1)] },
   { id: 'enemy.boar', source: 'enemy', rolls: 1, nothing: 0.3, entries: [E('beast_hide', 5), E('ration', 3)] },
   { id: 'enemy.beast', source: 'enemy', rolls: 1, nothing: 0.35, entries: [E('beast_hide', 5), E('crab_claw', 2), E('reef_fish', 1)] },
   { id: 'enemy.brute', source: 'enemy', rolls: 1, nothing: 0.2, entries: [E('beast_hide', 3, 1, 2), E('tempered_steel', 2), E('scrap_iron', 3, 2, 3), E('healing_tonic', 1)] },
   { id: 'enemy.sentinel', source: 'enemy', rolls: 1, nothing: 0.3, entries: [E('obsidian_shard', 4), E('tempered_steel', 2), E('forge_ember', 0.3)] },
-  { id: 'enemy.elite', source: 'enemy', rolls: 2, nothing: 0.25, entries: [E('tempered_steel', 3), E('obsidian_shard', 2), E('healing_tonic', 2), E('ammo_pistol', 3, 5, 12), E('gold_idol', 0.3), E('forge_ember', 0.2)] },
-  { id: 'enemy.wreck_raider', source: 'enemy', rolls: 1, nothing: 0.25, entries: [E('ammo_pistol', 5, 3, 10), E('scrap_iron', 4, 1, 2), E('healing_tonic', 1)] },
+  { id: 'enemy.elite', source: 'enemy', rolls: 2, nothing: 0.25, entries: [E('tempered_steel', 3), E('obsidian_shard', 2), E('healing_tonic', 2), E('gold_idol', 0.3), E('forge_ember', 0.2)] },
+  { id: 'enemy.wreck_raider', source: 'enemy', rolls: 1, nothing: 0.25, entries: [E('scrap_iron', 4, 1, 2), E('healing_tonic', 1)] },
   { id: 'enemy.ember_raider', source: 'enemy', rolls: 1, nothing: 0.3, entries: [E('obsidian_shard', 4), E('scrap_iron', 3), E('forge_ember', 0.4)] },
   { id: 'enemy.mire_stalker', source: 'enemy', rolls: 1, nothing: 0.3, entries: [E('beast_hide', 5), E('viper_fang', 3), E('antivenom', 0.5)] },
   { id: 'island.sleepers_isle', source: 'island', rolls: 1, nothing: 0.5, entries: [E('sailcloth', 3), E('scrap_iron', 3), E('herb_bundle', 2)] },

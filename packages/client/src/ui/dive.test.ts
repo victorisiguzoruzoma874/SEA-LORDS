@@ -32,10 +32,10 @@ describe('island animal log helpers', () => {
     expect(parseAnimals(null)).toEqual([]);
     expect(parseAnimals('{}')).toEqual([]);
     expect(parseAnimals('nope')).toEqual([]);
-    expect(parseAnimals('["goat","dragon","crab","turtle"]')).toEqual(['goat', 'crab']);
+    expect(parseAnimals('["chicken","dragon","wolf","turtle","goat"]')).toEqual(['chicken', 'wolf']);
   });
   it('finds only the animals that are new, once, in a stable order', () => {
-    expect(newAnimals(new Set(['goat'] as const), ['goat', 'crab', 'crab', 'dog'])).toEqual(['dog', 'crab'].sort((a, b) => ANIMAL_IDS.indexOf(a as never) - ANIMAL_IDS.indexOf(b as never)));
+    expect(newAnimals(new Set(['chicken'] as const), ['chicken', 'wolf', 'wolf', 'goblin'])).toEqual(['wolf', 'goblin'].sort((a, b) => ANIMAL_IDS.indexOf(a as never) - ANIMAL_IDS.indexOf(b as never)));
     expect(newAnimals(new Set(ANIMAL_IDS), ANIMAL_IDS)).toEqual([]);
   });
   it('round-trips through storage text: what is discovered is what is read back', () => {
@@ -51,7 +51,7 @@ describe('island animal log helpers', () => {
   });
   it('has a place hint for every habitat any animal lives in', () => {
     for (const id of ANIMAL_IDS) expect(ANIMAL_HABITAT[ANIMALS[id].habitat], id).toBeTruthy();
-    expect(Object.keys(ANIMAL_HABITAT).sort()).toEqual(['beach', 'coast_air', 'forest', 'highland', 'village', 'wilds']);
+    expect(Object.keys(ANIMAL_HABITAT).sort()).toEqual(['forest', 'village', 'wilds']);
   });
 });
 

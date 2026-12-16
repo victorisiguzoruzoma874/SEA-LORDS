@@ -128,8 +128,8 @@ export class QuestService {
         // Persist weapon ownership for combat (it also accepts the item itself): best tier per family wins.
         const tiers = { ...s.weaponTiers };
         for (const l of c.loot) {
-          const m = /^(dagger|cutlass|deagle)_t([1-4])$/.exec(l.item);
-          if (m) { const f = m[1] as 'dagger' | 'cutlass' | 'deagle', t = Number(m[2]) as 1 | 2 | 3 | 4; if ((tiers[f] ?? 0) < t) tiers[f] = t; }
+          const m = /^(dagger|cutlass)_t([1-4])$/.exec(l.item);
+          if (m) { const f = m[1] as 'dagger' | 'cutlass', t = Number(m[2]) as 1 | 2 | 3 | 4; if ((tiers[f] ?? 0) < t) tiers[f] = t; }
         }
         s = { ...s, weaponTiers: tiers };
         const r = applyEvent(this.defs, s, { kind: 'search', target: c.id });

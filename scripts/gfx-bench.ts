@@ -39,7 +39,7 @@ if (process.argv.includes('--fixture-server')) {
       ship.z = center.z + (i < 0 ? -Math.cos(heading) * 95 : Math.cos(angle) * radius);
       ship.heading = i < 0 ? heading : angle + Math.PI / 2;
       ship.speed = 0; ship.sail = 0;
-      // Stable stress load: normal weapons/reloads/hits, but no attrition or ammo starvation.
+      // Stable stress load: normal weapons/hits, but no attrition or ammo starvation.
       ship.hull = ship.maxHull = 1e9;
       ship.ammo = ship.maxAmmo = 1000000;
     }
