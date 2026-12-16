@@ -126,11 +126,12 @@ export function buildAnimalModel(species: AnimalId): AnimalModel {
   return model;
 }
 
+let folkSeq = 1;
 /** Swap an animal's code-built parts for its world model, if it has one and it has loaded. */
 function useWorldModel(model: AnimalModel): boolean {
   const id = WORLD_ANIMALS[model.species];
   if (!id || model.fig) return false;
-  const fig = createFolk(id, Math.random());
+  const fig = createFolk(id, (folkSeq++ * 0.6180339887) % 1);   // out of step with its neighbours, the same every run
   if (!fig) return false;
   for (const p of model.parts) p.mesh.visible = false;
   fig.root.traverse(o => { o.userData.skipAutoShadow = true; });

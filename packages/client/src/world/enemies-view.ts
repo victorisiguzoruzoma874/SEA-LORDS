@@ -17,6 +17,7 @@ import { shakeFalloff } from './hushwater-fight';
 import { enemyAttackClip, enemyLook, kitProp, reactionClip, type Clip } from './combat-anim';
 import { BloodFx } from './blood-fx';
 import { MaterialFlash } from './hit-flash';
+import { GaitFilter, anticipation, animDue, animStride, followThrough, staggerLean } from './anim-blend';
 import { bloodKind, dropletCount, isHeavy, isSuccessfulHit, staggerCurve, staggerPlan, type StaggerPlan } from './hit-fx-plan';
 import type { Quality } from '../state/store';
 
@@ -38,7 +39,13 @@ export function poseForState(s: EnemyView['state'], moving: boolean, fast: boole
 type Driven = { drive(d: { state: EnemyView['state']; vel: number; groundY: number; attackId?: string; windup?: number }): void; telegraph(id: string, windup: number): void };
 interface Entry { loco?: NpcLoco; id: string; ch: Character; target: THREE.Vector3; heading: number; view: EnemyView; scale: number; flash: number; dying: boolean; vel: number;
   /** Visual stagger after a hit: seconds elapsed, the plan, the horizontal direction away from the attacker. Offset last applied to the root, to subtract before the next position lerp. */
-  knock: { age: number; plan: StaggerPlan; dx: number; dz: number } | null; off: { x: number; z: number }; matFlash: MaterialFlash | null; heavy: boolean }
+  knock: { age: number; plan: StaggerPlan; dx: number; dz: number } | null; off: { x: number; z: number }; matFlash: MaterialFlash | null; heavy: boolean;
+  /** Smoothed ground speed and the walk / run decision with hysteresis (the raw measure is noisy and flickered between clips). */
+  gait: GaitFilter;
+  /** An attack's wind-up as the viewer saw it: seconds in total and since the telegraph, whether the server's countdown has been seen, whether the blow has landed, and time since. */
+  wind: { total: number; t: number; seen: boolean; struck: boolean; age: number } | null;
+  /** Animation level of detail: humanoids only, a stable frame slot, and the time banked while a far figure skipped frames. */
+  lod: boolean; slot: number; acc: number }
 
 export class EnemyViews {
   readonly group = new THREE.Group();
@@ -94,7 +101,7 @@ export class EnemyViews {
     ch.root.scale.setScalar(selfScaled ? 1 : def.kit.scale);
     ch.root.position.set(v.x, this.groundY(v.x, v.z), v.z); ch.root.rotation.y = v.heading;
     this.group.add(ch.root);
-    const e: Entry = { id: v.id, ch, target: new THREE.Vector3(v.x, ch.root.position.y, v.z), heading: v.heading, view: v, scale: selfScaled ? 1 : def.kit.scale, flash: 0, dying: false, vel: 0, knock: null, off: { x: 0, z: 0 }, matFlash: null, heavy: isHeavy(v.archetype, def.kit.scale) };
+    const e: Entry = { id: v.id, ch, target: new THREE.Vector3(v.x, ch.root.position.y, v.z), heading: v.heading, view: v, scale: selfScaled ? 1 : def.kit.scale, flash: 0, dying: false, vel: 0, gait: new GaitFilter(), wind: null, lod: !def.kit.animal, slot: slotOf(v.id), acc: 0, knock: null, off: { x: 0, z: 0 }, matFlash: null, heavy: isHeavy(v.archetype, def.kit.scale) };
     ch.root.rotation.order = 'YXZ';   // a lean back (rotation.x) turns about the body's own left-right axis, whatever its heading
     this.entries.set(v.id, e);
     return e;
@@ -108,6 +115,7 @@ export class EnemyViews {
       const a = ENEMIES[e.view.archetype].attacks.find((x) => x.id === ev.attackId);
       const clip = a ? enemyAttackClip(a) : { pose: 'slash' as Pose, sec: ev.windupSec / 0.4 };
       (e.ch as unknown as Partial<Driven>).telegraph?.(ev.attackId, ev.windupSec);
+      if (e.lod) e.wind = { total: Math.max(0.2, ev.windupSec), t: 0, seen: false, struck: false, age: 0 };
       e.ch.play(...clipArgs(clip));
     } else if (ev.t === 'combat_hit') this.onHit(ev);
     else if (ev.t === 'combat_enemy_died') { const e = this.entries.get(ev.enemyId); if (e && !e.dying) { e.dying = true; e.ch.play('fall', 1.1, true); } }
@@ -148,26 +156,53 @@ export class EnemyViews {
   views(): EnemyView[] { return [...this.entries.values()].map((e) => e.view); }
 
   update(dt: number, t: number): void {
-    const k = 1 - Math.exp(-12 * dt);
+    const k = 1 - Math.exp(-12 * dt), view = this.viewer?.() ?? null;
+    this.frame = (this.frame + 1) | 0;
     for (const e of this.entries.values()) {
       const r = e.ch.root;
       r.position.x -= e.off.x; r.position.z -= e.off.z; e.off.x = 0; e.off.z = 0;   // the visual stagger rides on top of the server position
-      const before = r.position.clone();
+      const bx = r.position.x, by = r.position.y, bz = r.position.z;
       r.position.lerp(e.target, k);
       let d = e.heading - r.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); r.rotation.y += d * k;
-      e.vel = dt > 0 ? before.distanceTo(r.position) / dt : 0;
+      e.gait.update(dt > 0 ? Math.hypot(r.position.x - bx, r.position.y - by, r.position.z - bz) / dt : 0, dt);
+      e.vel = e.gait.speed;
       this.stagger(e, dt);
-      if (!e.dying && !e.ch.playing()) e.ch.setPose(poseForState(e.view.state, e.vel > 0.3, e.vel > 3.2));
+      this.bodyWeight(e, dt);
       e.flash = Math.max(0, e.flash - dt);
+      // Animation level of detail: a far, idle humanoid only needs its pose and clips advanced every 2nd / 3rd frame (the time is banked, so it never plays slow).
+      e.acc = Math.min(0.25, e.acc + dt);
+      const busy = e.dying || !!e.knock || e.flash > 0 || !!e.wind || !!e.ch.playing() || e.view.state === 'attack' || e.view.state === 'stagger';
+      if (e.lod && view && !animDue(this.frame, e.slot, animStride(Math.hypot(r.position.x - view.x, r.position.z - view.z), busy))) continue;
+      const adt = e.acc; e.acc = 0;
+      if (!e.dying && !e.ch.playing()) e.ch.setPose(poseForState(e.view.state, e.gait.moving, e.gait.fast));
       const own = (e.ch as unknown as { setFlash?(v: number): void }).setFlash;
       if (own) own.call(e.ch, e.flash); else if (e.flash > 0 || e.matFlash?.on) (e.matFlash ??= new MaterialFlash()).set(e.ch.root, e.flash);   // humanoids and animals: tint their own material clones
       const driven = e.ch as unknown as Partial<Driven>;
       driven.drive?.({ state: e.view.state, vel: e.vel, groundY: this.groundY(r.position.x, r.position.z), attackId: e.view.attackId, windup: e.view.windup });
-      if (!(e.ch instanceof WraithFigure) && !driven.drive) (e.loco ??= new NpcLoco(this.groundY)).apply(e.ch, r.position.x, r.position.z, r.position.y, r.rotation.y, e.vel, dt, e.scale);
-      e.ch.update(dt, t);
+      if (!(e.ch instanceof WraithFigure) && !driven.drive) (e.loco ??= new NpcLoco(this.groundY)).apply(e.ch, r.position.x, r.position.z, r.position.y, r.rotation.y, e.vel, adt, e.scale);
+      e.ch.update(adt, t);
     }
     this.dust?.update(dt);
     this.blood?.update(dt);
+  }
+  private frame = 0;
+  /**
+   * A humanoid's weight through a blow: it settles back onto the rear foot while it winds up (a hand's breadth of travel and a slight lean), drives forward into the
+   * strike and eases back to rest. Visual only, riding on the root like the stagger; wildlife and the big bosses animate their own attacks.
+   */
+  private bodyWeight(e: Entry, dt: number): void {
+    const w = e.wind; if (!w) return;
+    if (e.dying || e.view.state === 'stagger' || e.view.state === 'dead') { e.wind = null; return; }
+    const r = e.ch.root, left = e.view.state === 'attack' ? e.view.windup ?? 0 : 0;
+    let amt: number;
+    if (!w.struck) {
+      w.t += dt; if (left > 0) w.seen = true;
+      if ((w.seen && left <= 0) || w.t > w.total + 0.4) { w.struck = true; w.age = 0; amt = followThrough(0); }
+      else amt = anticipation(left > 0 ? 1 - left / w.total : Math.min(1, w.t / w.total));
+    } else { w.age += dt; if (w.age > 0.8) { e.wind = null; return; } amt = followThrough(w.age); }
+    const m = -amt * 0.16 * e.scale * (e.heavy ? 0.4 : 1), fx = Math.sin(r.rotation.y), fz = Math.cos(r.rotation.y);
+    e.off.x += fx * m; e.off.z += fz * m; r.position.x += fx * m; r.position.z += fz * m;
+    r.rotation.x += -0.07 * amt;
   }
   /** Rocks the figure back along the blow for a moment: a small eased step away and a lean (root offset only, never the server position). */
   private stagger(e: Entry, dt: number): void {
@@ -178,10 +213,12 @@ export class EnemyViews {
     const c = staggerCurve(kn.age, kn.plan.dur);
     e.off.x = kn.dx * kn.plan.step * c; e.off.z = kn.dz * kn.plan.step * c;
     r.position.x += e.off.x; r.position.z += e.off.z;
-    r.rotation.x = -kn.plan.lean * c;
+    r.rotation.x = -kn.plan.lean * staggerLean(kn.age, kn.plan.dur);
   }
   /** 0..1 white-flash amount for a hit enemy (the host material can use it). */
   flash(id: string): number { return this.entries.get(id)?.flash ?? 0; }
   dispose(): void { for (const [id, e] of [...this.entries]) this.remove(id, e); this.dust?.dispose(); this.dust = null; this.blood?.dispose(); this.blood = null; }
 }
+/** A small stable integer from an id: which frame slot a far figure updates in, so they do not all update on the same frame. */
+function slotOf(id: string): number { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h) % 6; }
 const clipArgs = (c: { pose: Pose; sec: number; hold?: boolean }): [Pose, number, boolean] => [c.pose, c.sec, !!c.hold];

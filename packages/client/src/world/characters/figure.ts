@@ -17,6 +17,7 @@ import { baseReferenceId, referenceDims, referenceSpec } from './reference-cast'
 import { movementFor, usesGenericIdle, type HeldKind } from './archetypes';
 import { headTrack, idleOverlay, makeOverlay, talkOverlay, walkOverlay, type MovementProfile } from './movement-profile';
 import { CLOTH_PIECES, ClothMotion, captainGait, captainIdle, characterWind, makeClothInput } from './captain-motion';
+import { BREATH_EXTRA_MAX, Breather, FollowThrough, breathExtra, stepExertion } from './secondary-motion';
 import { accelLean, footPitchFor, groundLean, planFeet, slopeAngle, smoothK, steepness, turnBank, type Locomotion } from './locomotion';
 
 const BLEND_SEC = 0.32;
@@ -195,6 +196,8 @@ export class CharacterFigure implements Character {
   private hemR: THREE.Vector3[] = [];
   /** Terrain-walking input (setLocomotion) and its smoothed state (feet, pelvis, leans). */
   private loco: Locomotion | null = null;
+  /** Secondary motion (secondary-motion.ts): exertion-driven breathing and the follow-through springs of head, torso and arms. */
+  private ex = 0; private breather: Breather | null = null; private readonly follow = new FollowThrough();
   private g = { init: false, yL: 0, yR: 0, pelvis: 0, pitch: 0, roll: 0, slope: 0, steep: 0, accel: 0, bank: 0, speed: 0, lean: 0, yaw: 0 };
   private readonly gaitCtx = { phase: 0, stride: 1, speed: 0, walkOnly: false };
   /** Movement profile (archetype / model style, movement-profile.ts), overlay scratch, head-tracking and talking state. */
@@ -359,7 +362,7 @@ export class CharacterFigure implements Character {
     } else c.gait = undefined;
     POSES[this.pose](this.P, c);
     if (!shot) this.applyProfile(dt, t, loco, far);
-    if (loco) this.applyGround(loco, dt);
+    if (loco) this.applyGround(loco, dt); else this.follow.reset();   // a one-shot / station pose owns the body: the springs start from rest when walking resumes
     if (this.carry) this.applyCarry(dt);
     else if (this.held && !shot && !far) this.applyHeld(t, !!loco && loco.speed > 0.3);
     if (loco) this.swayProp(loco);
@@ -477,6 +480,13 @@ export class CharacterFigure implements Character {
     const pitch = G.pitch * (0.6 + 0.4 * moving) + G.lean * moving + 0.16 * G.steep * Math.max(0, Math.sign(G.slope));
     P.hips.x += pitch; P.hips.z += G.roll + G.bank * moving;
     P.head.x -= 0.65 * pitch; P.head.y += G.yaw; P.head.z -= 0.5 * (G.roll + G.bank * moving);
+    // Follow-through: the head, torso and arms lag the body's starts, stops and turns, overshoot a little and settle; sustained effort deepens and quickens the breath.
+    const ft = this.follow.step(G.accel, L.yawRate, L.speed, dt);
+    P.head.x += ft.headPitch; P.head.z += ft.headRoll; P.chest.y += ft.chestYaw; P.head.y -= 0.5 * ft.chestYaw;
+    for (const [a] of P.arms) { if (a.ik) a.target.z -= ft.handZ; else a.upper.x += ft.arm; }
+    this.ex = stepExertion(this.ex, L.speed, dt);
+    const wave = (this.breather ??= new Breather(this.seedN)).step(dt, this.ex), be = breathExtra(this.ex) * wave;
+    P.chest.x += be; P.head.x -= 0.35 * be; P.hipsPos.y += 0.02 * (be / BREATH_EXTRA_MAX) * 0.12;
     // Steep ground: hands come out for balance (a careful gait: the slope already slowed the walker).
     if (G.steep > 0.01) {
       for (const [a, s] of P.arms) {
