@@ -19,6 +19,7 @@ import { ROCK_STYLES, fbm3, realisticRock } from './rock-geometry';
 import { applySurfaceDetail } from './surface-detail';
 import { buildMouthShell, columnGeometry, fernGeometry, speleothemGeometry, vineGeometry } from './cave-geometry';
 import { ArenaDressing } from './cave-arena';
+import { caveMood } from './cave-mood';
 import { AltarDressing } from './altar-dressing';
 import { TORCH_CAPS, TorchSet, interiorFloor, planEntranceTorches, planInteriorTorches, torchLit } from './cave-torches';
 import { ExitOpening, exitLight } from './cave-exit';
@@ -725,13 +726,12 @@ export class CaveLayer {
   private light(f: CaveFrame, it: Interior): void {
     const sc = this.scene, c = it.cave;
     for (const o of sc.children) if ((o as THREE.Light).isLight) (o as THREE.Light).intensity = 0;   // the sun means nothing down here (dimmed, never hidden: a changed light count would rebuild every shader)
-    // Fenrath's den is lit well enough to read the way in and fight in (a cool, natural grey-blue, not daylight); every other cave stays dark.
-    const bright = it.cave.id === MOONFANG_CAVE_ID;
-    this.ambient.color.set(bright ? 0x9aa6c4 : 0x6a6c80); this.ambient.intensity = bright ? 2.3 : 0.9;
-    if (sc.fog) { const fog = sc.fog as THREE.Fog; fog.color.set(bright ? 0x262a38 : 0x14110f); fog.near = bright ? 16 : 6; fog.far = bright ? 150 : 58; }
-    if (sc.background instanceof THREE.Color) sc.background.set(bright ? 0x14161e : 0x0b0a09); else sc.background = new THREE.Color(bright ? 0x14161e : 0x0b0a09);
-    if (sc.fog && it.arena && !bright) it.arena.applyFog(sc.fog as THREE.Fog, f.own!);
-    sc.environmentIntensity = bright ? 0.55 : 0.12;
+    // Every cave is lit well enough to read the way in and fight in (as Fenrath's den always was), but each has its own colour of air (cave-mood.ts).
+    const mood = caveMood(it.cave.id);
+    this.ambient.color.setHex(mood.ambient); this.ambient.intensity = mood.ambientIntensity;
+    if (sc.fog) { const fog = sc.fog as THREE.Fog; fog.color.setHex(mood.fog); fog.near = mood.fogNear; fog.far = mood.fogFar; }
+    if (sc.background instanceof THREE.Color) sc.background.setHex(mood.background); else sc.background = new THREE.Color(mood.background);
+    sc.environmentIntensity = mood.env;
     const own = f.own!;
     const m = c.nodes[0]!;
     // Daylight pours in at the exit: warm and strong by day, a pale blue glow at night (the opening itself is cave-exit.ts).
@@ -753,14 +753,7 @@ export class CaveLayer {
     for (let i = 0; i < this.lantern.length; i++) {
       const l = this.lantern[i]!, k = i < nLights ? pi[i]! : -1;
       if (k < 0) { l.intensity = 0; continue; }
-      l.position.copy(ls[k]!); l.intensity = (bright ? 11 : 7) * (1 + Math.sin(f.t * 9 + i * 2.1) * 0.05 + Math.sin(f.t * 23 + i) * 0.03);
-    }
-    // A darkness vignette: the further from any light (lantern, brazier, the exit by day), the closer the fog draws in.
-    if (sc.fog) {
-      let dn = pi[0]! >= 0 ? Math.sqrt(pd[0]!) : 99;
-      if (xp) dn = Math.min(dn, Math.hypot(xp.x - own.x, xp.z - own.z) * (1.6 - 0.6 * sky.daylight));
-      const k = 1 - smooth01(4, 20, dn), fog = sc.fog as THREE.Fog;
-      if (!bright) { fog.near = 6 + 4 * k; fog.far = 56 + 28 * k; }
+      l.position.copy(ls[k]!); l.color.setHex(mood.lantern); l.intensity = 11 * (1 + Math.sin(f.t * 9 + i * 2.1) * 0.05 + Math.sin(f.t * 23 + i) * 0.03);
     }
   }
 
