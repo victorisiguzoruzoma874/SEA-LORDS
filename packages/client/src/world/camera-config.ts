@@ -25,8 +25,16 @@ export interface OtsConfig {
   radius: number;
 }
 
+/** On-foot view presets (C cycles them): Close is the regular default, then Medium, then Far. Distance (m), resting look-down pitch (rad), extra camera height (m). */
+export interface OtsView { label: string; distance: number; pitch: number; extraHeight: number; /** The spring arm never pulls the boom shorter than this (m), so a village or forest cannot squash Medium / Far back into Close. */ minBoom: number }
+export const OTS_VIEWS: readonly OtsView[] = [
+  { label: 'Close', distance: 3.4, pitch: 0.14, extraHeight: 0.28, minBoom: 0.35 },
+  { label: 'Medium', distance: 6.5, pitch: 0.3, extraHeight: 0.9, minBoom: 5 },
+  { label: 'Far', distance: 11.5, pitch: 0.5, extraHeight: 1.7, minBoom: 9 },
+];
+
 export const OTS_DEFAULTS: Readonly<OtsConfig> = {
-  distance: 3.4, minDistance: 1.8, maxDistance: 6.5,
+  distance: 3.4, minDistance: 1.8, maxDistance: 14,
   pivotHeight: 1.55, shoulderOffset: 0.8, extraHeight: 0.28,
   pitch: 0.14, minPitch: -0.85, maxPitch: 1.15,
   fov: 62, sensitivity: 0.0042,

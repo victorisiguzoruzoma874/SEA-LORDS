@@ -64,6 +64,39 @@ describe('on-foot over-the-shoulder camera', () => {
   });
 });
 
+describe('on-foot view presets', () => {
+  it('starts Close (the default) and cycles Close → Medium → Far → Close', () => {
+    const r = new OtsCameraRig();
+    expect(r.view.label).toBe('Close');
+    expect(r.cycleView().label).toBe('Medium');
+    expect(r.cycleView().label).toBe('Far');
+    expect(r.cycleView().label).toBe('Close');
+  });
+  it('each step sits farther and higher than the last', () => {
+    const r = new OtsCameraRig(); r.enter(0);
+    const dist: number[] = [], height: number[] = [];
+    for (let i = 0; i < 3; i++) { run(r, open, 3); dist.push(r.pos.z); height.push(r.pos.y); r.cycleView(); }
+    expect(dist[1]).toBeGreaterThan(dist[0]); expect(dist[2]).toBeGreaterThan(dist[1]);
+    expect(height[1]).toBeGreaterThan(height[0]); expect(height[2]).toBeGreaterThan(height[1]);
+  });
+  it('keeps the chosen view when the rig is re-entered (landing, respawn)', () => {
+    const r = new OtsCameraRig(); r.setView(2); r.enter(0); run(r, open, 3);
+    expect(r.view.label).toBe('Far'); expect(r.armLength).toBeGreaterThan(10);
+  });
+});
+
+describe('on-foot view presets in a crowded village', () => {
+  it('Medium and Far stay wide even when everything blocks the boom (buildings, trees)', () => {
+    const walled: OtsEnv = { groundY: () => 0, blocked: () => true };
+    const r = new OtsCameraRig(); r.enter(0);
+    const len: number[] = [];
+    for (let v = 0; v < 3; v++) { r.setView(v); run(r, walled, 4); len.push(r.armLength); }
+    expect(len[0]).toBeLessThan(1);          // Close hugs the player as before
+    expect(len[1]).toBeGreaterThan(4.5);     // Medium
+    expect(len[2]).toBeGreaterThan(len[1] + 3);   // Far
+  });
+});
+
 describe('camera settings are independent per rig', () => {
   it('changing one config never changes the other or the defaults', () => {
     const ots = makeOtsConfig({ distance: 9 }), sail = makeSailConfig({ returnTau: 2 });

@@ -33,7 +33,8 @@ The rig has no ship pitch / roll input, so ocean motion never shakes it. Side of
 | Hold **Left Alt** | free-look: 360° and vertical orbit with plain mouse motion, no button; body, heading and steering are untouched; release glides back |
 | **X** | switch shoulder (on foot; rebindable as `cam.shoulder`). Draw / sheathe moved to **Z** |
 | Wheel | zoom |
-| C / V | sailing view cycle / on-deck view (as before) |
+| C / touch **VIEW** button | on foot: view cycle **Close** (default) → **Medium** → **Far** (boom 3.4 / 6.5 / 11.5 m, rising pitch and height; `OTS_VIEWS`; Medium / Far keep a minimum boom of 5 / 9 m so villages and forests can't squash them). The same cycle serves PC, phone and iPad: the touch VIEW button reads `VIEW: CLOSE / MEDIUM / FAR`, pinch zoom (14 m max) works on top of it; at sea: sailing view cycle |
+| V | on-deck view (as before) |
 
 ## Transitions
 Landing and boarding glide the pose, FOV and orientation over 0.6 s (`CameraManager.setMode`, smoothstep from the last frame's pose): no cut, no black frame.
