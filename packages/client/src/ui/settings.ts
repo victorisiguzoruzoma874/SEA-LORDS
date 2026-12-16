@@ -7,7 +7,7 @@ import { ICONS } from './content';
 import { isDefaultTouch } from '../world/touch-layout';
 import { isDefaultHud } from '../world/hud-layout';
 import { keyLabel } from './keybind';
-import { actionLayer, isDefaultActionLayout } from './action-layout';
+import { actionLayer } from './action-layout';
 import { ACTIONS, CONTEXT_LABEL, controls, rebindMessage, type ActionDef } from '../state/controls';
 
 /** Same rule as world/touch.ts: touch controls show when 'on', or 'auto' on a coarse-pointer screen. */
@@ -51,9 +51,6 @@ export class SettingsPanel {
   private layoutBtn: HTMLButtonElement;
   private layoutReset: HTMLButtonElement;
   private layoutHint = h('span', 'set-hint');
-  /** On-land buttons (Fight, Guard, Jump, …): arrange anywhere on screen. */
-  private landBtn: HTMLButtonElement;
-  private landReset: HTMLButtonElement;
   /** Settings > Controls: one row per action of the key map (state/controls.ts). */
   private keyRows = new Map<string, { def: ActionDef; key: HTMLButtonElement; reset: HTMLButtonElement }>();
   private ctlMsg = h('div', 'set-hint set-ctl-msg', { role: 'status', 'aria-live': 'polite' });
@@ -90,8 +87,6 @@ export class SettingsPanel {
       store.updateSettings({ touchLayout: {}, touchScale: 1, touchOpacity: 1, hudLayout: {} }));
 
     actionLayer.bind(store);
-    this.landBtn = button('Arrange', 'btn btn-small set-layout', () => { this.setOpen(false); actionLayer.setEditing(true); });
-    this.landReset = button('Reset', 'btn btn-small set-layout-reset', () => actionLayer.reset());
     this.resetAll = button('Reset all to defaults', 'btn btn-small set-ctl-reset-all', () => { this.listen(null); this.ctlMsg.textContent = ''; controls.resetAll(); });
     const groups = new Map<string, HTMLElement>();
     for (const def of ACTIONS) {
@@ -120,9 +115,6 @@ export class SettingsPanel {
         h('div', 'set-row', null,
           h('div', 'set-label', null, h('span', null, null, 'Button layout'), this.layoutHint),
           h('div', 'set-ctl', null, this.layoutBtn, this.layoutReset)),
-        h('div', 'set-row', null,
-          h('div', 'set-label', null, h('span', null, null, 'On-land buttons'), h('span', 'set-hint', null, 'Place Fight, Guard, Sheathe, Swap, Gear, Jump and Run where you need them')),
-          h('div', 'set-ctl', null, this.landBtn, this.landReset)),
         h('details', 'set-controls', null,
           h('summary', 'set-controls-sum', null, 'Controls (keyboard)'),
           h('div', 'set-hint', null, 'Click a key, then press the new one (Esc cancels). Mouse: left attacks, right guards, the wheel swaps weapon.'),
@@ -181,9 +173,8 @@ export class SettingsPanel {
     const custom = !isDefaultTouch(st.touchLayout, st.touchScale, st.touchOpacity) || !isDefaultHud(st.hudLayout);
     setDisabled(this.layoutBtn, !this.canCustomize());
     setDisabled(this.layoutReset, !custom);
-    setDisabled(this.landReset, isDefaultActionLayout(st.actionLayout));
     setText(this.layoutHint, active
-      ? (custom ? 'Your own layout is in use — move, resize or fade the buttons' : 'Move, resize or fade the on-screen buttons, Map, Crew, Cargo and more (Fight, Guard, Jump… are under On-land buttons)')
+      ? (custom ? 'Your own layout is in use — move, resize or fade the buttons' : 'Move, resize or fade every button: tap one to set its own size and opacity. On land the same buttons become Fight, Guard, Jump…')
       : this.store.mode === 'sea'
         ? (custom ? 'Your own layout is in use — move the Crew, Skills, Chat… buttons' : 'Move the Crew, Skills, Chat… buttons where you like')
         : 'Set sail to move the HUD buttons (or turn touch controls on)');

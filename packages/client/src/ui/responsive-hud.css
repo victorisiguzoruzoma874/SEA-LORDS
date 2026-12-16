@@ -206,6 +206,17 @@ html[data-touch-controls="on"] .ahoy-ui .hud-compact .map-panel.is-open {
 }
 .ahoy-ui .hud-compact .hud-panel.is-open .panel-body { min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; }
 .ahoy-ui .hud-compact .hud-panel.is-open .panel-head { flex: none; }
+/* Resizable sheet: the corner grip (ui/panel-resize.ts) sets --ps-w / --ps-h; the max-height above and the viewport still cap it. */
+.ahoy-ui .hud-panel .panel-grip { display: none; }
+.ahoy-ui .hud-compact .hud-panel.is-open:not(.map-panel) {
+  width: min(var(--ps-w, var(--sheet-w)), calc(100vw - var(--sheet-l, 0px) - 8px));
+  height: var(--ps-h, auto);
+}
+.ahoy-ui .hud-compact .hud-panel.is-open:not(.map-panel) .panel-grip {
+  display: block; position: absolute; right: 0; bottom: 0; width: 44px; height: 44px; z-index: 2; cursor: nwse-resize; touch-action: none;
+  background: linear-gradient(135deg, transparent 0 56%, var(--accent, #ecc96e) 56% 61%, transparent 61% 71%, var(--accent, #ecc96e) 71% 76%, transparent 76%);
+}
+.ahoy-ui .hud-compact .hud-panel.is-resizing { outline: 1px dashed var(--accent, #ecc96e); outline-offset: 2px; user-select: none; }
 /* The MAP sheet is a compact map (about a third of the short screen side, 150–240 px) with a small ✕ badge on its
  * corner instead of a header row, so it never fills the screen; still bounded by the room above the controls. */
 html[data-touch-controls="on"] .ahoy-ui .hud-compact .map-panel.is-open {

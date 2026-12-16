@@ -55,8 +55,10 @@ export function touchReserve(l: TouchLayout): { lw: number; lh: number; rw: numb
 export const TOUCH_CONTROL_IDS = ['stick', 'view', 'autoFire', 'sail', 'bow', 'port', 'starboard', 'primary', 'return', 'actions'] as const;
 export type TouchControlId = (typeof TOUCH_CONTROL_IDS)[number];
 
-/** Centre of an item as fractions of the viewport (0..1). */
-export interface TouchPos { x: number; y: number }
+/** Centre of an item as fractions of the viewport (0..1), plus the item's own size (`s`) and opacity (`o`) on top of the global sliders (1 = unchanged, omitted). */
+export interface TouchPos { x: number; y: number; s?: number; o?: number }
+export const ITEM_SCALE = { min: 0.6, max: 1.8 };
+export const ITEM_OPACITY = { min: 0.3, max: 1 };
 export type TouchPositions = Partial<Record<TouchControlId, TouchPos>>;
 /** Saved custom spots, one set per orientation. Missing items use the default spot. */
 export interface TouchLayoutPrefs { portrait?: TouchPositions; landscape?: TouchPositions }
@@ -152,8 +154,9 @@ export function computeBoxes(vp: TouchViewport, scale: number, custom: TouchPosi
   const out = {} as Record<TouchControlId, Box>;
   for (const id of TOUCH_CONTROL_IDS) {
     const an = a[id];
-    const w = an.w * s, h = an.h * s;
     const pos = custom?.[id];
+    const k = s * (pos?.s ?? 1);
+    const w = an.w * k, h = an.h * k;
     out[id] = pos
       ? placeCustom({ left: pos.x * vp.w - w / 2, top: pos.y * vp.h - h / 2, w, h }, vp)
       : clampBox({
@@ -217,7 +220,11 @@ function cleanPositions(raw: unknown): TouchPositions | undefined {
   for (const id of TOUCH_CONTROL_IDS) {
     const p = (raw as Record<string, unknown>)[id] as { x?: unknown; y?: unknown } | undefined;
     if (p && typeof p.x === 'number' && typeof p.y === 'number' && Number.isFinite(p.x) && Number.isFinite(p.y)) {
-      out[id] = { x: clampNum(p.x, 0, 1), y: clampNum(p.y, 0, 1) };
+      const q = p as { s?: unknown; o?: unknown };
+      const e: TouchPos = { x: clampNum(p.x, 0, 1), y: clampNum(p.y, 0, 1) };
+      if (typeof q.s === 'number' && Number.isFinite(q.s) && Math.abs(q.s - 1) > 0.005) e.s = clampNum(q.s, ITEM_SCALE.min, ITEM_SCALE.max);
+      if (typeof q.o === 'number' && Number.isFinite(q.o) && Math.abs(q.o - 1) > 0.005) e.o = clampNum(q.o, ITEM_OPACITY.min, ITEM_OPACITY.max);
+      out[id] = e;
     }
   }
   return Object.keys(out).length ? out : undefined;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  TOUCH_CONTROL_IDS, TOUCH_LAYOUTS, boxToPos, computeBoxes, effectiveScale, hudZone, isDefaultTouch, minTop, overlapping, reserveFromBoxes,
+  ITEM_OPACITY, ITEM_SCALE, TOUCH_CONTROL_IDS, TOUCH_LAYOUTS, boxToPos, computeBoxes, effectiveScale, hudZone, isDefaultTouch, minTop, overlapping, reserveFromBoxes,
   sanitizeNumber, sanitizeTouchLayout, touchReserve, TOUCH_SCALE, type TouchViewport,
 } from './touch-layout';
 
@@ -118,5 +118,20 @@ describe('touch layout', () => {
     expect(sanitizeNumber(9, TOUCH_SCALE)).toBe(TOUCH_SCALE.max);
     expect(isDefaultTouch({}, 1, 1)).toBe(true);
     expect(isDefaultTouch({ landscape: { stick: { x: 0.5, y: 0.5 } } }, 1, 1)).toBe(false);
+  });
+
+  it('a button\'s own size multiplies the global size and only changes that button', () => {
+    const base = computeBoxes(phoneL, 1, undefined);
+    const big = computeBoxes(phoneL, 1, { bow: { x: 0.5, y: 0.5, s: 1.5 } });
+    expect(big.bow.w).toBeCloseTo(base.bow.w * 1.5); expect(big.bow.h).toBeCloseTo(base.bow.h * 1.5);
+    expect(big.port).toEqual(base.port);
+    const both = computeBoxes(phoneL, 1.2, { bow: { x: 0.5, y: 0.5, s: 0.5 } });
+    expect(both.bow.w).toBeCloseTo(base.bow.w * 1.2 * 0.5);
+  });
+  it('keeps a valid per-button size and opacity when loading, drops junk and 100 %', () => {
+    const out = sanitizeTouchLayout({ landscape: { bow: { x: 0.2, y: 0.8, s: 1.4, o: 0.5 }, port: { x: 0.3, y: 0.7, s: 99, o: -3 }, view: { x: 0.1, y: 0.1, s: 1, o: 'x' } } });
+    expect(out.landscape!.bow).toEqual({ x: 0.2, y: 0.8, s: 1.4, o: 0.5 });
+    expect(out.landscape!.port!.s).toBe(ITEM_SCALE.max); expect(out.landscape!.port!.o).toBe(ITEM_OPACITY.min);
+    expect(out.landscape!.view).toEqual({ x: 0.1, y: 0.1 });
   });
 });

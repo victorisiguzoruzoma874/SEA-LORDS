@@ -28,11 +28,12 @@ import { autoFireState } from '../ui/autofire';
 import { actionLayer } from '../ui/action-layout';
 import { contextActions, onContextActionsChange, visibleContextActions } from '../ui/context-actions';
 import {
-  TOUCH_CONTROL_IDS, TOUCH_LAYOUTS, TOUCH_OPACITY, TOUCH_SCALE, anchors, boxToPos, computeBoxes, effectiveScale, hudZone, layoutFor, orientOf,
+  ITEM_OPACITY, ITEM_SCALE, TOUCH_CONTROL_IDS, TOUCH_LAYOUTS, TOUCH_OPACITY, TOUCH_SCALE, anchors, boxToPos, computeBoxes, effectiveScale, hudZone, layoutFor, orientOf,
   overlapping, reserveFromBoxes, touchReserve, type Box, type Insets, type TouchControlId, type TouchPos, type TouchViewport,
 } from './touch-layout';
 import { STATION_ZONE_LABEL, editorBarSpot, hudBoxToPos, type HudItemId, type HudZone } from './hud-layout';
 import { HudButtons, type HudState } from './hud-buttons';
+import { LAND_ROLES, ROLE_SLOTS, SLOTTED_ACTION_IDS, toneOf, type RoleSlot } from './touch-roles';
 
 // Layout data and geometry live in ./touch-layout (DOM-free, unit-tested); re-exported for older imports.
 export { TOUCH_LAYOUT, TOUCH_LAYOUTS, touchReserve, type TouchLayout } from './touch-layout';
@@ -52,6 +53,12 @@ html[data-touch-controls="on"][data-ctx-actions="on"] { --tc-rh: calc(${Math.max
 }`;
   }).join('\n');
 }
+
+/** What each movable touch item is called in the editor (the gun / sail / AUTO buttons have a land job too: touch-roles.ts). */
+const ITEM_NAMES: Record<TouchControlId, string> = {
+  stick: 'the move stick', view: 'VIEW', autoFire: 'AUTO / Gear', sail: 'Sail + − / Swap, Sheathe', bow: 'Bow gun / Fight', port: 'Port gun / Guard',
+  starboard: 'Starboard gun / Jump', primary: 'Climb / Use', return: 'Back to ship', actions: 'the Actions stack',
+};
 
 const CSS = `
 .ahoy-touch { position: fixed; inset: 0; z-index: 5; pointer-events: none; display: none;
@@ -109,6 +116,20 @@ const CSS = `
 .ahoy-touch .ctxa .btn .ico { display: inline-flex; width: 18px; height: 18px; align-items: center; justify-content: center; }
 .ahoy-touch .ctxa .btn .ico svg { width: 100%; height: 100%; }
 
+/* On land the sea cluster keeps its places and takes land jobs (touch-roles.ts): the .lr label replaces the cannon / sail / AUTO face. */
+.ahoy-touch .btn .lr { display: none; }
+.ahoy-touch .btn.land { font-size: 0; }
+.ahoy-touch .btn.land > :not(.lr) { display: none !important; }
+.ahoy-touch .btn.land .lr { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; pointer-events: none;
+  font: 800 10px/1.05 system-ui, sans-serif; letter-spacing: 0; text-align: center; text-shadow: 0 1px 2px #000; }
+.ahoy-touch .btn.land .lr .ico { display: inline-flex; width: 24px; height: 24px; align-items: center; justify-content: center; font-size: 20px; line-height: 1; }
+.ahoy-touch .btn.land .lr .ico svg { width: 100%; height: 100%; }
+.ahoy-touch .btn.land.sail .lr, .ahoy-touch .btn.land.autofire .lr { font-size: 8px; }
+.ahoy-touch .btn.land.sail .lr .ico, .ahoy-touch .btn.land.autofire .lr .ico { width: 18px; height: 18px; font-size: 15px; }
+.ahoy-touch .btn.land[data-tone="weapon"] { background: radial-gradient(circle at 40% 30%, rgba(190,60,50,.97), rgba(90,18,16,.97)); border-color: rgba(255,220,200,.55); }
+.ahoy-touch .btn.land[data-tone="jump"] { background: radial-gradient(circle at 40% 30%, rgba(70,150,110,.97), rgba(20,70,52,.97)); border-color: rgba(210,255,230,.5); }
+.ahoy-touch .btn.land[data-tone="plain"] { background: radial-gradient(circle at 40% 30%, rgba(40,120,140,.95), rgba(10,50,64,.95)); }
+
 /* Button layout editor: the layer rises above the UI; every item is draggable and outlined. */
 .ahoy-touch.editing { z-index: 60; }
 .ahoy-touch.editing [data-tc] { pointer-events: auto; touch-action: none; cursor: grab;
@@ -116,6 +137,7 @@ const CSS = `
 .ahoy-touch.editing [data-tc] .tc { pointer-events: none; }
 .ahoy-touch.editing [data-tc].dragging { cursor: grabbing; outline: 2px solid #fff; z-index: 2; }
 .ahoy-touch.editing [data-tc].overlap { outline: 2px solid #ff6a55; }
+.ahoy-touch.editing [data-tc].selected { outline: 3px solid #f6d77e; outline-offset: 5px; }
 .ahoy-touch.editing .dim { opacity: 1; }
 /* HUD buttons in the editor: stand-ins over the real ones (which sit in #ui under the veil), and the keep-clear zones. */
 .ahoy-hud-edit { position: fixed; inset: 0; z-index: 60; pointer-events: none; font-family: system-ui, sans-serif;
@@ -187,6 +209,9 @@ export class TouchControls {
   private lastSig = '';
   private viewBtn: HTMLDivElement;
   private autoFireBtn: HTMLDivElement;
+  private autoFireFace: HTMLElement;
+  /** Land jobs currently held down (slot → context-action id), so the finger lifting releases the right action. */
+  private heldRole = new Map<BtnKind, string>();
   /** HUD hook: contextual actions (ui/context-actions.ts) as touch buttons above the cluster. */
   private ctxWrap: HTMLDivElement;
   private ctxKey = '';
@@ -218,6 +243,9 @@ export class TouchControls {
   private edOrient: HTMLElement;
   private edNote: HTMLElement;
   private edSig = '';
+  /** The button whose own size / opacity the sliders edit (tap one in the editor); null = the sliders move every button. */
+  private sel: TouchControlId | null = null;
+  private edTarget: HTMLElement;
   private edWarn: HTMLElement;
   private edSize: HTMLInputElement;
   private edSizeVal: HTMLElement;
@@ -263,7 +291,12 @@ export class TouchControls {
       b.dataset.kind = kind;
       b.addEventListener('pointerdown', (e) => this.onBtnDown(e, kind, b));
       // v4: the on-board context button can be a hold (ammo crate): pointer up releases it (press(false) is idempotent).
-      const up = () => { if (kind === 'primary' && !this.editing) this.input.onboard?.press(false); b.classList.remove('pressed'); };
+      const up = () => {
+        if (kind === 'primary' && !this.editing) this.input.onboard?.press(false);
+        const held = this.heldRole.get(kind);
+        if (held) { this.heldRole.delete(kind); contextActions().find((x) => x.id === held)?.onRelease?.(); }
+        b.classList.remove('pressed');
+      };
       b.addEventListener('pointerup', up);
       b.addEventListener('pointercancel', up);
       b.addEventListener('lostpointercapture', up);
@@ -301,7 +334,11 @@ export class TouchControls {
     const ret = mk('return', 'ctx ret', 'BACK<small>TO SHIP</small>');
 
     this.viewBtn = mk('view', 'view', 'VIEW');
-    this.autoFireBtn = mk('autoFire', 'autofire on', 'AUTO');
+    this.autoFireBtn = mk('autoFire', 'autofire on', '<span class="af">AUTO</span>');   // the sea face lives in .af so the land face (.lr) is never overwritten
+    this.autoFireFace = this.autoFireBtn.querySelector<HTMLElement>('.af')!;
+
+    // Each slot that changes job on land carries a hidden .lr face; the land class swaps it in (applyRoles).
+    for (const slot of ROLE_SLOTS) { const face = document.createElement('span'); face.className = 'lr'; this.btns.get(slot)!.appendChild(face); }
 
     this.ctxWrap = document.createElement('div');
     this.ctxWrap.className = 'ctxa';
@@ -326,6 +363,7 @@ export class TouchControls {
     this.veil = document.createElement('div');
     this.veil.className = 'ahoy-tc-veil';
     this.veil.hidden = true;
+    this.veil.addEventListener('pointerdown', () => this.select(null));   // tap empty space: the sliders go back to every button
     this.editor = document.createElement('div');
     this.editor.className = 'ahoy-tc-editor';
     this.editor.setAttribute('role', 'dialog');
@@ -347,7 +385,9 @@ export class TouchControls {
     const sub = document.createElement('div');
     sub.className = 'tce-sub';
     this.edOrient = document.createElement('span');
-    sub.append('Saved on this device for ', this.edOrient, ' screens. The round Fight, Guard, Swap, Gear, Jump, Sheathe and Run buttons are here too.');
+    sub.append('Saved on this device for ', this.edOrient, ' screens. On land the gun, sail and AUTO buttons become Fight, Guard, Jump, Swap, Sheathe and Gear in the same places.');
+    this.edTarget = document.createElement('div');
+    this.edTarget.className = 'tce-note';
     this.edWarn = document.createElement('div');
     this.edWarn.className = 'tce-warn';
     this.edWarn.textContent = 'Some buttons overlap (red).';
@@ -356,7 +396,7 @@ export class TouchControls {
     this.edNote.className = 'tce-note';
     this.edNote.textContent = 'Map, Cargo and Repairs are docked panels on wide screens (collapse them from their headers).';
     this.edNote.hidden = true;
-    text.append(title, sub, this.edWarn, this.edNote);
+    text.append(title, sub, this.edTarget, this.edWarn, this.edNote);
     const slider = (label: string, min: number, max: number, onInput: (v: number) => void) => {
       const wrap = document.createElement('label');
       wrap.className = 'tce-field';
@@ -372,8 +412,8 @@ export class TouchControls {
       wrap.append(label, input, val);
       return { wrap, input, val };
     };
-    const size = slider('Size', TOUCH_SCALE.min * 100, TOUCH_SCALE.max * 100, (v) => store.updateSettings({ touchScale: v }));
-    const opacity = slider('Opacity', TOUCH_OPACITY.min * 100, TOUCH_OPACITY.max * 100, (v) => store.updateSettings({ touchOpacity: v }));
+    const size = slider('Size', TOUCH_SCALE.min * 100, TOUCH_SCALE.max * 100, (v) => (this.sel ? this.setItemLook(this.sel, 's', v) : store.updateSettings({ touchScale: v })));
+    const opacity = slider('Opacity', TOUCH_OPACITY.min * 100, TOUCH_OPACITY.max * 100, (v) => (this.sel ? this.setItemLook(this.sel, 'o', v) : store.updateSettings({ touchOpacity: v })));
     this.edSize = size.input; this.edSizeVal = size.val;
     this.edOpacity = opacity.input; this.edOpacityVal = opacity.val;
     const btn = (label: string, cls: string, fn: () => void) => {
@@ -502,8 +542,9 @@ export class TouchControls {
       this.autoFireBtn.classList.toggle('on', af);
       this.autoFireBtn.classList.toggle('off', !af);
       const label = `AUTO<small>${af ? 'ON' : 'OFF'}</small>`;
-      if (this.autoFireBtn.innerHTML !== label) this.autoFireBtn.innerHTML = label;
+      if (this.autoFireFace.innerHTML !== label) this.autoFireFace.innerHTML = label;
     }
+    this.applyRoles(swimming && this.input.onFoot?.state === 'on_foot', overboard);
     if (!overboard) {
       this.sailLevel.textContent = this.input.localSail >= SPEED5_SAIL_LEVEL ? 'SPEED 5' : `SAIL ${this.input.localSail}`;
       const ship = this.store.snapshot?.you?.ship;
@@ -522,6 +563,27 @@ export class TouchControls {
           rk.style.background = `conic-gradient(rgba(240,200,96,.95) ${(f * 360).toFixed(0)}deg, rgba(0,0,0,.35) 0)`;
         } else if (rk.style.display !== 'none') rk.style.display = 'none';
       }
+    }
+  }
+
+  /** On land the sea cluster takes land jobs (Fight, Guard, Jump, Swap, Sheathe, Gear) in the same places; at sea it is the sea cluster. */
+  private applyRoles(ashore: boolean, overboard: boolean): void {
+    const live = ashore ? new Map(visibleContextActions().map((a) => [a.id, a])) : null;
+    for (const slot of ROLE_SLOTS) {
+      const el = this.btns.get(slot)!;
+      el.classList.toggle('land', ashore);
+      if (!ashore) {
+        if (slot !== 'autoFire') el.classList.toggle('hidden', overboard);   // autoFire has its own sea rule (refresh)
+        continue;
+      }
+      const act = live!.get(LAND_ROLES[slot]);
+      el.classList.toggle('hidden', !act);
+      el.classList.remove('dim');
+      if (!act) continue;
+      const tone = toneOf(act.cls), key = `${act.id}|${act.label}|${act.icon ?? ''}|${tone}`;
+      if (el.dataset.role === key && el.querySelector('.lr')?.firstChild) continue;
+      el.dataset.role = key; el.dataset.tone = tone;
+      (el.querySelector<HTMLElement>('.lr') ?? el.appendChild(Object.assign(document.createElement('span'), { className: 'lr' }))).innerHTML = `${act.icon ? `<span class="ico">${act.icon.trim().startsWith('<') ? act.icon : esc(act.icon)}</span>` : ''}${esc(act.label.toUpperCase())}`;
     }
   }
 
@@ -544,7 +606,7 @@ export class TouchControls {
     const st = this.store.settings;
     const orient = orientOf(vp);
     let custom = st.touchLayout[orient];
-    if (this.dragPos) custom = { ...custom, [this.dragPos.id]: this.dragPos.pos };
+    if (this.dragPos) custom = { ...custom, [this.dragPos.id]: { ...custom?.[this.dragPos.id], ...this.dragPos.pos } };
     const scale = effectiveScale(vp, st.touchScale);
     this.scale = scale;
     const ctxOn = document.documentElement.dataset.ctxActions === 'on';
@@ -555,7 +617,6 @@ export class TouchControls {
     const boxes = computeBoxes(vp, scale, custom);
     this.boxes = boxes;
     const base = anchors(layoutFor(orient));
-    const sc = scale === 1 ? '' : String(scale);
     for (const id of TOUCH_CONTROL_IDS) {
       const el = this.items[id], b = boxes[id], an = base[id];
       if (id === 'actions') {
@@ -572,7 +633,10 @@ export class TouchControls {
         el.style.left = `${Math.round(b.left + (b.w - an.w) / 2)}px`;
         el.style.top = `${Math.round(b.top + (b.h - an.h) / 2)}px`;
       }
+      const k = scale * (custom?.[id]?.s ?? 1), sc = k === 1 ? '' : String(k);
       if (el.style.scale !== sc) el.style.scale = sc;
+      const o = custom?.[id]?.o, oc = o === undefined ? '' : String(o);
+      if (el.style.opacity !== oc) el.style.opacity = oc;
     }
     this.root.style.opacity = st.touchOpacity < 1 ? String(st.touchOpacity) : '';
 
@@ -612,7 +676,7 @@ export class TouchControls {
   /** Editor: HUD stand-ins and zones, overlap warnings, the bar's sliders, text and spot (off the buttons). */
   private syncEditor(vp: TouchViewport): void {
     const st = this.store.settings, hs = this.hudState;
-    const sig = `${this.layoutKey}|${JSON.stringify(hs)}|${st.touchScale}|${st.touchOpacity}|${this.enabled}|${!!this.drag}|${vp.w}x${vp.h}`;
+    const sig = `${this.layoutKey}|${JSON.stringify(hs)}|${st.touchScale}|${st.touchOpacity}|${this.enabled}|${!!this.drag}|${vp.w}x${vp.h}|${this.sel}`;
     if (sig === this.edSig) return;
     this.edSig = sig;
     const key = hs?.key ?? orientOf(vp);
@@ -670,7 +734,12 @@ export class TouchControls {
     for (const [id, g] of this.ghosts) g.classList.toggle('overlap', hit.has(`hud:${id}`));
     this.edWarn.hidden = hit.size === 0;
 
-    const sizePct = Math.round(st.touchScale * 100), opPct = Math.round(st.touchOpacity * 100);
+    const look = this.sel ? st.touchLayout[orientOf(vp)]?.[this.sel] : undefined;
+    const sizeR = this.sel ? ITEM_SCALE : TOUCH_SCALE, opR = this.sel ? ITEM_OPACITY : TOUCH_OPACITY;
+    this.edSize.min = String(Math.round(sizeR.min * 100)); this.edSize.max = String(Math.round(sizeR.max * 100));
+    this.edOpacity.min = String(Math.round(opR.min * 100)); this.edOpacity.max = String(Math.round(opR.max * 100));
+    const sizePct = Math.round((this.sel ? look?.s ?? 1 : st.touchScale) * 100), opPct = Math.round((this.sel ? look?.o ?? 1 : st.touchOpacity) * 100);
+    this.edTarget.textContent = this.sel ? `Size and opacity: ${ITEM_NAMES[this.sel]} only. Tap empty space for all buttons.` : 'Size and opacity: all buttons. Tap a button to change just that one.';
     if (document.activeElement !== this.edSize) this.edSize.value = String(sizePct);
     if (document.activeElement !== this.edOpacity) this.edOpacity.value = String(opPct);
     this.edSizeVal.textContent = `${sizePct}%`;
@@ -703,10 +772,10 @@ export class TouchControls {
     this.veil.hidden = !on;
     this.editor.hidden = !on;
     this.ghostLayer.hidden = !on;
-    actionLayer.embed(on ? this.ghostLayer : null);
     this.drag = null;
     this.dragPos = null;
     this.hudDrag = null;
+    this.sel = null; for (const k of TOUCH_CONTROL_IDS) this.items[k].classList.remove('selected');
     this.edSig = '';
     this.barMoved = null;
     Object.assign(this.editor.style, { left: '', top: '', transform: '' });
@@ -721,7 +790,7 @@ export class TouchControls {
       this.btns.get('primary')!.innerHTML = 'JUMP<small>CLIMB · USE</small>';
       this.btns.get('return')!.innerHTML = 'BACK<small>TO SHIP</small>';
       this.viewBtn.textContent = 'VIEW';
-      if (!this.autoFireBtn.innerHTML.startsWith('AUTO<small>')) this.autoFireBtn.innerHTML = 'AUTO<small>ON</small>';
+      if (!this.autoFireFace.innerHTML.startsWith('AUTO<small>')) this.autoFireFace.innerHTML = 'AUTO<small>ON</small>';
       const ph = document.createElement('div');
       ph.className = 'btn ctxa-btn';
       ph.textContent = 'ACTIONS';
@@ -739,6 +808,7 @@ export class TouchControls {
   /** Reset this layout: the touch controls' spots for this orientation, their size and opacity (when they are on),
    *  and the HUD buttons' spots for the current HUD layout. */
   private resetCurrent(): void {
+    this.select(null);
     actionLayer.reset();
     const st = this.store.settings;
     const hudLayout = { ...st.hudLayout };
@@ -747,6 +817,26 @@ export class TouchControls {
     const touchLayout = { ...st.touchLayout };
     delete touchLayout[orientOf(this.viewport())];
     this.store.updateSettings({ touchLayout, touchScale: TOUCH_SCALE.def, touchOpacity: TOUCH_OPACITY.def, hudLayout });
+  }
+
+  /** Pick the button the sliders edit (null = all of them). */
+  private select(id: TouchControlId | null): void {
+    if (id === this.sel) return;
+    this.sel = id;
+    for (const k of TOUCH_CONTROL_IDS) this.items[k].classList.toggle('selected', k === id);
+    this.edSig = '';
+  }
+
+  /** One button's own size ('s') or opacity ('o'). It keeps its place (pinned where it is now if it was still at its default spot). 100 % drops the key. */
+  private setItemLook(id: TouchControlId, key: 's' | 'o', v: number): void {
+    const vp = this.viewport(), orient = orientOf(vp), layout = this.store.settings.touchLayout;
+    const cur = layout[orient]?.[id] ?? (this.boxes ? boxToPos(this.boxes[id], vp) : null);
+    if (!cur) return;
+    const range = key === 's' ? ITEM_SCALE : ITEM_OPACITY;
+    const val = Math.min(range.max, Math.max(range.min, v));
+    const next = { ...cur } as { x: number; y: number; s?: number; o?: number };
+    if (Math.abs(val - 1) < 0.005) delete next[key]; else next[key] = val;
+    this.store.updateSettings({ touchLayout: { ...layout, [orient]: { ...layout[orient], [id]: next } } });
   }
 
   private onEditDown = (e: PointerEvent): void => {
@@ -760,6 +850,7 @@ export class TouchControls {
     const hudId = el.dataset.hud as HudItemId | undefined;
     const b = hudId ? this.hudState?.items.find((it) => it.id === hudId)?.box : this.boxes?.[el.dataset.tc as TouchControlId];
     if (!b) return;
+    this.select(hudId ? null : (el.dataset.tc as TouchControlId));
     this.drag = { kind: hudId ? 'hud' : 'tc', id: (hudId ?? el.dataset.tc)!, pointerId: e.pointerId, offX: e.clientX - b.left, offY: e.clientY - b.top, el };
     try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     el.classList.add('dragging');
@@ -816,7 +907,7 @@ export class TouchControls {
     if (moved) {
       const orient = orientOf(this.viewport());
       const layout = this.store.settings.touchLayout;
-      this.store.updateSettings({ touchLayout: { ...layout, [orient]: { ...layout[orient], [moved.id]: moved.pos } } });
+      this.store.updateSettings({ touchLayout: { ...layout, [orient]: { ...layout[orient], [moved.id]: { ...layout[orient]?.[moved.id], ...moved.pos } } } });
     }
     this.applyLayout(true);
     this.applyHud();
@@ -824,7 +915,7 @@ export class TouchControls {
 
   /** Registered contextual actions (shown only at sea with the controls up); <html data-ctx-actions> reserves the slot. */
   private renderContextActions(show: boolean): void {
-    const list = show ? visibleContextActions() : [];
+    const list = show ? visibleContextActions().filter((a) => !SLOTTED_ACTION_IDS.has(a.id)) : [];   // slotted ones live on the cluster buttons (applyRoles)
     const key = list.map((a) => `${a.id}:${a.label}:${a.icon ?? ''}:${a.cls ?? ''}`).join('|') + actionLayer.sig();
     if (key === this.ctxKey) return;
     this.ctxKey = key;
@@ -862,6 +953,12 @@ export class TouchControls {
     e.stopPropagation();
     try { el.setPointerCapture(e.pointerId); } catch { /* ignore */ }
     el.classList.add('pressed');
+    if (el.classList.contains('land') && (ROLE_SLOTS as string[]).includes(kind)) {
+      const a = contextActions().find((x) => x.id === LAND_ROLES[kind as RoleSlot]);
+      if (a) { this.heldRole.set(kind, a.id); a.onPress(); }
+      this.refresh();
+      return;
+    }
     switch (kind) {
       case 'port': case 'bow': case 'starboard': this.input.fire(kind); break;
       case 'sailUp': this.input.sailStep(1); break;
