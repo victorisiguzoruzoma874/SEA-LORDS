@@ -47,7 +47,6 @@ export const ACTIONS: readonly ActionDef[] = [
   A('onfoot.interact', 'Interact / use', 'On foot', ['onfoot'], 'KeyE'),
   A('onfoot.attack', 'Attack / fire', 'Combat', ['onfoot'], 'KeyF'),
   A('onfoot.guard', 'Guard / block', 'Combat', ['onfoot'], 'KeyQ'),
-  A('onfoot.reload', 'Reload', 'Combat', ['onfoot'], 'KeyR'),
   A('onfoot.draw', 'Draw / sheathe weapon', 'Combat', ['onfoot'], 'KeyZ'),
   A('cam.shoulder', 'Switch camera shoulder', 'Camera', ['onfoot'], 'KeyX'),
   A('cam.freelook', 'Free-look (hold)', 'Camera', ALL, 'AltLeft', { rebindable: false }),

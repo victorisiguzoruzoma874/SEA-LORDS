@@ -382,7 +382,7 @@ describe('the behaviour machine', () => {
       for (const p of a) expect(Number.isFinite(p.x) && Number.isFinite(p.z)).toBe(true);
       some += a.length;
     }
-    expect(some).toBeGreaterThan(0);
+    expect(some).toBe(0); // every species a tiger hunts has been removed from the islands (REMOVED_ANIMALS), so there is no decorative prey
     expect(PREY_SPECIES).not.toContain('seagull'); expect(PREY_SPECIES).not.toContain('parrot');
     expect(PREY_SPECIES).not.toContain('dog');
   });

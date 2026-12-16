@@ -6,7 +6,7 @@ import { CombatSystem, islandTerrain, spawnEncounters, COMBAT_SERVER, worldComba
 function fake() {
   const players = new Map<string, CombatantView>();
   const items = new Map<string, number>();
-  const unlocked: Record<string, number> = { cutlass: 1, dagger: 1, deagle: 1 };
+  const unlocked: Record<string, number> = { cutlass: 1, dagger: 1 };
   const dmg: Record<string, number> = {}; const found = new Set<string>();
   let equipped: string | undefined; let blocked = false; let ground: (x: number, z: number) => boolean = () => true;
   const host: CombatHost = {
@@ -24,7 +24,7 @@ function fake() {
   return { host, players, items, unlocked, found, dmg, add, setBlocked: (b: boolean) => { blocked = b; }, setGround: (g: (x: number, z: number) => boolean) => { ground = g; }, get equipped() { return equipped; } };
 }
 let seq = 0;
-const atk = (weapon: string, aim = 0, ammo?: 'standard' | 'piercing') => ({ t: 'combat_attack' as const, seq: ++seq, weapon, aim, ...(ammo ? { ammo } : {}) });
+const atk = (weapon: string, aim = 0) => ({ t: 'combat_attack' as const, seq: ++seq, weapon, aim });
 const tick = (c: CombatSystem, secs: number, dt = 0.05) => { const ev = []; for (let t = 0; t < secs - 1e-9; t += dt) ev.push(...c.step(dt)); return ev; };
 
 describe('CombatSystem intents', () => {
@@ -66,25 +66,7 @@ describe('CombatSystem intents', () => {
     for (let i = 0; i < 12; i++) { c2.handle('p', { t: 'combat_guard', seq: i, on: false, aim: 0 }); }
     expect(c2.handle('p', { t: 'combat_guard', seq: 99, on: false, aim: 0 })).toMatchObject({ ok: false, reason: 'cooldown' });
   });
-  it('deagle: shoots the nearest target, needs ammo from the store to reload, accounting stays exact', () => {
-    const f = fake(); const c = new CombatSystem(f.host); f.add('p', 0, 0);
-    f.unlocked.deagle = 1;
-    c.handle('p', { t: 'combat_switch', seq: 1, weapon: 'deagle_t1' });
-    c.spawn({ id: 'near', archetype: 'brute', x: 0, z: 8 }); c.spawn({ id: 'far', archetype: 'brute', x: 0, z: 14 });
-    expect(c.handle('p', atk('deagle_t1'))).toMatchObject({ ok: false, reason: 'empty' }); // starts empty
-    expect(c.handle('p', { t: 'combat_reload', seq: 2 })).toMatchObject({ ok: false, reason: 'no_ammo' });
-    f.items.set('ammo_pistol', 10);
-    expect(c.handle('p', { t: 'combat_reload', seq: 3 })).toMatchObject({ ok: true });
-    expect(f.items.get('ammo_pistol')).toBe(3); // 7 taken
-    expect(c.handle('p', atk('deagle_t1'))).toMatchObject({ ok: false, reason: 'reloading' });
-    tick(c, WEAPONS.deagle_t1.reloadSec + 0.2);
-    expect(c.handle('p', atk('deagle_t1'))).toMatchObject({ ok: true });
-    const hits = c.drain().filter((e) => e.t === 'combat_hit');
-    expect(hits).toHaveLength(1); expect(hits[0]).toMatchObject({ targetId: 'near', targetKind: 'enemy' });
-    expect(c.status('p')).toMatchObject({ mag: 6, reserve: 3, weapon: 'deagle_t1' });
-    expect(c.handle('p', { t: 'combat_reload', seq: 4, ammo: 'piercing' })).toMatchObject({ ok: false, reason: 'bad_ammo' });
-  });
-  it('gunfire alerts distant idle enemies; dead enemies emit one death with loot table and killer', () => {
+  it('dead enemies emit one death with loot table and killer', () => {
     const f = fake(); const c = new CombatSystem(f.host); f.add('p', 0, 0); f.unlocked.dagger = 1;
     c.handle('p', { t: 'combat_switch', seq: 1, weapon: 'dagger_t1' });
     c.spawn({ id: 'v', archetype: 'scavenger', x: 0, z: 1, variant: { hp: 5 } });
@@ -98,7 +80,7 @@ describe('CombatSystem intents', () => {
 
 describe('bare-handed fists', () => {
   it('are accepted without any owned weapon, never persisted as equipped, and deal the lowest damage', () => {
-    const f = fake(); f.unlocked.cutlass = 0; f.unlocked.dagger = 0; f.unlocked.deagle = 0;
+    const f = fake(); f.unlocked.cutlass = 0; f.unlocked.dagger = 0;
     const c = new CombatSystem(f.host); f.add('p', 0, 0);
     c.spawn({ id: 'e', archetype: 'scavenger', x: 0, z: 0.9 });
     expect(c.handle('p', atk('fists'))).toMatchObject({ ok: false, reason: 'locked' });   // not switched yet
@@ -148,12 +130,6 @@ describe('enemies hurt players through the host', () => {
     c2.handle('p', { t: 'combat_switch', seq: 1, weapon: 'dagger_t1' });
     expect(c2.handle('p', { t: 'combat_guard', seq: 2, on: true, aim: 0 })).toMatchObject({ ok: false, reason: 'cannot_guard' });
   });
-  it('loaded rounds persist across a weapon switch', () => {
-    const f = fake(); const c = new CombatSystem(f.host); f.add('p', 0, 0); f.items.set('ammo_pistol', 7);
-    c.handle('p', { t: 'combat_switch', seq: 1, weapon: 'deagle_t1' }); c.handle('p', { t: 'combat_reload', seq: 2 }); tick(c, 3.5);
-    c.handle('p', { t: 'combat_switch', seq: 3, weapon: 'cutlass_t1' }); c.handle('p', { t: 'combat_switch', seq: 4, weapon: 'deagle_t1' });
-    expect(c.status('p')).toMatchObject({ mag: 7, reserve: 0 });
-  });
 });
 
 describe('swing timing', () => {
@@ -165,7 +141,7 @@ describe('swing timing', () => {
     expect(tick(c, impact - 0.1).filter((e) => e.t === 'combat_hit')).toHaveLength(0);
     expect(tick(c, 0.2).filter((e) => e.t === 'combat_hit')).toHaveLength(1);
   });
-  it('a swing interrupted by stagger never lands; gunshots still resolve instantly', () => {
+  it('a swing interrupted by stagger never lands', () => {
     const f = fake(); const c = new CombatSystem(f.host); f.add('p', 0, 0);
     c.spawn({ id: 'e', archetype: 'brute', x: 0, z: 1.5 });
     c.handle('p', atk('cutlass_t1'));
@@ -173,10 +149,6 @@ describe('swing timing', () => {
     // stagger the player through the enemy's own path: force it via the public intent surface (guard denied while staggered)
     (c as unknown as { players: Map<string, { def: { staggerLeft: number } }> }).players.get('p')!.def.staggerLeft = 1;
     expect(tick(c, 0.5).filter((e) => e.t === 'combat_hit' && e.targetKind === 'enemy')).toHaveLength(0);
-    const g = fake(); const d = new CombatSystem(g.host); g.add('p', 0, 0); g.unlocked.deagle = 1; g.items.set('ammo_pistol', 7);
-    d.handle('p', { t: 'combat_switch', seq: 1, weapon: 'deagle_t1' }); d.handle('p', { t: 'combat_reload', seq: 2 }); tick(d, 3.5);
-    d.spawn({ id: 'e', archetype: 'brute', x: 0, z: 6 }); d.handle('p', atk('deagle_t1'));
-    expect(d.drain().filter((e) => e.t === 'combat_hit')).toHaveLength(1);
   });
 });
 
@@ -261,11 +233,11 @@ describe('worldCombatHost adapter', () => {
     host.damagePlayer('p', 4); expect(sw.pendingDamage).toBe(4);
     host.damagePlayer('p', -1); expect(sw.pendingDamage).toBe(4);
     expect(host.unlockedTier('p', 'cutlass')).toBe(2);
-    (prog as { items?: Record<string, number> }).items = { dagger_t1: 1, deagle_t3: 1, cutlass_t1: 1 };
-    expect(host.unlockedTier('p', 'dagger')).toBe(1); expect(host.unlockedTier('p', 'deagle')).toBe(3); expect(host.unlockedTier('p', 'cutlass')).toBe(2);
+    (prog as { items?: Record<string, number> }).items = { dagger_t1: 1, cutlass_t1: 1 };
+    expect(host.unlockedTier('p', 'dagger')).toBe(1); expect(host.unlockedTier('p', 'cutlass')).toBe(2);
     (prog as { items?: Record<string, number> }).items = undefined; expect(host.unlockedTier('p', 'dagger')).toBe(0);
     host.setEquipped('p', 'cutlass_t2'); expect(prog.equipped).toBe('cutlass_t2');
-    expect(host.spendItem('p', 'ammo_pistol', 3)).toBe(true); expect(spent).toEqual([[{ item: 'ammo_pistol', qty: 3 }]]);
+    expect(host.spendItem('p', 'bandage', 3)).toBe(true); expect(spent).toEqual([[{ item: 'bandage', qty: 3 }]]);
     sw.respawnIn = 5; expect(host.getCombatant('p')?.alive).toBe(false);
   });
 });

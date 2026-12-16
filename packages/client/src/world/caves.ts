@@ -5,14 +5,14 @@
 //    (rock-geometry.ts) under the procedural rock texture (surface-detail.ts), stalactite fangs and roots at the lip, ferns.
 //  * INSIDE: the interior (a detached space, see shared caves.ts) is built from the shared depth / floor / roof functions the
 //    server walks on: one finely displaced, textured rock shell with strata and flowstone, real speleothems (stalactites,
-//    stalagmites, columns), wall boulders and rubble, pools with rims, lanterns, chests, the sword, bats and crabs.
+//    stalagmites, columns), wall boulders and rubble, pools with rims, lanterns, chests, the sword.
 //    Built lazily the first time you go in, and shown only while you are in it: the rest of the world is hidden and the
 //    lighting (fog, a torch that follows you, a daylight glow at the mouth) is set for a cave that stays readable.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import {
-  ALTAR_CAVE_ID, MOONFANG_CAVE_ID, ECHO_HOLLOW_ID, allCaves, caveAt, caveDepth, caveFloorY, caveRoofY, creaturePose, groundY, hash, laneDist, noise2,
-  type CaveContainer, type CaveCreature, type CaveDef,
+  ALTAR_CAVE_ID, MOONFANG_CAVE_ID, ECHO_HOLLOW_ID, allCaves, caveAt, caveDepth, caveFloorY, caveRoofY, groundY, hash, laneDist, noise2,
+  type CaveContainer, type CaveDef,
 } from '@ahoy/shared';
 import { getQuestWorld } from './quest-world';
 import { ROCK_STYLES, fbm3, realisticRock } from './rock-geometry';
@@ -29,7 +29,6 @@ import type { Quality } from '../state/store';
 import { EmpressView } from './empress-view';
 import { GorgathView } from './gorgath-view';
 import { MoonfangView } from './moonfang-view';
-import { createCaveBat, createCaveCrab, type CaveRig } from './animal-cave';
 
 const sm = (a: number, b: number, v: number): number => THREE.MathUtils.smoothstep(v, a, b);
 const TORCH_COLOR = 0xffc98a;
@@ -45,7 +44,6 @@ function glowTexture(): THREE.CanvasTexture {
 interface Interior {
   cave: CaveDef; group: THREE.Group;
   chests: { c: CaveContainer; root: THREE.Object3D; lid?: THREE.Object3D; glint?: THREE.Sprite; sword?: boolean; coins?: THREE.Object3D }[];
-  creatures: { c: CaveCreature; root: THREE.Group; wings?: THREE.Object3D[]; flee: THREE.Vector2; legs?: THREE.Object3D[]; rig?: CaveRig }[];
   water: THREE.Mesh | null; lanterns: THREE.Vector3[]; glows: THREE.Sprite[];
   /** The boss-arena dressing (caves with a `cave.arena`; see cave-arena.ts). */
   arena?: ArenaDressing | AltarDressing; empress?: EmpressView; gorgath?: GorgathView; moonfang?: MoonfangView;
@@ -250,7 +248,7 @@ export class CaveLayer {
     const steps: (() => boolean | void)[] = [() => this.buildShell(it), () => this.buildFormations(it), () => this.buildDecor(it),
       () => this.buildTorches(it), () => this.buildExit(it), () => this.buildDetail(it), () => this.buildLandmarks(it)];
     if (it.cave.arena) steps.push(() => this.buildArena(it), () => this.buildBoss(it));   // BOSS HOOK: the boss views mount into `it.group` in buildBoss (their GLBs start loading before you arrive)
-    steps.push(() => this.buildContainers(it), () => this.buildCreatures(it));
+    steps.push(() => this.buildContainers(it));
     return steps;
   }
 
@@ -258,7 +256,7 @@ export class CaveLayer {
   private begin(c: CaveDef): Pending | null {
     if (this.interiors.has(c.id)) return this.pending.get(c.id) ?? null;
     const group = new THREE.Group(); group.name = `cave:${c.id}`; group.visible = false;
-    const it: Interior = { cave: c, group, chests: [], creatures: [], water: null, lanterns: [], glows: [] };
+    const it: Interior = { cave: c, group, chests: [], water: null, lanterns: [], glows: [] };
     this.inner.add(group); this.interiors.set(c.id, it);
     const p: Pending = { it, steps: this.stepsFor(it), i: 0 };
     this.pending.set(c.id, p);
@@ -636,19 +634,6 @@ export class CaveLayer {
     }
   }
 
-  /** One creature per call (each is a sculpted, jointed rig): returns true while there are more. */
-  private buildCreatures(it: Interior): boolean {
-    const cr = it.cave.creatures[it.creatures.length];
-    if (!cr) return false;
-    const root = new THREE.Group();
-    // Sculpted models shared with the island animals (world/animal-cave.ts): a fruit bat on finger-bone wings, a jointed crab.
-    const rig = cr.kind === 'bat' ? createCaveBat(cr.phase) : createCaveCrab(cr.phase);
-    root.add(rig.node);
-    it.creatures.push({ c: cr, root, flee: new THREE.Vector2(), rig });
-    it.group.add(root);
-    return it.creatures.length < it.cave.creatures.length;
-  }
-
   /** Free everything the layer built (interior dressing, entrance torches, lights, the fade overlay). */
   dispose(): void {
     for (const it of this.interiors.values()) { it.torches?.dispose(); it.exit?.dispose(); it.detail?.dispose(); it.landmarks?.dispose(); it.arena?.dispose?.(); it.empress?.dispose(); it.gorgath?.dispose(); it.moonfang?.dispose(); it.group.removeFromParent(); }
@@ -802,28 +787,6 @@ export class CaveLayer {
       if (ch.lid) ch.lid.rotation.x = open ? -1.9 : 0;
       if (ch.coins) ch.coins.visible = false;
       if (ch.glint) ch.glint.visible = !open;
-    }
-    for (const cr of it.creatures) {
-      const p = creaturePose(cr.c, f.t), y0 = caveFloorY(it.cave, p.x, p.z);
-      const dx = p.x - own.x, dz = p.z - own.z, d = Math.hypot(dx, dz) || 1;
-      const scare = cr.c.kind === 'bat' ? 7 : 3.4;
-      const target = d < scare ? (scare - d) * (cr.c.kind === 'bat' ? 0.9 : 0.55) : 0;
-      cr.flee.x += ((dx / d) * target - cr.flee.x) * Math.min(1, f.dt * 4); cr.flee.y += ((dz / d) * target - cr.flee.y) * Math.min(1, f.dt * 4);
-      let x = p.x + cr.flee.x, z = p.z + cr.flee.y;
-      const q = caveDepth(it.cave, x, z).d < 0.6 ? { x: p.x, z: p.z } : { x, z };
-      x = q.x; z = q.z;
-      const scared = target > 0.4;
-      if (cr.c.kind === 'bat') {
-        const lift = p.lift + (scared ? 0.5 : 0), fy = caveFloorY(it.cave, x, z), ry = caveRoofY(it.cave, x, z);
-        cr.root.position.set(x, Math.min(ry - 0.35, fy + lift), z);
-        cr.root.rotation.y = p.heading;
-        cr.rig!.pose(f.t, true, scared, cr.c.phase);
-      } else {
-        cr.root.position.set(x, caveFloorY(it.cave, x, z) + (caveFloorY(it.cave, x, z) < y0 ? 0 : 0), z);
-        cr.root.rotation.y = scared ? Math.atan2(dx, dz) : p.heading;
-        const moving = p.moving || scared;
-        cr.rig!.pose(f.t, moving, scared, cr.c.phase);
-      }
     }
   }
 }

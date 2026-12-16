@@ -78,41 +78,33 @@ describe('market and mooring weather', () => {
 });
 
 describe('animals through the day and the weather', () => {
-  it('has chickens roost at night, crabs come out after dark, gulls leave in storms and at night, the dog keep watch', () => {
+  it('has chickens roost at night and the wolf hunt at night', () => {
     expect(animalMood('chicken', sky(NOON, 'clear')).awake).toBe(true);
     expect(animalMood('chicken', sky(MIDNIGHT, 'clear')).awake).toBe(false);
-    expect(animalMood('crab', sky(MIDNIGHT, 'clear')).awake).toBe(true);
-    expect(animalMood('crab', sky(NOON, 'clear')).awake).toBe(false);
-    expect(animalMood('seagull', sky(NOON, 'clear')).present).toBe(true);
-    expect(animalMood('seagull', sky(MIDNIGHT, 'clear')).present).toBe(false);
-    expect(animalMood('seagull', sky(NOON, 'storm')).present).toBe(false);
-    expect(animalMood('dog', sky(MIDNIGHT, 'clear')).awake).toBe(true);
-    expect(animalMood('goat', sky(NOON, 'rain')).shelter).toBe(true);
-    expect(animalMood('goat', sky(NOON, 'clear')).shelter).toBe(false);
+    expect(animalMood('wolf', sky(MIDNIGHT, 'clear')).awake).toBe(true);
+    expect(animalMood('chicken', sky(NOON, 'rain')).shelter).toBe(true);
+    expect(animalMood('chicken', sky(NOON, 'clear')).shelter).toBe(false);
   });
-  it('sleeping and sheltering animals stand still on clear ground, and gulls are filtered out at night', () => {
+  it('sleeping and sheltering animals stand still on clear ground', () => {
     for (const i of ISLANDS) for (const h of islandHomes(i)) {
       for (const a of [sky(MIDNIGHT, 'clear'), sky(NOON, 'storm'), sky(DUSK, 'rain')]) {
         const x = animalAt(h, 123.4, a), y = animalAt(h, 987.6, a);
-        if (x.hidden) { expect(['seagull', 'pelican', 'huntress']).toContain(h.species); continue; } // the dusk huntress is not there by day
+        if (x.hidden) { expect(['huntress']).toContain(h.species); continue; } // the dusk huntress is not there by day
         if (x.asleep || x.sheltering) {
           expect(x.state).toBe('idle');
           expect([x.x, x.z]).toEqual([y.x, y.z]);
-          if (!ANIMALS[h.species].flies) { expect(landAt(x.x, x.z)?.id, `${h.id}`).toBe(i.id); expect(pushOutOfStructures(x.x, x.z, 0.3).blocked, h.id).toBe(false); expect(x.y).toBeCloseTo(groundY(x.x, x.z), 5); }
+          { expect(landAt(x.x, x.z)?.id, `${h.id}`).toBe(i.id); expect(pushOutOfStructures(x.x, x.z, 0.3).blocked, h.id).toBe(false); expect(x.y).toBeCloseTo(groundY(x.x, x.z), 5); }
         }
       }
     }
     const v = villageOf('lone_palm')!;
     const night = animalsNear(v.x, v.z, 10, 200, sky(MIDNIGHT, 'clear'));
-    expect(night.some(a => a.species === 'seagull')).toBe(false);
-    expect(night.some(a => a.species === 'dog')).toBe(true);
-    const day = animalsNear(v.x, v.z, 10, 200, sky(NOON, 'clear'));
-    expect(day.some(a => a.species === 'seagull')).toBe(true);
+    expect(night.length).toBeGreaterThan(0);
   });
   it('is unchanged when no atmosphere is given', () => {
     const h = islandHomes(ISLANDS[0])[0];
     expect(animalAt(h, 50)).toEqual(animalAt(h, 50, undefined));
-    expect(ANIMAL_IDS.length).toBe(29);
+    expect(ANIMAL_IDS.length).toBe(9); 
     expect(atmosphereAt(MS).time).toBe(MS);
   });
 });

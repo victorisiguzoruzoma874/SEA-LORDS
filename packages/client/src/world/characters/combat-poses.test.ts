@@ -4,7 +4,7 @@ import { createCharacter } from './index';
 import { HOLD_U, POSES, POSE_LOOP, PoseState, type PoseCtx } from './poses';
 import { BUILD_DIMS, Y } from './rig';
 
-const COMBAT: Pose[] = ['guard', 'parry', 'slash', 'stab', 'lunge', 'aim', 'shoot', 'reload', 'stagger', 'fall'];
+const COMBAT: Pose[] = ['guard', 'parry', 'slash', 'stab', 'lunge', 'stagger', 'fall'];
 const ctx = (v: 0 | 1 | 2, weapon?: PoseCtx['weapon']): PoseCtx => ({ d: BUILD_DIMS[v], variant: v, role: 'crew', T: 0, weapon });
 function snap(P: PoseState): number[] {
   const out: number[] = [...P.hipsPos.toArray(), P.hips.x, P.hips.y, P.hips.z, P.spine.x, P.spine.y, P.spine.z, P.chest.x, P.chest.y, P.chest.z, P.head.x, P.head.y, P.head.z];
@@ -22,7 +22,7 @@ describe('combat poses', () => {
       expect(snap(at(pose, i / 60, v)).every(Number.isFinite), `${pose} v${v} u${i}`).toBe(true);
     }
   });
-  it.each(['slash', 'stab', 'lunge', 'shoot', 'reload', 'stagger', 'parry'] as Pose[])('%s starts and ends in a stance close enough to chain (no pop)', (pose) => {
+  it.each(['slash', 'stab', 'lunge', 'stagger', 'parry'] as Pose[])('%s starts and ends in a stance close enough to chain (no pop)', (pose) => {
     const a = snap(at(pose, 0)), b = snap(at(pose, 0.999));
     expect(dist(a, b), pose).toBeLessThan(0.08);
   });
@@ -43,21 +43,9 @@ describe('combat poses', () => {
     expect(at('lunge', 0.34).hipsPos.z).toBeGreaterThan(at('stab', 0.34).hipsPos.z + 0.15);
     expect(at('stab', 0.34).armR.target.z).toBeGreaterThan(at('stab', 0.18).armR.target.z + 0.4);
   });
-  it('the shot kicks the muzzle up and the body back, then recovers', () => {
-    const pre = at('shoot', 0), kick = at('shoot', 0.1), late = at('shoot', 0.9);
-    expect(kick.propDir.y).toBeGreaterThan(pre.propDir.y + 0.3);
-    expect(kick.spine.x).toBeLessThan(pre.spine.x - 0.1);
-    expect(Math.abs(late.propDir.y - pre.propDir.y)).toBeLessThan(0.1);
-  });
-  it('reload lowers the pistol and brings the free hand to it', () => {
-    const aim = at('aim', 0), mid = at('reload', 0.5);
-    expect(mid.armR.target.y).toBeLessThan(aim.armR.target.y - 0.3);
-    expect(mid.armL.ik).toBe(true);
-  });
   it('holds the right weapon: default per pose, ctx.weapon overrides', () => {
     expect(at('slash', 0.3).propR).toBe('cutlass');
     expect(at('stab', 0.3).propR).toBe('dagger');
-    expect(at('aim', 0).propR).toBe('pistol');
     expect(at('slash', 0.3, 1, 'dagger').propR).toBe('dagger');
   });
   it('guard keeps the blade up and across the body', () => {
@@ -95,7 +83,7 @@ describe('Character.play (one-shot clips)', () => {
   });
   it('replaying the same clip restarts it; bad durations are tolerated', () => {
     const c = mk(); c.update(0.016, 0); c.play('slash', 0.4); c.update(0.2, 0.2); c.play('slash', 0.4); expect(c.playing()).toBe('slash');
-    c.play('shoot', NaN); expect(c.playing()).toBe('shoot'); c.setWeapon('pistol'); c.update(0.1, 1); c.dispose();
+    c.play('slash', NaN); expect(c.playing()).toBe('slash'); c.setWeapon('dagger'); c.update(0.1, 1); c.dispose();
   });
 });
 
@@ -108,7 +96,5 @@ describe('animation keyframes agree with the shared impact constants', () => {
     expect(cut[0]).toBeCloseTo(IMPACT_U.slash, 5);
     const thrust = STAB_KEYS.reduce((a, k) => (k[3] > a[3] ? k : a));
     expect(thrust[0]).toBeCloseTo(IMPACT_U.stab, 5); expect(IMPACT_U.lunge).toBe(IMPACT_U.stab);
-    // The shot breaks at the very start of its clip: recoil is already rising by u = 0.1.
-    expect(at('shoot', 0.1).propDir.y).toBeGreaterThan(at('shoot', 0).propDir.y + 0.3);
   });
 });

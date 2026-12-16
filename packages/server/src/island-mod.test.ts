@@ -126,7 +126,7 @@ describe('IslandMod wiring', () => {
       const t = setup(); t.goAshore(-380, -120);
       t.send({ t: 'isl_buy', merchantId: 'merch_saltborn', item: 'dagger_t1', qty: 1 });
       t.send({ t: 'isl_buy', merchantId: 'merch_saltborn', item: 'cutlass_t1', qty: 1 });
-      t.send({ t: 'combat_switch', seq: 1, weapon: 'deagle_t1' });
+      t.send({ t: 'combat_switch', seq: 1, weapon: 'cutlass_t2' });
       expect(t.last('combat_result')).toMatchObject({ ok: false, reason: 'locked' });
       t.send({ t: 'combat_switch', seq: 2, weapon: 'dagger_t1' });
       expect(t.last('combat_result')).toMatchObject({ ok: true, weapon: 'dagger_t1' });
@@ -140,7 +140,7 @@ describe('IslandMod wiring', () => {
     });
     it('a restored profile whose equipped weapon is no longer owned falls back safely', () => {
       const t = setup();
-      t.game.land.progress(t.pid).equipped = 'deagle_t1';
+      t.game.land.progress(t.pid).equipped = 'cutlass_t2';
       t.game.island.onJoin(t.game.players.get(t.pid)!);
       expect(t.game.land.progress(t.pid).equipped).toBeUndefined();
     });

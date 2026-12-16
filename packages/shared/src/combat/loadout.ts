@@ -11,7 +11,7 @@ import { SALTBORN_NPCS } from '../saltborn/npcs.js';
 import { WEAPONS } from './weapons.js';
 
 /** Equipment slot order and labels (one slot per weapon family the game supports). */
-export const SLOT_LABEL: Record<WeaponSlotFamily, string> = { dagger: 'Dagger', cutlass: 'Cutlass', deagle: 'Pistol', sword: 'Sword', rifle: 'Rifle', fists: 'Fists' };
+export const SLOT_LABEL: Record<WeaponSlotFamily, string> = { dagger: 'Dagger', cutlass: 'Cutlass', sword: 'Sword', fists: 'Fists' };
 
 /** Best tier of a family the player owns: the recorded tier, or the best `${family}_t${n}` item held. 0 = none. */
 export function ownedTier(p: Pick<LandProgress, 'weaponTiers' | 'items'>, family: WeaponFamily): number {
@@ -35,9 +35,19 @@ export const ownedFound = (p: Pick<LandProgress, 'items'>): WeaponId[] => FOUND_
  *  - weaponTiers raised to the best weapon item held,
  *  - `equipped` cleared when it is not actually owned (so combat falls back to the starter, never to a weapon you lack).
  */
+/** Guns no longer exist: ids a save made before their removal may still hold (pistol tiers, the Old Rifle, pistol rounds). */
+const REMOVED_GUN_ITEM = /^(deagle_t[1-4]|recipe_deagle_t[1-4]|old_rifle|ammo_pistol(_piercing|_shrapnel)?)$/;
+
 export function normalizeWeapons(p: LandProgress): LandProgress {
   let items = p.items, tiers = p.weaponTiers, equipped = p.equipped;
-  for (const [id, qty] of Object.entries(p.items)) {
+  for (const id of Object.keys(p.items)) {
+    if (!REMOVED_GUN_ITEM.test(id)) continue;
+    if (items === p.items) items = { ...p.items };
+    delete items[id];
+  }
+  if ('deagle' in tiers) { const { deagle: _gone, ...rest } = tiers as Record<string, unknown>; tiers = rest as typeof tiers; }
+  if (equipped && /^(deagle_t[1-4]|old_rifle)$/.test(equipped)) equipped = undefined;
+  for (const [id, qty] of Object.entries(items)) {
     if ((weaponTierOf(id) === undefined && !isFoundWeapon(id)) || qty <= 1) continue;
     if (items === p.items) items = { ...p.items };
     items[id] = 1;
@@ -55,16 +65,15 @@ export function normalizeWeapons(p: LandProgress): LandProgress {
   return out;
 }
 
-/** Default gear: every player starts with the Old Rusty Sword, the Old Rifle and a few rounds, equipped = the sword. Granted once
+/** Default gear: every player starts with the Old Rusty Sword, equipped. Granted once
  *  (marked in claimedRewards) so a weapon lost or traded away later is never re-granted; existing saves get it on first load. */
 export const STARTER_GEAR_KEY = 'starter_gear_v1';
-export const STARTER_GEAR = { weapons: ['old_rusty_sword', 'old_rifle'] as const, ammo: { item: 'ammo_pistol', qty: 18 }, equipped: 'old_rusty_sword' } as const;
+export const STARTER_GEAR = { weapons: ['old_rusty_sword'] as const, equipped: 'old_rusty_sword' } as const;
 /** Pure and idempotent: returns the same object once the mark is present. Never lowers or duplicates anything the player holds. */
 export function withStarterGear(p: LandProgress): LandProgress {
   if (p.claimedRewards.includes(STARTER_GEAR_KEY)) return p;
   const items = { ...p.items };
   for (const w of STARTER_GEAR.weapons) if ((items[w] ?? 0) < 1) items[w] = 1;
-  if ((items[STARTER_GEAR.ammo.item] ?? 0) < 1) items[STARTER_GEAR.ammo.item] = STARTER_GEAR.ammo.qty;
   const out: LandProgress = { ...p, items, claimedRewards: [...p.claimedRewards, STARTER_GEAR_KEY] };
   if (!out.equipped) out.equipped = STARTER_GEAR.equipped;
   return normalizeWeapons(out);

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { CombatIntent, WeaponFamily } from '@ahoy/shared';
 import { CombatController, SHEATHE_AFTER_SEC, type CombatPorts } from './combat-input';
 
-function rig(tiers: Partial<Record<WeaponFamily, number>> = { cutlass: 1, dagger: 1, deagle: 1 }, saved?: string) {
+function rig(tiers: Partial<Record<WeaponFamily, number>> = { cutlass: 1, dagger: 1 }, saved?: string) {
   const sent: CombatIntent[] = [], drawn: boolean[] = [], cleared: number[] = [], equip: number[] = [];
   let active = true;
   const ports: CombatPorts = {
@@ -54,7 +54,7 @@ describe('draw / sheathe tied to combat state', () => {
 });
 
 describe('a sheathed weapon stays sheathed until the fight button, the attack key or X', () => {
-  it('a mouse click, a guard press or a reload press does not draw it; the attack key and the button do', () => {
+  it('a mouse click, or a guard press does not draw it; the attack key and the button do', () => {
     const r = rig(); r.c.switchTo('cutlass_t1'); r.sent.length = 0;
     expect(r.c.pointer(0, true)).toBe(true); r.c.pointer(0, false); expect(r.c.drawn).toBe(false); expect(r.sent).toEqual([]);
     r.c.pointer(2, true); r.c.pointer(2, false); expect(r.c.drawn).toBe(false); expect(r.sent).toEqual([]);
@@ -65,16 +65,16 @@ describe('a sheathed weapon stays sheathed until the fight button, the attack ke
 
 describe('saved loadout', () => {
   it('after a reconnect the saved equipped weapon is restored instead of the first owned', () => {
-    const r = rig({ cutlass: 1, dagger: 1, deagle: 1 }, 'deagle_t1');
-    expect(r.c.weapon).toBe('deagle_t1'); expect(r.sent[0]).toMatchObject({ t: 'combat_switch', weapon: 'deagle_t1' });
+    const r = rig({ cutlass: 1, dagger: 1 }, 'cutlass_t1');
+    expect(r.c.weapon).toBe('cutlass_t1'); expect(r.sent[0]).toMatchObject({ t: 'combat_switch', weapon: 'cutlass_t1' });
   });
   it('an equipped weapon the player does not own is ignored', () => {
-    expect(rig({ dagger: 1 }, 'deagle_t1').c.weapon).toBe('dagger_t1');
+    expect(rig({ dagger: 1 }, 'cutlass_t1').c.weapon).toBe('dagger_t1');
   });
   it('equipping through the controller sends a server-validated switch and swaps nothing else', () => {
     const r = rig(); r.sent.length = 0; r.c.switchTo('cutlass_t1');
     expect(r.sent).toEqual([expect.objectContaining({ t: 'combat_switch', weapon: 'cutlass_t1' })]);
-    expect(r.c.owned()).toEqual(['dagger_t1', 'cutlass_t1', 'deagle_t1']);   // nothing deleted or duplicated
+    expect(r.c.owned()).toEqual(['dagger_t1', 'cutlass_t1']);   // nothing deleted or duplicated
   });
   it('the server refusing a switch (locked) drops the weapon rather than pretending', () => {
     const r = rig(); const sw = r.sent.at(-1)!;

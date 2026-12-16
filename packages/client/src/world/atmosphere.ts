@@ -21,7 +21,6 @@ import {
 import type { Quality, Store } from '../state/store';
 import { applyNightFloor, gradeWeather, lookAt, newLook, overcastOf, type AtmoFrame } from './atmosphere-look';
 import { Backdrop } from './backdrop';
-import { Birds } from './birds';
 import { Clouds } from './clouds';
 import type { Ocean } from './ocean';
 import type { Sky } from './sky';
@@ -30,7 +29,7 @@ import { setWaveScale } from './waves';
 import { LightningBolt, Rain } from './weatherfx';
 
 interface QualityPlan {
-  rain: number; clouds: number; birdsHarbor: number; birdsShip: number;
+  rain: number; clouds: number;
   deck: boolean; oceanWeather: boolean; bolt: boolean; backdrop: boolean;
   /** Minimum seconds between environment-map refreshes. */
   envEvery: number;
@@ -38,11 +37,11 @@ interface QualityPlan {
 
 /** Low = colours + fog only (sky band clouds); medium adds nearly-free extras; high everything. */
 export const ATMOSPHERE_QUALITY: Record<Quality, QualityPlan> = {
-  // Weather, clouds, birds and the backdrop are the same on every level (fairness: quality never changes what is in the
+  // Weather, clouds and the backdrop are the same on every level (fairness: quality never changes what is in the
   // world, incl. how far a storm lets you see). Only the environment-map refresh cadence is cheaper on low/medium.
-  low: { rain: 6000, clouds: 56, birdsHarbor: 9, birdsShip: 9, deck: true, oceanWeather: true, bolt: true, backdrop: true, envEvery: 60 },
-  medium: { rain: 6000, clouds: 56, birdsHarbor: 9, birdsShip: 9, deck: true, oceanWeather: true, bolt: true, backdrop: true, envEvery: 30 },
-  high: { rain: 6000, clouds: 56, birdsHarbor: 9, birdsShip: 9, deck: true, oceanWeather: true, bolt: true, backdrop: true, envEvery: 4 },
+  low: { rain: 6000, clouds: 56, deck: true, oceanWeather: true, bolt: true, backdrop: true, envEvery: 60 },
+  medium: { rain: 6000, clouds: 56, deck: true, oceanWeather: true, bolt: true, backdrop: true, envEvery: 30 },
+  high: { rain: 6000, clouds: 56, deck: true, oceanWeather: true, bolt: true, backdrop: true, envEvery: 4 },
 };
 
 export interface AtmosphereOverride {
@@ -137,7 +136,6 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
   const rain = new Rain(scene, ATMOSPHERE_QUALITY.high.rain);
   const bolt = new LightningBolt(scene);
   const clouds = new Clouds(scene, ATMOSPHERE_QUALITY.high.clouds);
-  const birds = new Birds(scene, 4 * ATMOSPHERE_QUALITY.high.birdsHarbor + ATMOSPHERE_QUALITY.high.birdsShip);
   const backdrop = new Backdrop(scene);
 
   // ── clock: shared server time (snapshot serverTime at sea, Date.now() + last known offset in the lobby) ──
@@ -168,7 +166,6 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
     plan = ATMOSPHERE_QUALITY[q] ?? ATMOSPHERE_QUALITY.high;
     rain.setMax(plan.rain);
     clouds.setMax(plan.clouds);
-    birds.setCounts(plan.birdsHarbor, plan.birdsShip);
     bolt.enabled = plan.bolt;
     backdrop.enabled = plan.backdrop;
     sky?.setDetail(plan.deck);
@@ -188,8 +185,6 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
   const layers: CloudLayers = cloudLayers({ cloudCover: 0, rain: 0, storm: 0 });
   const moonInfo = { phase: 0.5, illumination: 1, keyScale: 0, share: 0 };
   const foamBase = new THREE.Color('#f4efe6');
-  const harborCentres: { x: number; z: number }[] = [];
-  let harborSig = '';
   let wave = 1;
   let windU = 0, windV = 0;
   let envDue = true, envAt = -1e9;
@@ -203,16 +198,6 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
   const frame: AtmoFrame = {
     dt: 0, t: 0, camera: null as unknown as THREE.PerspectiveCamera, state: null as unknown as AtmosphereState, look, focus,
     flash: 0, keyDir, keyColor, ambient, fogColor, windX: 0, windZ: 0,
-  };
-
-  const updateHarbors = () => {
-    const list = store.harbors.length ? store.harbors : FACTION_IDS.map((f) => ({ faction: f, ...HARBOR_POSITIONS[f], radius: HARBOR_RADIUS }));
-    const sig = list.map((h) => `${h.x},${h.z},${h.radius}`).join('|');
-    if (sig === harborSig) return;
-    harborSig = sig;
-    harborCentres.length = 0;
-    // The lighthouse island sits just outside the harbor ring, toward the world corner (props.ts HarborVisual).
-    for (const h of list) { const l = Math.hypot(h.x, h.z) || 1; harborCentres.push({ x: h.x + (h.x / l) * (h.radius + 30), z: h.z + (h.z / l) * (h.radius + 30) }); }
   };
 
   const api = {
@@ -236,7 +221,7 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
   (window as unknown as { __ahoyAtmo?: typeof api }).__ahoyAtmo = api;
 
   const setOwnVisible = (v: boolean) => {
-    for (const o of [rain.mesh, bolt.mesh, clouds.mesh, birds.mesh, backdrop.mesh, backdrop.lights]) o.visible = v && o.visible;
+    for (const o of [rain.mesh, bolt.mesh, clouds.mesh, backdrop.mesh, backdrop.lights]) o.visible = v && o.visible;
   };
 
   return {
@@ -251,7 +236,7 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
     dispose(): void {
       if (sky && ocean && defaults) restoreDefaults(scene, sky, ocean, defaults);
       setWaveScale(1);
-      rain.dispose(); bolt.dispose(); clouds.dispose(); birds.dispose(); backdrop.dispose();
+      rain.dispose(); bolt.dispose(); clouds.dispose(); backdrop.dispose();
       const w = window as unknown as { __ahoyAtmo?: unknown };
       if (w.__ahoyAtmo === api) delete w.__ahoyAtmo;
     },
@@ -418,12 +403,10 @@ export function createAtmosphere(scene: THREE.Scene, renderer: THREE.WebGLRender
       else focus.set(camera.position.x + fwd.x * 60, 0, camera.position.z + fwd.z * 60);
       focus.y = 0;
       frame.dt = dt; frame.t = t; frame.camera = camera; frame.state = st; frame.flash = flash;
-      updateHarbors();
       rain.update(frame);
       bolt.update(frame, lightning);
       clouds.strength = sky.cloudSteps > 0 ? 0.3 : 1;
       clouds.update(frame, sunDir, sunVis);
-      birds.update(frame, harborCentres);
       backdrop.update(frame);
     }
   }

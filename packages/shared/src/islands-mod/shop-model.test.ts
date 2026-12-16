@@ -20,10 +20,10 @@ describe('shop view model', () => {
     expect(r[r.length - 1].state).toBe('protected');
   });
   it('upgrade rows follow the server rules: recipe, materials, smith ceiling', () => {
-    const base = snap({ weaponTiers: { cutlass: 1, deagle: 4 }, items: { scrap_iron: 4 } });
-    const [cut, dea] = upgradeRows(base, facts);
+    const base = snap({ weaponTiers: { cutlass: 1, dagger: 4 }, items: { scrap_iron: 4 } });
+    const [dag, cut] = upgradeRows(base, facts);
     expect(cut).toMatchObject({ to: 'cutlass_t2', canUpgrade: false, why: 'missing recipe' });
-    expect(dea).toMatchObject({ to: null, why: 'Fully upgraded' });
+    expect(dag).toMatchObject({ to: null, why: 'Fully upgraded' });
     const ready = upgradeRows(snap({ weaponTiers: { cutlass: 1 }, items: { scrap_iron: 4, recipe_cutlass_t2: 1 } }), facts)[0];
     expect(ready.canUpgrade).toBe(true);
     expect(ready.cost?.items[0]).toMatchObject({ item: 'scrap_iron', qty: 4, have: 4 });

@@ -75,15 +75,13 @@ describe('species geometry', () => {
       disposeAnimalModel(m);
     }
   });
-  it('gives the families their anatomy: legs with knees, eyes, wings with hands, claws with pincers, 8 crab legs', () => {
+  it('gives the families their anatomy: legs with knees, eyes, wings with hands', () => {
     const n = (sp: Parameters<typeof speciesSpec>[0], a: string) => speciesSpec(sp).parts.filter(p => p.anim === a).length;
-    for (const sp of ['dog', 'pig', 'goat', 'boar'] as const) { expect(n(sp, 'leg')).toBe(4); expect(n(sp, 'shin')).toBe(4); expect(n(sp, 'ear')).toBe(2); expect(n(sp, 'eyes')).toBe(1); }
-    for (const sp of ['seagull', 'pelican', 'parrot', 'flamingo', 'chicken', 'fruit_bat'] as const) { expect(n(sp, 'wing')).toBe(2); expect(n(sp, 'tip')).toBeGreaterThanOrEqual(2); }
-    expect(n('crab', 'leg')).toBe(8); expect(n('crab', 'shin')).toBe(8); expect(n('crab', 'claw')).toBe(2);
-    expect(n('iguana', 'leg')).toBe(4);
+    for (const sp of ['wolf'] as const) { expect(n(sp, 'leg')).toBe(4); expect(n(sp, 'shin')).toBe(4); expect(n(sp, 'eyes')).toBe(1); }
+    for (const sp of ['chicken'] as const) { expect(n(sp, 'wing')).toBe(2); expect(n(sp, 'tip')).toBeGreaterThanOrEqual(2); }
   });
   it('feet stand on the ground when at rest (legs reach y = 0)', () => {
-    for (const sp of ['dog', 'pig', 'goat', 'boar', 'chicken', 'flamingo', 'tortoise', 'iguana', 'monkey', 'crab'] as const) {
+    for (const sp of ['wolf', 'chicken'] as const) {
       const m = buildAnimalModel(sp); const box = new THREE.Box3();
       for (const { mesh } of m.parts) { mesh.geometry.computeBoundingBox(); box.union(mesh.geometry.boundingBox!.clone().translate(mesh.position)); }
       expect(Math.abs(box.min.y), sp).toBeLessThan(0.03);
@@ -108,7 +106,7 @@ describe('animation never breaks the model', () => {
     }
   });
   it('legs keep the right phase relationships while walking: diagonal pairs match in a trot', () => {
-    const m = buildAnimalModel('dog');
+    const m = buildAnimalModel('wolf');
     animateModel(m, { t: 0, state: 'walk', seed: 0.2, near: 0, look: 0, stride: 0.23, move: 1 });
     const leg = (tag: string, side: number) => m.parts.find(p => p.spec.anim === 'leg' && p.spec.tag === tag && p.spec.side === side)!.mesh.rotation.x;
     expect(leg('fore', -1)).toBeCloseTo(leg('hind', 1), 6);
@@ -121,7 +119,7 @@ describe('animation never breaks the model', () => {
     disposeAnimalModel(m);
   });
   it('knees bend only while the foot is in the air, and the lower leg follows the upper', () => {
-    const m = buildAnimalModel('goat');
+    const m = buildAnimalModel('wolf');
     const shin = m.parts.find(p => p.spec.anim === 'shin')!, up = m.parts[shin.spec.attach!.to];
     let bent = 0, straight = 0;
     for (let i = 0; i < 40; i++) {
@@ -133,21 +131,8 @@ describe('animation never breaks the model', () => {
     expect(bent).toBeGreaterThan(3); expect(straight).toBeGreaterThan(10);
     disposeAnimalModel(m);
   });
-  it('folds wings on the ground and spreads them in flight; a bat roosts upside down', () => {
-    const g = buildAnimalModel('seagull');
-    animateModel(g, { t: 1, state: 'idle', seed: 0.2, near: 0, look: 0 });
-    const w = g.parts.find(p => p.spec.anim === 'wing')!;
-    expect(Math.abs(w.mesh.rotation.y)).toBeGreaterThan(1.2);   // swept back along the body
-    animateModel(g, { t: 1, state: 'fly', seed: 0.2, near: 0, look: 0 });
-    expect(Math.abs(w.mesh.rotation.y)).toBeLessThan(0.3);
-    const b = buildAnimalModel('fruit_bat');
-    animateModel(b, { t: 1, state: 'idle', seed: 0.2, near: 0, look: 0, rest: 1 });
-    expect(b.rig.rotation.x).toBeCloseTo(Math.PI);
-    animateModel(b, { t: 1, state: 'fly', seed: 0.2, near: 0, look: 0, rest: 0 });
-    expect(b.rig.rotation.x).toBe(0);
-  });
   it('tints every individual differently, deterministically', () => {
-    const a = buildAnimalModel('dog'), b = buildAnimalModel('dog');
+    const a = buildAnimalModel('wolf'), b = buildAnimalModel('wolf');
     tintModel(a, 0.1); tintModel(b, 0.8);
     const col = (m: typeof a) => [...m.mats.values()][0].color.toArray().join(',');
     expect(col(a)).not.toBe(col(b));
@@ -195,7 +180,7 @@ describe('layer extras', () => {
   const village = ISLANDS.find(i => i.id === 'lone_palm')!;
   it('tilts walkers to the ground within the cap and plants them at the shared height', () => {
     const scene = new THREE.Scene(), layer = new AnimalLayer(scene);
-    const home = islandHomes(village).find(h => h.species === 'dog')!;
+    const home = islandHomes(village).find(h => h.species === 'chicken')!;
     const a = animalAt(home, 0);
     for (let i = 0; i < 40; i++) layer.update({ t: i * 0.05, worldT: i * 0.05, focus: { x: a.x, z: a.z }, self: null, quality: 'high' });
     const group = scene.children.find(c => c.name === 'island-animals')!;
@@ -208,7 +193,7 @@ describe('layer extras', () => {
   });
   it('casts real shadows only for near animals on high, and frees its materials on dispose', () => {
     const scene = new THREE.Scene(), layer = new AnimalLayer(scene);
-    const home = islandHomes(village).find(h => h.species === 'dog')!, a = animalAt(home, 0);
+    const home = islandHomes(village).find(h => h.species === 'chicken')!, a = animalAt(home, 0);
     const run = (q: 'low' | 'high') => { for (let i = 0; i < 30; i++) layer.update({ t: i * 0.05, worldT: i * 0.05, focus: { x: a.x, z: a.z }, self: null, quality: q }); };
     const casting = () => { let n = 0; scene.traverse(o => { if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).castShadow && o.parent && o.parent.parent?.parent?.name === 'island-animals') n++; }); return n; };
     run('low'); expect(casting()).toBe(0);

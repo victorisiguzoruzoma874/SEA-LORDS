@@ -23,7 +23,7 @@ import type { Quality } from '../state/store';
 import { NpcLoco } from './characters/npc-loco';
 import { npcNowMs } from './npc-clock';
 import { atmosphereAt, crewDuty } from '@ahoy/shared';
-import { createCharacter, type Character, type Pose } from './characters';
+import { createCharacter, type Character, type CombatProp, type Pose } from './characters';
 import { createCrewCharacter } from './characters/model-character';
 import { referenceFor, useReferenceCast, type ReferenceId } from './characters/reference-cast';
 import { referenceForNpc } from './characters/archetypes';
@@ -44,6 +44,8 @@ export interface CrewSpec {
   station: CrewSlotKind;
   /** Pose once at the spot (default: the station's pose; idle/showcase → 'idle'). */
   pose?: Pose;
+  /** In a fight: the weapon in hand (a spear is 'harpoon'). The figure plays the captured combat clips with it. */
+  weapon?: CombatProp;
   /** Local player's own figure (gold highlight). */
   own?: boolean;
   /** Lower = shown first when the quality budget caps the figures on this ship. */
@@ -112,6 +114,12 @@ export class CrewBudget {
 
 // ───────── Crew lists ─────────
 
+/** A fighting hand's weapon and the pose that swings it: spear (about half) or sword, stable per figure. */
+export function fightKit(id: string): { weapon: CombatProp; pose: Pose } {
+  const spear = hashSeed(`${id}:arm`) % 2 === 0;
+  return spear ? { weapon: 'harpoon', pose: 'slash' } : { weapon: 'cutlass', pose: 'slash' };
+}
+
 /** Figures for a snapshot ship: its public crew list, or a generated smuggler crew for NPC ships. */
 export function shipCrewSpecs(s: ShipPublic, myPlayerId: string | null, ownAboard: boolean, ms: number = npcNowMs()): CrewSpec[] {
   const cap = SHIP_CLASSES[s.shipClass]?.crewCapacity ?? 3;
@@ -124,7 +132,10 @@ export function shipCrewSpecs(s: ShipPublic, myPlayerId: string | null, ownAboar
     for (let i = 0; i < n; i++) {
       const id = `${s.id}:s${i}`;
       // Their day aboard (shared/npc-life.ts crewDuty): the helm, then chores in turn, meals, a quiet night watch.
-      out.push({ id, look: npcLook(id, 'smuggler'), role: 'smuggler', owner: 'npc', station: crewDuty('smuggler', i, atmosphereAt(ms)), priority: i === 0 ? 2 : 4 });
+      const spec: CrewSpec = { id, look: npcLook(id, 'smuggler'), role: 'smuggler', owner: 'npc', station: crewDuty('smuggler', i, atmosphereAt(ms)), priority: i === 0 ? 2 : 4 };
+      // On alert (a fight, a swimmer, the alarm raised) the hands off the helm fight where they stand, each with a spear or a sword.
+      if (s.alert === 'alert' && spec.station !== 'helm') Object.assign(spec, fightKit(id));
+      out.push(spec);
     }
     return out;
   }
@@ -619,7 +630,7 @@ export class DeckCrew {
   /** Create the figure's character if needed. False = deferred (uncached geometry, per-frame build budget spent). */
   private ensureChar(f: Figure, quality: Quality): boolean {
     const own = isOwnFigure(f.spec);
-    const key = `${f.spec.look}|${f.spec.role}|${f.spec.owner}|${quality}|${own ? 1 : 0}`;
+    const key = `${f.spec.look}|${f.spec.role}|${f.spec.owner}|${quality}|${own ? 1 : 0}|${f.spec.weapon ?? ''}`;
     if (f.char && f.charKey === key) return true;
     const referenceId: ReferenceId | 'custom' = useReferenceCast() ? referenceForNpc(f.spec.role, f.spec.owner, f.spec.look, f.spec.id, own) : 'custom';
     const ref = referenceId === 'custom' ? undefined : referenceId;
@@ -628,7 +639,8 @@ export class DeckCrew {
       buildsThisFrame++;
     }
     f.releaseChar();
-    f.char = createCrewCharacter({ look: f.spec.look, role: f.spec.role, owner: f.spec.owner, quality, referenceId, own });
+    f.char = createCrewCharacter({ look: f.spec.look, role: f.spec.role, owner: f.spec.owner, quality, referenceId, own, mocapCombat: !!f.spec.weapon });
+    if (f.spec.weapon) { f.char.setWeapon(f.spec.weapon); f.char.setCarry(f.spec.weapon); f.char.setDrawn(true); }
     f.charKey = key;
     f.holder.add(f.char.root);
     return true;
@@ -679,6 +691,11 @@ export class DeckCrew {
       const pose: Pose = f.slot.overflow ? 'idle' : f.spec.pose ?? STATION_POSE[f.slot.kind];
       if (f.pose !== pose) { c.setPose(pose); f.pose = pose; }
     }
+    if (f.pose === 'helm') {
+      // The ship's real wheel in this figure's own space, so the hands land on its handles whatever the ship's size and where the helmsman stands.
+      const h = this.vis.helm, dx = -f.x, dz = h.z - f.z, sn = Math.sin(f.yaw), cs = Math.cos(f.yaw);
+      c.setHelmTurn?.(this.vis.wheelAngle, { x: dx * cs - dz * sn, y: h.y - f.y, z: dx * sn + dz * cs, r: h.r });
+    } else c.setHelmTurn?.(undefined); // the helmsman's hands follow the real wheel
     const moved = Math.hypot(f.x - px, f.z - pz);
     if (moved > 2.5) f.loco.reset();      // teleported (a new post, a snapshot jump): not a step
     else f.loco.apply(c, f.x, f.z, f.y, f.yaw, fr.dt > 0 ? moved / fr.dt : 0, fr.dt);

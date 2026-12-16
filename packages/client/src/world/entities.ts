@@ -35,6 +35,8 @@ const SNAP_DIST = 60; // m — larger jumps between snapshots are teleports (spa
 const MAX_PROJECTILES = 256;
 /** How fast (1/s) a hull's turn heel follows the turn rate. */
 const HEEL_RATE = 3.5;
+/** Helm wheel: the furthest it turns (rad), how much turn a ship's yaw rate (rad/s) shows when nobody steers it by hand, and how quickly it follows. */
+const WHEEL_MAX = 1.1, WHEEL_PER_RADS = 2.4, WHEEL_RATE = 5;
 /** Sabotage particle emitters only run for ships this close to the camera focus (m). */
 const SABOTAGE_FX_DIST = 520;
 
@@ -135,8 +137,6 @@ export class EntityManager implements EffectsLookup {
   sailOverride: number | null = null;
   /** Your on-foot walk intent this frame (input.ownWalkIntent), for local walk prediction in the swimmer layer. */
   ownWalk: { dx: number; dz: number; speed: number; sprint?: boolean; cargo?: number; hunger?: number } | null = null;
-  /** World angle your body should face while a gun is out and you stand still (combat-client aimFacing), so the muzzle points where the shot goes. */
-  ownFaceAim: number | null = null;
   private crewBudget = new CrewBudget();
   private budgetEntries: CrewBudgetEntry[] = [];
   /** v4 Phase C: the own body's predicted deck pose (world/onboard.ts), or null = place it from the snapshot. */
@@ -264,7 +264,6 @@ export class EntityManager implements EffectsLookup {
       ownWorking: !!sw && sw.phase === 'boarding' && !!sw.actionKey,
       instant: this.fresh,
       ownWalk: this.ownWalk,
-      ownFaceAim: this.ownFaceAim,
       ownLatest, ownLeadSec: age + ivSec,
     });
     this.sharks.update(snap.swimmers ?? [], id => this.swimmers.pos(id), dt, this.hulls());
@@ -353,10 +352,14 @@ export class EntityManager implements EffectsLookup {
     e.heelSm += (heelTarget - e.heelSm) * (1 - Math.exp(-dt * HEEL_RATE));
     const heel = e.heelSm;
 
+    // The wheel follows the helm: your own steering keys while you hold it, otherwise how fast the ship is actually turning.
+    const own = s.id === this.ownShipId;
+    const wheelTarget = Math.max(-WHEEL_MAX, Math.min(WHEEL_MAX, own && this.ownSteer !== null && !s.docked && !s.sinking ? this.ownSteer * WHEEL_MAX : angVel * WHEEL_PER_RADS));
+    vis.setWheel(vis.wheelAngle + (wheelTarget - vis.wheelAngle) * (1 - Math.exp(-dt * WHEEL_RATE)));
+
     // Fading in/out also sinks/raises the whole ship a few metres.
     vis.root.position.set(pose.x, -(1 - eased) * (2 + vis.length * 0.12), pose.z);
     vis.root.rotation.y = pose.heading;
-    const own = s.id === this.ownShipId;
     vis.setSail(s.sinking ? 0 : own && this.sailOverride !== null ? this.sailOverride : s.sail);
     vis.setHighlight(own);
     // v4: list toward the flooded side, inside animate()'s roll so body and deck crew stay in sync (outside the turn clamp).

@@ -32,10 +32,10 @@ export function slotCards(p: LandProgress, level: number, equippedNow: WeaponId 
   const view = equippedNow ? { ...p, equipped: equippedNow } : p;
   return loadoutSlots(view, { level }).map((s): SlotCard => {
     const w = s.weapon ? WEAPONS[s.weapon] : null;
-    const detail = w ? (w.kind === 'ranged' ? `Tier ${s.tier} · ${w.damage} dmg · ${w.magazine} rounds` : `Tier ${s.tier} · ${w.damage} dmg · reach ${w.reach} m`) : '';
+    const detail = w ? `Tier ${s.tier} · ${w.damage} dmg · reach ${w.reach} m` : '';
     const hint = s.state === 'empty'
       ? 'This slot is empty. Earn this weapon from a mission or buy it from a merchant:'
-      : s.state === 'locked' ? (s.family === 'sword' ? 'No merchant sells this. Explore the islands: an old blade lies out there waiting.' : s.family === 'rifle' ? 'No merchant sells this. It comes with the captain.' : 'No mission or merchant offers this weapon yet. It will appear here once one does.') : '';
+      : s.state === 'locked' ? (s.family === 'sword' ? 'No merchant sells this. Explore the islands: an old blade lies out there waiting.' : 'No mission or merchant offers this weapon yet. It will appear here once one does.') : '';
     return {
       family: s.family, label: s.label, state: s.state, badge: BADGE[s.state],
       title: s.name ?? 'Nothing equipped', detail, hint, sources: s.sources.map(sourceLine),

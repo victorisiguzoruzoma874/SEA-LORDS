@@ -27,10 +27,9 @@ describe('SlashFx', () => {
     expect(fx.active()).toBe(0); expect(mesh.visible).toBe(false);
     fx.dispose();
   });
-  it('ignores fists, guns and non-attack clips; falls back to the fan when no blade is visible', () => {
+  it('ignores fists and non-attack clips; falls back to the fan when no blade is visible', () => {
     const fx = new SlashFx('high'), f = fake();
     fx.start(f.ch, { ...W, family: 'fists' as never }, 0, { pose: 'stab', sec: 0.3 });
-    fx.start(f.ch, { ...W, kind: 'ranged' }, 0, { pose: 'shoot', sec: 0.3 });
     fx.start(f.ch, W, 0, { pose: 'parry', sec: 0.3 });
     expect(fx.active()).toBe(0);
     f.blade.visible = false; fx.start(f.ch, W, 1, { pose: 'slash', sec: 0.4 });

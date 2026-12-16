@@ -1,6 +1,6 @@
 // Sculpting toolkit for the island animals: lofted bodies (elliptical rings along a smooth path, with painted coat markings in
 // the vertex colours), eyes with a specular highlight, feather ribbons, bird wings (arm, coverts, secondaries and a primary
-// fan), bat membranes, hoofs, paws and toes. Plain indexed-then-flattened BufferGeometry (Node-safe) with attributes position,
+// fan), hoofs, paws and toes. Plain indexed-then-flattened BufferGeometry (Node-safe) with attributes position,
 // normal, color and uv. Nose points +Z, up is +Y, the animal's right is +X (all in the part's own joint-local frame).
 // The species themselves (which parts, where the joints are) live in animal-species.ts.
 import * as THREE from 'three';
@@ -293,48 +293,6 @@ export function wingHand(c: BuildCtx, w: WingStyle, side: number): THREE.BufferG
     for (let i = 0; i < (c.lod ? 3 : 5); i++) {
       const u = (i + 0.5) / (c.lod ? 3 : 5);
       feather(mb, [sx * w.hand * 0.8 * u, 0.004, -0.002], [sx * 0.1, 0, -1], w.chord * 0.3, w.hand / 5 * 1.4, -0.004, [0, 1, 0], w.cover, mixRGB(w.cover, w.primary, 0.5), w.shaftCol, 3);
-    }
-  });
-}
-
-// ───────── Bat wings ─────────
-
-/** Bat arm (shoulder to wrist) along +X: slim bones and the inner membrane (patagium) down to the body. */
-export function batArm(c: BuildCtx, arm: number, chord: number, fur: RGB, membrane: RGB, bone: RGB, side: number): THREE.BufferGeometry {
-  return make(mb => {
-    const sx = side;
-    loft(mb, [st(0, 0, 0, 0.014, 0.012), st(sx * arm * 0.5, 0.004, 0.0, 0.007, 0.006), st(sx * arm, 0, 0.0, 0.006, 0.006)], { sides: 5, color: coat(fur), capEnd: true, up: [0, 1, 0] });
-    // Membrane between the arm and the trailing edge (flat, double sided).
-    const cols = 5;
-    mb.grid(1, cols, (r, k) => {
-      const u = k / cols, x = sx * arm * u;
-      const z = r === 0 ? 0.002 : -chord * (0.8 - 0.25 * u) - 0.01 * Math.sin(u * Math.PI);
-      return { p: [x, -0.001 - 0.004 * r * u, z], c: mixRGB(membrane, shade(membrane, 0.8), r * 0.5), uv: [u * 3, r * 2] };
-    }, side < 0);
-    // A couple of forearm veins.
-    for (const f of [0.35, 0.7]) loft(mb, [st(sx * arm * f, 0.001, -0.002, 0.002, 0.002), st(sx * arm * (f + 0.1), 0.001, -chord * 0.55, 0.0016, 0.0016)], { sides: 3, color: () => bone, capEnd: true });
-  });
-}
-
-/** Bat hand: four long finger bones fanning from the wrist with scalloped membrane between them, along +X. */
-export function batHand(c: BuildCtx, hand: number, chord: number, membrane: RGB, bone: RGB, side: number): THREE.BufferGeometry {
-  return make(mb => {
-    const sx = side;
-    // Finger tips: thumb stays short (a small claw), the others fan out and back.
-    const tips: V3[] = [[sx * hand * 0.96, 0.0, chord * 0.35], [sx * hand * 0.82, 0, -chord * 0.35], [sx * hand * 0.52, 0, -chord * 0.8], [sx * hand * 0.2, 0, -chord * 1.0]];
-    tips.forEach((t, i) => {
-      loft(mb, [st(0, 0, 0, 0.005, 0.005), st(t[0] * 0.5, 0.001, t[2] * 0.5, 0.0035, 0.0035), st(t[0], 0, t[2], 0.0018, 0.0018)], { sides: c.lod ? 3 : 4, color: () => bone, capEnd: true });
-      if (i === 0) mb.ellipsoid(t[0], 0, t[2] + 0.004, 0.003, 0.003, 0.008, rgb('#1d1613'), undefined, undefined, 4);
-    });
-    // Scalloped membranes between neighbouring fingers: the free edge between two finger tips is pulled in toward the wrist.
-    for (let i = 1; i < tips.length; i++) {
-      const a = tips[i - 1], b = tips[i], seg = c.lod ? 2 : 4;
-      mb.grid(seg, 2, (r, k) => {
-        const u = r / seg;
-        const px = k === 0 ? a[0] : k === 2 ? b[0] : (a[0] + b[0]) / 2, pz = k === 0 ? a[2] : k === 2 ? b[2] : (a[2] + b[2]) / 2;
-        const pull = k === 1 ? 1 - 0.24 * u * u * u : 1;
-        return { p: [px * u * pull, -0.0006, pz * u * pull], c: shade(membrane, 0.82 + 0.18 * (1 - u)), uv: [k * 0.5, u * 2] };
-      }, side < 0);
     }
   });
 }

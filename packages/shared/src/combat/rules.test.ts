@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ENEMIES } from './enemies.js';
 import {
   COMBAT, applyStagger, applyStatus, bearing, canSee, inMeleeArc, makeRng, newDefender, newEnemyAi, newStamina, newWeaponState,
-  resolveHit, setGuard, spendStamina, stepDefender, stepEnemy, stepStamina, stepStatuses, stepWeapon, tryAttack, tryGuard, tryReload, weaponHit,
+  resolveHit, setGuard, spendStamina, stepDefender, stepEnemy, stepStamina, stepStatuses, stepWeapon, tryAttack, tryGuard, weaponHit,
 } from './rules.js';
 import { WEAPONS } from './weapons.js';
 
@@ -37,19 +37,7 @@ describe('weapon attacks', () => {
     tryAttack(ws, w, me); stepWeapon(ws, w, 5);
     expect(tryAttack(ws, w, me)).toEqual({ ok: true, comboIndex: 0 });
   });
-  it('deagle: ammo, empty, reload, recovery', () => {
-    const w = WEAPONS.deagle_t1, ws = newWeaponState(w, 10), me = newDefender({ maxHp: 100 });
-    for (let i = 0; i < w.magazine; i++) { expect(tryAttack(ws, w, me).ok).toBe(true); stepWeapon(ws, w, 5); }
-    expect(tryAttack(ws, w, me)).toEqual({ ok: false, reason: 'empty' });
-    expect(tryReload(ws, w, me)).toBe(true);
-    expect(tryAttack(ws, w, me)).toEqual({ ok: false, reason: 'reloading' });
-    stepWeapon(ws, w, w.reloadSec + 0.01);
-    expect(ws.mag).toBe(7); expect(ws.reserve).toBe(3);
-    tryAttack(ws, w, me); expect(tryAttack(ws, w, me)).toEqual({ ok: false, reason: 'recovering' });
-    expect(tryReload(newWeaponState(w, 0), w, me)).toBe(false);
-  });
-  it('tier II reloads faster than tier I; staggered/dead attackers cannot attack', () => {
-    expect(WEAPONS.deagle_t2.reloadSec).toBeLessThan(WEAPONS.deagle_t1.reloadSec);
+  it('staggered/dead attackers cannot attack', () => {
     const w = WEAPONS.cutlass_t1, ws = newWeaponState(w), me = newDefender({ maxHp: 10 });
     me.staggerLeft = 1; expect(tryAttack(ws, w, me)).toEqual({ ok: false, reason: 'staggered' });
     me.staggerLeft = 0; me.hp = 0; expect(tryAttack(ws, w, me)).toEqual({ ok: false, reason: 'dead' });
@@ -65,12 +53,12 @@ describe('weapon attacks', () => {
 });
 
 describe('hit resolution', () => {
-  it('applies armor, with piercing reducing it', () => {
+  it('applies armor', () => {
     const t = () => newDefender({ maxHp: 100, armor: 0.5, poise: 99, pos: at(0, 2), heading: Math.PI });
     const a = t(), b = t();
-    const r1 = resolveHit(a, weaponHit(WEAPONS.deagle_t1, at(0, 0), 0), rng0);
-    const r3 = resolveHit(b, weaponHit(WEAPONS.deagle_t3, at(0, 0), 0), rng0);
-    expect(r1.damage).toBeCloseTo(45 * 0.5); expect(r3.damage).toBeCloseTo(52 * 0.75);
+    const r1 = resolveHit(a, weaponHit(WEAPONS.cutlass_t1, at(0, 0), 0), rng0);
+    const r3 = resolveHit(b, weaponHit(WEAPONS.cutlass_t3, at(0, 0), 0), rng0);
+    expect(r1.damage).toBeCloseTo(WEAPONS.cutlass_t1.damage * 0.5); expect(r3.damage).toBeCloseTo(WEAPONS.cutlass_t3.damage * 0.5);
   });
   it('backstab and unaware multipliers; hits wake the target', () => {
     const w = WEAPONS.dagger_t3;
@@ -82,20 +70,18 @@ describe('hit resolution', () => {
   });
   it('crit uses rng', () => {
     const t = newDefender({ maxHp: 1000, poise: 99, pos: at(0, 1), heading: Math.PI });
-    const r = resolveHit(t, weaponHit(WEAPONS.deagle_t4, at(0, 0), 0), () => 0);
-    expect(r.crit).toBe(true); expect(r.damage).toBeCloseTo(58 * 2.2);
+    const r = resolveHit(t, weaponHit(WEAPONS.cutlass_t4, at(0, 0), 0), () => 0);
+    expect(r.crit).toBe(true); expect(r.damage).toBeCloseTo(WEAPONS.cutlass_t4.damage * WEAPONS.cutlass_t4.critMult);
   });
-  it('dagger cannot stagger a brute, deagle can; cleared poise only', () => {
+  it('dagger cannot stagger a brute; cleared poise only', () => {
     const brute = () => newDefender({ maxHp: 500, poise: ENEMIES.brute.poise, pos: at(0, 1), heading: Math.PI });
     expect(resolveHit(brute(), weaponHit(WEAPONS.dagger_t1, at(0, 0), 0), rng0).staggered).toBe(false);
-    expect(resolveHit(brute(), weaponHit(WEAPONS.deagle_t1, at(0, 0), 0), rng0).staggered).toBe(false); // 8 < 14: poise matters
-    expect(resolveHit(brute(), weaponHit(WEAPONS.deagle_t4, at(0, 0), 0), rng0).staggered).toBe(false);
-    const raider = newDefender({ maxHp: 500, poise: ENEMIES.raider.poise, pos: at(0, 1), heading: Math.PI });
-    expect(resolveHit(raider, weaponHit(WEAPONS.deagle_t1, at(0, 0), 0), rng0).staggered).toBe(true);
+    const stalker = newDefender({ maxHp: 500, poise: ENEMIES.stalker.poise, pos: at(0, 1), heading: Math.PI });
+    expect(resolveHit(stalker, weaponHit(WEAPONS.cutlass_t1, at(0, 0), 0), rng0).staggered).toBe(true);
   });
   it('stagger cannot be chained: immunity follows it', () => {
     const t = newDefender({ maxHp: 1000, poise: 1, pos: at(0, 1), heading: Math.PI });
-    const h = weaponHit(WEAPONS.deagle_t1, at(0, 0), 0);
+    const h = weaponHit(WEAPONS.cutlass_t1, at(0, 0), 0);
     expect(resolveHit(t, h, rng0).staggered).toBe(true);
     stepDefender(t, 0.1); expect(resolveHit(t, h, rng0).staggered).toBe(false);
     stepDefender(t, COMBAT.maxStaggerSec + 0.5); expect(t.staggerLeft).toBe(0);
@@ -116,7 +102,7 @@ describe('hit resolution', () => {
     setGuard(me, true); me.guardAge = 1; me.stamina.value = 100; me.invulnLeft = 0;
     const rear = resolveHit(me, weaponHit(WEAPONS.cutlass_t1, at(0, -2), 0), rng0, 10, 0.15);
     expect(rear.blocked).toBe(false); expect(rear.damage).toBeGreaterThan(0);
-    expect(tryGuard(WEAPONS.deagle_t1, newDefender({ maxHp: 1 }), true)).toBe(false);
+    expect(tryGuard(WEAPONS.dagger_t1, newDefender({ maxHp: 1 }), true)).toBe(false);
   });
   it('parry inside the window negates the hit and respects parryable', () => {
     const w = WEAPONS.cutlass_t2;
@@ -127,10 +113,9 @@ describe('hit resolution', () => {
     const heavy = resolveHit(mk(), { ...atk, parryable: false }, rng0, w.blockStaminaCost, w.parryWindowSec);
     expect(heavy.parried).toBe(false); expect(heavy.blocked).toBe(true);
   });
-  it('sentinel shield blocks frontal non-piercing, not piercing or flank', () => {
+  it('sentinel shield blocks frontal hits, not flank', () => {
     const s = () => newDefender({ maxHp: 100, shielded: true, poise: 99, pos: at(0, 1), heading: Math.PI });
     expect(resolveHit(s(), weaponHit(WEAPONS.cutlass_t1, at(0, 0), 0), rng0).blocked).toBe(true);
-    expect(resolveHit(s(), weaponHit(WEAPONS.deagle_t4, at(0, 0), 0, { ammo: 'piercing' }), rng0).damage).toBeGreaterThan(0);
     const back = s(); back.heading = 0;
     expect(resolveHit(back, weaponHit(WEAPONS.cutlass_t1, at(0, 0), 0), rng0).damage).toBeGreaterThan(0);
   });
@@ -208,11 +193,6 @@ describe('enemy AI', () => {
     applyStagger(e.self, 0.5); const evs = run(e, 0.2, p);
     expect(e.ai.state).toBe('stagger'); expect(e.ai.attack).toBeNull(); expect(evs.some((x) => x.strike)).toBe(false);
     run(e, 1, p); expect(e.ai.state).not.toBe('stagger');
-  });
-  it('ranged pirate keeps its distance', () => {
-    const e = mk('ranged'); e.ai.pos = at(0, 0);
-    run(e, 6, { target: at(0, 3), occluded: false, noises: [] });
-    expect(Math.hypot(e.ai.pos.x, e.ai.pos.z - 3)).toBeGreaterThan(3);
   });
   it('retreats when badly hurt, dies and reports once', () => {
     const e = mk('scavenger'); e.self.hp = e.self.maxHp * 0.1;

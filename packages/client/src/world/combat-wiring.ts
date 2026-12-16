@@ -81,10 +81,10 @@ export function mountCombat(o: { scene: THREE.Scene; host: HTMLElement; store: S
     else if (EVENT_TYPES.has(t)) cc.onEvents([m as unknown as CombatEvent]);
     else if (t === 'combat_enemies') cc.onEnemies((m as unknown as { enemies: EnemyView[] }).enemies);
     else if (t === 'combat_state') {
-      const s = m as unknown as { playerId: string; hp: number; stamina: number; mag: number; reserve: number; weapon: string; guarding: boolean };
+      const s = m as unknown as { playerId: string; hp: number; stamina: number; weapon: string; guarding: boolean };
       if (s.playerId !== o.store.playerId) return;
       const def = WEAPONS[s.weapon];
-      status = { weapon: def?.name ?? s.weapon, hp: s.hp, stamina: s.stamina, mag: s.mag, reserve: s.reserve, ranged: def?.kind === 'ranged', guarding: s.guarding };
+      status = { weapon: def?.name ?? s.weapon, hp: s.hp, stamina: s.stamina, guarding: s.guarding };
     }
   });
   return {

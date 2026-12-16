@@ -2,7 +2,7 @@
 //   • landmark trees: a banyan, an old tree, a pine grove and a tree house standing where big trees of the shared layout
 //     are (the forest leaves those trees out, so the solid trunk the server knows is the landmark's);
 //   • undergrowth: the nature pack's flowers, ferns, mushrooms, reeds and stones scattered between the trees;
-//   • creature camps (shared fauna.ts creatureCamps): a fire and a rack of curing meat where the orcs, the houndfolk and
+//   • creature camps (shared fauna.ts creatureCamps): a fire and a rack of curing meat where the orcs and
 //     the goblins live;
 //   • fishermen in rowing boats, riding the swell just off the village shore.
 // All of it is cosmetic and loads late: an island is complete without it (and stays so in Node, where nothing loads).

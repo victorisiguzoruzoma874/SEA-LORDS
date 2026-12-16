@@ -37,7 +37,6 @@ describe('ship characters from the world models', () => {
     expect(poseStandIn('walk', h).act).toBe('walk');
     expect(poseStandIn('run', h).act).toBe('run');
     expect(poseStandIn('slash', h).act).toBe('attack');
-    expect(poseStandIn('shoot', h).act).toBe('attack');
     // Treading: the head (top of the model) is above the surface, the chest below it.
     const tread = poseStandIn('tread', h);
     expect(tread.y + h).toBeGreaterThan(0.3);

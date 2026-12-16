@@ -26,7 +26,6 @@ describe('quest server', () => {
     h.go({ x: L.village.x, z: L.village.z });          // standing in the village, far from the wreck
     h.svc.handle('p', { t: 'search_container', id: 'cont_wreck_captain' });
     expect(lastResult(h)?.message).toMatch(/Nothing/);
-    expect(h.prog.items.deagle_t1).toBeUndefined();
   });
   it('loot is granted once per player, gold once, and forged ids do nothing', () => {
     const h = harness(); h.svc.onJoin('p');
@@ -34,9 +33,6 @@ describe('quest server', () => {
     h.go({ x: c.x, z: c.z });
     h.svc.handle('p', { t: 'search_container', id: c.id });
     h.svc.handle('p', { t: 'search_container', id: c.id });
-    expect(h.prog.items.deagle_t1).toBe(1);
-    expect(h.prog.weaponTiers.deagle).toBe(1);
-    expect(h.prog.items.ammo_pistol).toBe(12);
     expect(h.gold).toBe(25);
     expect(lastResult(h)?.message).toBe('Already searched.');
     h.svc.handle('p', { t: 'search_container', id: 'nope' });
@@ -137,7 +133,7 @@ describe('full Saltborn chain through the server path', () => {
     expect(h.prog.quests.q_saltborn_wreck).toBe('completed');
     talk('npc_harbor_master');                                   // turn in
     expect(h.prog.quests.q_saltborn_wreck).toBe('claimed');
-    expect(h.prog.items.dagger_t1).toBe(1); expect(h.prog.items.cutlass_t1).toBe(1); expect(h.prog.items.deagle_t1).toBe(1);
+    expect(h.prog.items.dagger_t1).toBe(1); expect(h.prog.items.cutlass_t1).toBe(1);
     talk('npc_blade_hand', /On it/);
     h.svc.report('p', { kind: 'kill', target: 'scavenger', qty: 3 });
     h.svc.encounterCleared('p', 'enc_cove_scavengers', 'flag_saltborn_cove_cleared');

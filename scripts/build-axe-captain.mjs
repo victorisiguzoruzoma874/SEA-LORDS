@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Builds packages/client/public/models/characters/axe-captain.glb and packages/client/src/world/characters/axe-captain-data.ts from the Mixamo exports in the
 // repository root (git-excluded inputs: the "Standing *.fbx" / "Crouch *.fbx" / "Unarmed *.fbx" files carry the skinned "Brute" character with his battle axe and
-// one clip each; the rifle clips are mesh-free exports of the same skeleton).
+// one clip each).
 //
 //   1. the character (nine skinned meshes on a 72-joint Mixamo skeleton, 33 k triangles) is read with three's FBXLoader, welded (the FBX stores every triangle
 //      with its own three vertices), scaled from centimetres to metres so he stands AXE_CAPTAIN_HEIGHT_M tall on y = 0 facing +Z, and written as one glTF skin;
@@ -50,8 +50,6 @@ const CLIPS = [
   { id: 'leap', file: 'Standing Melee Run Jump Attack.fbx', loop: false },
   { id: 'react', file: 'Standing React Large From Right.fbx', loop: false },
   { id: 'taunt', file: 'Standing Taunt Chest Thump.fbx', loop: false },
-  { id: 'rifleAim', file: 'Rifle Aiming Idle.fbx', loop: true, gun: true },
-  { id: 'rifleFire', file: 'Firing Rifle.fbx', loop: false, gun: true },
   { id: 'blockReact', file: 'Standing Block React Large.fbx', loop: false, gun: true },
   { id: 'swim', file: 'Swimming.fbx', loop: true, gun: true },
   { id: 'tread', file: 'Treading Water.fbx', loop: true, gun: true },

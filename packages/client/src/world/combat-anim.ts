@@ -2,29 +2,27 @@
 import { APPEARANCE_OPTIONS, enemyTiming, weaponTiming, BEARD_STYLES, COAT_STYLES, HAT_STYLES, encodeAppearance, hashSeed, type EnemyAttack, type EnemyDef, type EnemyView, type HitEvent, type WeaponDef } from '@ahoy/shared';
 import type { CombatProp, Pose } from './characters';
 
-export interface Clip { pose: Pose; sec: number; hold?: boolean; /** Hold `lead` for this long first, then play the clip (ranged enemies aim before they fire). */ delay?: number; lead?: Pose }
+export interface Clip { pose: Pose; sec: number; hold?: boolean; }
 
 /** Hand prop for a weapon family. */
-/** The Old Rusty Sword and the Old Rifle have their own hand props; they still use the cutlass slash and the pistol shot clips. */
-export const propFor = (w: Pick<WeaponDef, 'family'>): CombatProp => (w.family === 'deagle' ? 'pistol' : w.family === 'rifle' ? 'rifle' : w.family === 'dagger' ? 'dagger' : w.family === 'sword' ? 'rustySword' : 'cutlass');
+/** The Old Rusty Sword has its own hand prop; it still uses the cutlass slash clips. */
+export const propFor = (w: Pick<WeaponDef, 'family'>): CombatProp => (w.family === 'dagger' ? 'dagger' : w.family === 'sword' ? 'rustySword' : 'cutlass');
 
 /** Prop carried for a weapon, or null for bare fists (nothing to carry or sheathe). */
 export const propOf = (w: Pick<WeaponDef, 'family'>): CombatProp | null => (w.family === 'fists' ? null : propFor(w));
 
-/** Clip for a swing/shot; timing comes from shared/combat/timing.ts so the visible cut matches the server's strike. */
+/** Clip for a swing; timing comes from shared/combat/timing.ts so the visible cut matches the server's strike. */
 export function attackClip(w: WeaponDef, comboIndex: number): Clip {
   const t = weaponTiming(w, comboIndex);
   return { pose: t.pose, sec: t.clipSec };
 }
-export const reloadClip = (w: WeaponDef): Clip => ({ pose: 'reload', sec: Math.max(0.6, w.reloadSec) });
 /** Held pose while guard/aim is up (loops). */
 export const stancePose = (w: WeaponDef, guarding: boolean): 'guard' | null => (guarding && w.blockStaminaCost > 0 ? 'guard' : null);
 
-/** Enemy telegraph clip: stretched so the cut lands exactly when the server strikes (end of the wind-up). Ranged enemies
- *  hold `aim` through the wind-up and fire the shot clip at the strike. */
+/** Enemy telegraph clip: stretched so the cut lands exactly when the server strikes (end of the wind-up). */
 export function enemyAttackClip(a: Pick<EnemyAttack, 'kind' | 'windupSec' | 'activeSec' | 'recoverSec' | 'damage'>): Clip {
   const t = enemyTiming(a);
-  return t.delaySec > 0 ? { pose: t.pose, sec: t.clipSec, delay: t.delaySec, lead: 'aim' } : { pose: t.pose, sec: t.clipSec };
+  return { pose: t.pose, sec: t.clipSec };
 }
 
 /** What a hit does to the *target's* animation. Parry beats stagger beats nothing. */
@@ -50,7 +48,7 @@ export function enemyLook(id: string, kit: EnemyDef['kit']): number {
     eyepatch: kit.mask ? 1 : 0, build: kit.build,
   });
 }
-export const kitProp = (kit: EnemyDef['kit']): CombatProp => (kit.prop === 'pistol' ? 'pistol' : kit.prop === 'dagger' ? 'dagger' : 'cutlass');
+export const kitProp = (kit: EnemyDef['kit']): CombatProp => (kit.prop === 'dagger' ? 'dagger' : kit.prop === 'spear' ? 'harpoon' : 'cutlass');
 
 // ───────── hit feedback ─────────
 export interface FloatText { id: number; x: number; z: number; text: string; kind: 'dmg' | 'crit' | 'block' | 'parry' | 'hurt'; age: number; ttl: number }

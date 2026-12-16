@@ -131,7 +131,7 @@ describe('Saltborn intro chain end to end', () => {
     p = search(p, 'cont_wreck_wreckage');
     p = ev(p, 'discover', ZONE.wreck);
     for (const c of ['cont_wreck_captain', 'cont_wreck_barrel', 'cont_wreck_locker']) p = search(p, c);
-    expect(p.items[ITEM.dagger] && p.items[ITEM.cutlass] && p.items[ITEM.deagle]).toBeTruthy();
+    expect(p.items[ITEM.dagger] && p.items[ITEM.cutlass]).toBeTruthy();
     expect(p.quests[QUEST.wreck]).toBe('completed');
     p = claimQuest(D, p, QUEST.wreck).state;
     expect(p.flags).toContain(FLAG.weaponsFound);
@@ -187,7 +187,7 @@ describe('Saltborn intro chain end to end', () => {
 import { ITEM_BY_ID } from '../islands-mod/items.js';
 describe('item registry agreement', () => {
   it('every non-weapon item id used by Saltborn content is in the shared item registry', () => {
-    const skip = new Set<string>([ITEM.dagger, ITEM.cutlass, ITEM.deagle]);
+    const skip = new Set<string>([ITEM.dagger, ITEM.cutlass]);
     for (const id of Object.values(ITEM)) if (!skip.has(id)) expect(ITEM_BY_ID.has(id), id).toBe(true);
   });
 });

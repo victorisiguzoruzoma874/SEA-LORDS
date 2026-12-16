@@ -7,12 +7,12 @@ import { QUEST_C2S_TYPES } from '../quests/protocol.js';
 /** Nearby enemies, sent at snapshot cadence to ashore players. */
 export type ModS2C = { t: 'combat_enemies'; enemies: EnemyView[] };
 
-export const COMBAT_C2S_TYPES = ['combat_attack', 'combat_guard', 'combat_reload', 'combat_switch'] as const;
+export const COMBAT_C2S_TYPES = ['combat_attack', 'combat_guard', 'combat_switch'] as const;
 export const ISLANDS_C2S_TYPES = ['isl_shop_open', 'isl_buy', 'isl_sell', 'isl_upgrade', 'isl_gate', 'isl_fish', 'isl_bind', 'isl_rest'] as const;
 export { QUEST_C2S_TYPES };
 
 const id = (v: unknown): v is string => typeof v === 'string' && v.length > 0 && v.length <= 64 && /^[a-z0-9_:.#-]+$/i.test(v);
-const FAMILIES = ['dagger', 'cutlass', 'deagle'] as const;
+const FAMILIES = ['dagger', 'cutlass'] as const;
 
 /** Strict parse of untrusted merchant messages. */
 export function parseIslandsMessage(raw: unknown): IslandsClientMsg | IslandsGateMsg | IslandsFishMsg | IslandsBindMsg | IslandsRestMsg | null {

@@ -10,7 +10,7 @@ const mk = (id: string, species: Animal['species'], x: number, z: number): Anima
 
 describe('animal models', () => {
   it('exist for every species, with finite non-empty coloured geometry and a sensible size', () => {
-    expect(new Set(MODEL_SPECIES)).toEqual(new Set(ANIMAL_IDS));
+    for (const id of ANIMAL_IDS) expect(MODEL_SPECIES, id).toContain(id);
     for (const sp of ANIMAL_IDS) {
       const m = buildAnimalModel(sp);
       expect(m.parts.length, sp).toBeGreaterThanOrEqual(3);
@@ -30,8 +30,7 @@ describe('animal models', () => {
       // Sculpted lofted bodies: a few thousand triangles per animal at full detail (far animals use a lighter level).
       expect(tris).toBeLessThan(9000);
       const size = box.getSize(new THREE.Vector3());
-      // The small animals are between a crab and a pig / a gull's wingspan: well under 2 m, over 15 cm. The big game
-      // (stags, cattle, the elephant) stands taller than a person.
+      // The chicken is well under 2 m, over 15 cm. The wolf and the creatures stand taller than a person.
       expect(Math.max(size.x, size.y, size.z), sp).toBeGreaterThan(0.15);
       expect(Math.max(size.x, size.y, size.z), sp).toBeLessThan(sp in WORLD_ANIMALS ? 4.6 : 1.6);
       // Walkers stand on the ground: their lowest point is at (or just under) y = 0.
@@ -40,33 +39,18 @@ describe('animal models', () => {
   });
 
   it('share geometry between models of one species (cheap pooling)', () => {
-    const a = buildAnimalModel('dog'), b = buildAnimalModel('dog');
+    const a = buildAnimalModel('wolf'), b = buildAnimalModel('wolf');
     expect(a.root).not.toBe(b.root);
     a.parts.forEach((p, i) => expect(p.mesh.geometry).toBe(b.parts[i].mesh.geometry));
   });
 
-  it('animate limbs from the state: legs swing walking and rest idle, wings flap in flight, crabs raise claws near you', () => {
-    const dog = buildAnimalModel('dog');
-    const legs = dog.parts.filter(p => p.spec.anim === 'leg');
-    animateModel(dog, { t: 1.3, state: 'walk', seed: 0.2, near: 0, look: 0 });
+  it('animate limbs from the state: legs swing walking and rest idle, a chicken watches the player', () => {
+    const wolf = buildAnimalModel('wolf');
+    const legs = wolf.parts.filter(p => p.spec.anim === 'leg');
+    animateModel(wolf, { t: 1.3, state: 'walk', seed: 0.2, near: 0, look: 0 });
     expect(legs.some(l => Math.abs(l.mesh.rotation.x) > 0.1)).toBe(true);
-    animateModel(dog, { t: 1.3, state: 'idle', seed: 0.2, near: 0, look: 0 });
+    animateModel(wolf, { t: 1.3, state: 'idle', seed: 0.2, near: 0, look: 0 });
     expect(legs.every(l => l.mesh.rotation.x === 0)).toBe(true);
-
-    const gull = buildAnimalModel('seagull');
-    const wings = gull.parts.filter(p => p.spec.anim === 'wing');
-    const z0: number[] = [];
-    for (const t of [0, 0.2, 0.4]) { animateModel(gull, { t, state: 'fly', seed: 0.5, near: 0, look: 0 }); z0.push(wings[0].mesh.rotation.z); }
-    expect(new Set(z0.map(v => v.toFixed(3))).size).toBeGreaterThan(1);
-    expect(wings[0].mesh.rotation.z * wings[1].mesh.rotation.z).toBeLessThanOrEqual(0); // mirrored wings
-    expect(gull.root.rotation.z).toBeLessThan(0); // banking into the circle
-
-    const crab = buildAnimalModel('crab');
-    const claw = crab.parts.find(p => p.spec.anim === 'claw')!;
-    animateModel(crab, { t: 2, state: 'idle', seed: 0.1, near: 0, look: 0 });
-    const rest = claw.mesh.rotation.x;
-    animateModel(crab, { t: 2, state: 'idle', seed: 0.1, near: 1, look: 0 });
-    expect(claw.mesh.rotation.x).toBeLessThan(rest - 0.5);
 
     const hen = buildAnimalModel('chicken');
     const head = hen.parts.find(p => p.spec.anim === 'head')!;
@@ -75,29 +59,28 @@ describe('animal models', () => {
     expect(Math.abs(head.mesh.rotation.y)).toBeGreaterThan(0.5); // watches the player, clamped
   });
 
-  it('crabs travel sideways: the model is turned a quarter circle', () => {
-    expect(buildAnimalModel('crab').spec.yawOffset).toBeCloseTo(-Math.PI / 2);
-    expect(buildAnimalModel('dog').spec.yawOffset).toBe(0);
+  it('walkers face the way they travel: no extra yaw', () => {
+    expect(buildAnimalModel('wolf').spec.yawOffset).toBe(0);
   });
 });
 
 describe('which animals are drawn', () => {
   it('keeps only animals in range, nearest first', () => {
-    const list = [mk('far', 'dog', village.x + 300, village.z), mk('b', 'dog', village.x + 10, village.z), mk('a', 'pig', village.x + 5, village.z)];
+    const list = [mk('far', 'wolf', village.x + 300, village.z), mk('b', 'wolf', village.x + 10, village.z), mk('a', 'chicken', village.x + 5, village.z)];
     const out = selectVisible(list, village.x, village.z, 'high');
     expect(out.map(a => a.id)).toEqual(['a', 'b']);
     expect(selectVisible(list, village.x, village.z, 'high', ANIMAL_RADIUS + 400).map(a => a.id)).toEqual(['a', 'b', 'far']);
   });
   it('shows every player the same animals whatever the graphics quality (fairness)', () => {
-    const many: Animal[] = Array.from({ length: 100 }, (_, i) => mk(`d${i}`, i % 2 ? 'dog' : 'seagull', village.x + (i % 20), village.z + Math.floor(i / 20)));
+    const many: Animal[] = Array.from({ length: 100 }, (_, i) => mk(`d${i}`, i % 2 ? 'wolf' : 'chicken', village.x + (i % 20), village.z + Math.floor(i / 20)));
     const ids = (q: 'low' | 'medium' | 'high') => selectVisible(many, village.x, village.z, q).map(a => a.id);
     expect(ids('high')).toHaveLength(ANIMAL_CAP.high);
     expect(ids('low')).toEqual(ids('high'));
     expect(ids('medium')).toEqual(ids('high'));
-    expect(new Set(selectVisible(many, village.x, village.z, 'low').map(a => a.species))).toEqual(new Set(['dog', 'seagull']));
+    expect(new Set(selectVisible(many, village.x, village.z, 'low').map(a => a.species))).toEqual(new Set(['wolf', 'chicken']));
   });
   it('is deterministic and breaks ties by id', () => {
-    const a = [mk('b', 'dog', 1, 1), mk('a', 'dog', 1, 1)];
+    const a = [mk('b', 'wolf', 1, 1), mk('a', 'wolf', 1, 1)];
     expect(selectVisible(a, 0, 0, 'high').map(x => x.id)).toEqual(['a', 'b']);
   });
 });

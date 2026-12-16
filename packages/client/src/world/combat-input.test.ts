@@ -4,7 +4,7 @@ import { CombatController, getCombat, handleCombatKey, handleCombatPointer, inst
 import type { Clip } from './combat-anim';
 import { controls } from '../state/controls';
 
-function rig(tiers: Partial<Record<WeaponFamily, number>> = { cutlass: 1, dagger: 1, deagle: 1 }) {
+function rig(tiers: Partial<Record<WeaponFamily, number>> = { cutlass: 1, dagger: 1 }) {
   const sent: CombatIntent[] = [], clips: Clip[] = [], stance: (string | null)[] = [], props: string[] = [], denied: string[] = [];
   let active = true, stops = 0;
   const ports: CombatPorts = {
@@ -45,14 +45,6 @@ describe('CombatController', () => {
     expect(r.sent[0]).toMatchObject({ t: 'combat_guard', on: true, aim: 1.25 }); expect(r.stance.at(-1)).toBe('guard');
     r.setActive(false); r.c.step(0.1); expect(r.sent.at(-1)).toMatchObject({ t: 'combat_guard', on: false }); expect(r.stance.at(-1)).toBeNull();
   });
-  it('reload only for ranged, blocks attacks while reloading and plays the clip', () => {
-    const r = rig(); r.c.reload(); expect(r.clips).toHaveLength(0);
-    r.c.switchTo('deagle_t1'); r.sent.length = 0; r.c.reload(); expect(r.sent).toEqual([]);   // sheathed guns do not reload
-    r.c.toggleDraw(); r.c.reload();
-    expect(r.sent).toEqual([expect.objectContaining({ t: 'combat_reload' })]); expect(r.clips.at(-1)?.pose).toBe('reload');
-    const before = r.sent.length; r.c.attackDown(); expect(r.sent).toHaveLength(before);
-    r.c.step(3.3); r.c.attackDown(); expect(r.sent.length).toBe(before + 1);
-  });
   it('a server denial cancels the predicted animation and resets the mirror', () => {
     const r = rig(); r.c.switchTo('cutlass_t1'); r.c.attackDown();
     const seq = (r.sent.at(-1) as { seq: number }).seq;
@@ -61,10 +53,10 @@ describe('CombatController', () => {
     r.c.onResult({ t: 'combat_result', seq: 99999, ok: false, reason: 'cooldown' }); expect(r.denied).toHaveLength(1); // unknown seq ignored
   });
   it('cycles and slot-selects only owned weapons; unlock changes re-sync', () => {
-    const r = rig({ cutlass: 2, deagle: 1 }); expect(r.c.owned()).toEqual(['cutlass_t2', 'deagle_t1']);
-    r.c.cycle(1); expect(r.c.weapon).toBe('deagle_t1'); r.c.cycle(1); expect(r.c.weapon).toBe('cutlass_t2');
-    r.c.key('Digit1', true); expect(r.c.weapon).toBe('cutlass_t2'); // no dagger: slot 1 does nothing
-    r.c.key('Digit3', true); expect(r.c.weapon).toBe('deagle_t1');
+    const r = rig({ cutlass: 2, dagger: 1 }); expect(r.c.owned()).toEqual(['dagger_t1', 'cutlass_t2']);
+    r.c.cycle(1); expect(r.c.weapon).toBe('cutlass_t2'); r.c.cycle(1); expect(r.c.weapon).toBe('dagger_t1');
+    r.c.key('Digit2', true); expect(r.c.weapon).toBe('cutlass_t2');
+    r.c.key('Digit3', true); expect(r.c.weapon).toBe('cutlass_t2'); // no sword: slot 3 does nothing
     r.tiers.cutlass = 4; r.c.weapon = 'cutlass_t2'; r.c.sync(); expect(r.c.weapon).toBe('cutlass_t4');
   });
   it('rejects input when not on foot; key/pointer return whether they consumed it', () => {
@@ -78,7 +70,7 @@ describe('CombatController', () => {
 
 describe('CombatController: default and rebound keys', () => {
   it('[ and ] cycle weapons; Q and E no longer do (Q guards)', () => {
-    const r = rig({ cutlass: 1, dagger: 1, deagle: 1 }); expect(r.c.weapon).toBe('dagger_t1');
+    const r = rig({ cutlass: 1, dagger: 1 }); expect(r.c.weapon).toBe('dagger_t1');
     r.c.key('KeyE', true); expect(r.c.weapon).toBe('dagger_t1');
     r.c.key('BracketRight', true); expect(r.c.weapon).toBe('cutlass_t1');
     r.c.key('BracketLeft', true); expect(r.c.weapon).toBe('dagger_t1');
@@ -96,7 +88,7 @@ describe('CombatController: default and rebound keys', () => {
     } finally { controls.resetAll(); }
   });
   it('the mouse wheel swaps weapon only while one is drawn, throttled', () => {
-    const r = rig({ cutlass: 1, dagger: 1, deagle: 1 });
+    const r = rig({ cutlass: 1, dagger: 1 });
     expect(r.c.wheel(1, 10)).toBe(false); expect(r.c.weapon).toBe('dagger_t1');   // sheathed: the wheel stays with the camera zoom
     r.c.toggleDraw();
     expect(r.c.wheel(1, 10)).toBe(true); expect(r.c.weapon).toBe('cutlass_t1');
@@ -152,14 +144,9 @@ describe('CombatController: Old Rusty Sword and deck mode', () => {
     r.c.step(0.1); r.c.attackDown(); r.c.step(0.1);   // a held attack is dropped the moment weapons stop being usable
     expect(r.sent.filter((i) => i.t === 'combat_attack').length).toBeLessThanOrEqual(1);
   });
-  it('slot 5 selects the Old Rifle, slot 4 the Old Rusty Sword', () => {
-    const sent: CombatIntent[] = [];
-    const c = new CombatController({ send: (i) => sent.push(i), aim: () => 0, active: () => true, tiers: () => ({}), found: () => ['old_rusty_sword', 'old_rifle'], playClip() {}, stopClip() {}, setStance() {}, setWeaponProp() {} });
-    c.sync(); expect(c.weapon).toBe('old_rusty_sword'); c.key('Digit5', true); expect(c.weapon).toBe('old_rifle'); c.key('Digit4', true); expect(c.weapon).toBe('old_rusty_sword');
-  });
-  it('slot 4 selects the sword when other weapons are held', () => {
+  it('slot 3 selects the sword when other weapons are held', () => {
     const sent: CombatIntent[] = [];
     const c = new CombatController({ send: (i) => sent.push(i), aim: () => 0, active: () => true, tiers: () => ({ dagger: 1 }), found: () => ['old_rusty_sword'], playClip() {}, stopClip() {}, setStance() {}, setWeaponProp() {} });
-    c.sync(); expect(c.weapon).toBe('dagger_t1'); c.key('Digit4', true); expect(c.weapon).toBe('old_rusty_sword');
+    c.sync(); expect(c.weapon).toBe('dagger_t1'); c.key('Digit3', true); expect(c.weapon).toBe('old_rusty_sword');
   });
 });

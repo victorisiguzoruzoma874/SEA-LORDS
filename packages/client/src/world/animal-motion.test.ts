@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { DUTY, advanceStride, alertness, easeTo, groundTilt, headBob, hipDrop, idleBehaviour, legCycle, quadPhases, snakeWave, strideLength, wingPose } from './animal-motion';
+import { DUTY, advanceStride, alertness, easeTo, groundTilt, headBob, hipDrop, idleBehaviour, legCycle, quadPhases, snakeWave, strideLength } from './animal-motion';
 
 describe('gait', () => {
   it('trot moves diagonal pairs together and walk is a 4-beat lateral sequence', () => {
@@ -73,17 +73,6 @@ describe('ground tilt', () => {
 });
 
 describe('wings, snakes and little behaviours', () => {
-  it('beats strongly in bursts for gulls and glides in between', () => {
-    let min = Infinity, max = -Infinity;
-    for (let t = 0; t < 40; t += 0.1) { const f = wingPose('soar', t, 0.3).flap; min = Math.min(min, f); max = Math.max(max, f); expect(Math.abs(f)).toBeLessThan(1); }
-    expect(max - min).toBeGreaterThan(0.6);
-  });
-  it('closes the wings between the beats of bounding flight and folds the bat hand on the upstroke', () => {
-    const tucks = Array.from({ length: 200 }, (_, i) => wingPose('bound', i * 0.05, 0.1).tuck);
-    expect(Math.max(...tucks)).toBeGreaterThan(0.5); expect(Math.min(...tucks)).toBe(0);
-    const bat = Array.from({ length: 100 }, (_, i) => wingPose('bat', i * 0.03, 0).tuck);
-    expect(Math.max(...bat)).toBeGreaterThan(0.2);
-  });
   it('slithers: a travelling wave that grows toward the tail and stays in bounds', () => {
     for (let i = 0; i < 20; i++) expect(Math.abs(snakeWave(i, 20, 3.3, 0.1, 5))).toBeLessThanOrEqual(0.1 + 1e-12);
     expect(Math.abs(snakeWave(0, 20, 0.4, 0.1, 5))).toBeLessThan(0.04);

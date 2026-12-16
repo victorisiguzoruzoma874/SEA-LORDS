@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { LAND_BUTTONS, clampFrac, defaultSpot, isDefaultActionLayout, sanitizeActionLayout } from './action-layout';
+import { ACTION_OPACITY, ACTION_SIZE, LAND_BUTTONS, clampFrac, defaultSpot, isDefaultActionLayout, sanitizeActionLayout } from './action-layout';
 
 describe('on-land button layout', () => {
   it('keeps only known buttons with finite positions, clamped on screen', () => {
@@ -15,5 +15,11 @@ describe('on-land button layout', () => {
   it('offers every on-land button a default spot on screen', () => {
     LAND_BUTTONS.forEach((_, i) => { const p = defaultSpot(i); expect(p.x).toBeGreaterThan(0); expect(p.y).toBeLessThan(1); });
     expect(new Set(LAND_BUTTONS.map((b) => b.id)).size).toBe(LAND_BUTTONS.length);
+  });
+  it('keeps per-button size and opacity within range and drops the defaults', () => {
+    const l = sanitizeActionLayout({ jump: { x: 0.5, y: 0.5, s: 9, o: 0 }, 'combat-guard': { x: 0.5, y: 0.5, s: 1, o: 1 }, 'combat-swap': { x: 0.5, y: 0.5, s: 'big' } });
+    expect(l.jump).toEqual({ x: 0.5, y: 0.5, s: ACTION_SIZE.max, o: ACTION_OPACITY.min });
+    expect(l['combat-guard']).toEqual({ x: 0.5, y: 0.5 });
+    expect(l['combat-swap']).toEqual({ x: 0.5, y: 0.5 });
   });
 });

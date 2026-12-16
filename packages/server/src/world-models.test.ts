@@ -13,7 +13,7 @@ describe('world model files', () => {
   it('has every .glb the client registry names', () => {
     const src = readFileSync(resolve(repo, 'packages/client/src/world/model-library.ts'), 'utf8');
     const named = [...src.matchAll(/'(?:[^']*\/)?([a-z_]+\.glb)'/g)].map(m => m[1]);
-    expect(named.length).toBeGreaterThanOrEqual(30);
+    expect(named.length).toBeGreaterThanOrEqual(20);
     for (const f of named) expect(files.has(f), f).toBe(true);
   });
   it('has the nature pack, the ships and the credits the licences require', () => {

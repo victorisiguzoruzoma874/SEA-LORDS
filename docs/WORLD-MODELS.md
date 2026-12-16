@@ -18,8 +18,8 @@ Look at the results: `?models=1` (every model on a grid at game size, `&only=wol
 | --- | --- | --- |
 | 9 rigged characters | Villagers by role (fishers are the hook-handed cutthroat, the elder a dwarf, guards the warlord / captain); fishermen in boats; goblin and minotaur creatures. Clips: Idle, Walk, LookAround, Attack | `world/folk.ts`, `world/settlements.ts` (VillagerCrowd) |
 | 9 rigged characters (again) | Harbor folk on every faction pier (quartermaster: mercenary captain, shipwright: dwarf runesmith, fisher: hook-handed cutthroat, guide: sellsword, plus a faction hand), ship captains (one model per faction), deck crew, NPC sailors, swimmers and boarding parties. The code-built figure shows until the model loads. Poses are mapped onto the six clips (`poseStandIn`); `?models=1&crew=<pose>` previews them | `world/characters/model-character.ts`, used by `world/harbors.ts`, `world/crew.ts`, `world/swimmers.ts`, `world/seize-layer.ts` |
-| 6 static characters | Creatures: houndfolk, dusk huntress, orc warchief and brutes, Varkhen the Oathbreaker, the Rhythm Guardian | `shared/fauna.ts`, `world/animals.ts` |
-| Wolf, deer (rigged), donkey, elephant, highland cattle, chital | New wildlife species with homes, daily rhythm and wildlife-log entries | `shared/fauna.ts`, `world/animals.ts` |
+| 6 static characters | Creatures: dusk huntress, orc warchief and brutes, Varkhen the Oathbreaker, the Rhythm Guardian | `shared/fauna.ts`, `world/animals.ts` |
+| Wolf (rigged) | New wildlife species with homes, daily rhythm and wildlife-log entries | `shared/fauna.ts`, `world/animals.ts` |
 | 3 rusty-roof houses, prehistoric house | Every village house and hut (stilt houses), the long hall | `world/village-models.ts` |
 | Tree house, banyan, old tree, pine forest | Landmark trees standing where big trees of the shared layout are | `world/pack-trees.ts`, `world/island-folk.ts` |
 | Nature pack (1000 assets) | Forest broadleafs, pines and bushes (17 trees × 3 detail tiers) and an undergrowth scatter (33 flowers, ferns, mushrooms, reeds, stones) | `world/pack-trees.ts`, `world/forest.ts`, `world/island-folk.ts` |
@@ -35,7 +35,6 @@ village, highland cattle on the meadows; elephants on the two largest islands. C
 | --- | --- |
 | Saltborn Cay | a goblin crew picking over the beach |
 | Sleeper's Isle | the minotaur on the high ground, the Rhythm Guardian by the shallows, the dusk huntress |
-| Lone Palm | a houndfolk camp |
 | Rumour Rock | Varkhen the Oathbreaker near the summit, the dusk huntress |
 | Crescent Bay | an orc war camp (warchief, three brutes) with goblin hangers-on |
 

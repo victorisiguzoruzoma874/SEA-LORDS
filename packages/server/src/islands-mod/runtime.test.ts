@@ -63,7 +63,7 @@ describe('IslandRuntime: boss', () => {
     for (let i = 0; i < 20 && rt.bossState && rt.bossState.mode !== 'dead'; i++) { rt.onPlayerHit('a', 200); rt.onPlayerHit('b', 100); }
     expect(f.world.has('flag_wreck_captain_down')).toBe(true);
     expect(f.prog('a').items.key_forge_gate).toBe(1);
-    expect(f.prog('b').flags).toContain('flag_forge_deagle_t4');
+    expect(f.prog('b').flags).toContain('flag_forge_dagger_t4');
     expect(f.prog('lurker').items.key_forge_gate).toBeUndefined();          // never hit it: no reward
     expect(f.log.reports.filter(r => r[1].kind === 'boss').map(r => r[0]).sort()).toEqual(['a', 'b']);
     rt.step(1); expect(rt.bossState).toBeNull();

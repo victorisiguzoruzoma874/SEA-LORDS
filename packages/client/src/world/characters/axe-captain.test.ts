@@ -4,7 +4,6 @@ import path from 'node:path';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { beforeAll, describe, expect, it } from 'vitest';
-import { MuzzleFx } from '../muzzle-fx';
 import { AXE_CHAIN, AXE_CUTS, AxeCaptain, prepareAxeCaptain } from './axe-captain';
 import { AXE_CLIPS, AXE_CAPTAIN_HEIGHT_M } from './axe-captain-data';
 import { createCharacter } from './index';
@@ -52,7 +51,7 @@ describe('the Axe Captain is the only player captain', () => {
 
 describe('the old captain never shows through the new one', () => {
   const shown = (o: THREE.Object3D | null): boolean => { for (let n = o; n; n = n.parent) if (!n.visible) return false; return true; };
-  it('stays hidden through fades, poses, swings and a gun, as the game drives them every frame', () => {
+  it('stays hidden through fades, poses, and swings, as the game drives them every frame', () => {
     const c = make(); const old = (c as unknown as { inner: { root: THREE.Object3D } }).inner.root; let t = 0;
     const meshes: THREE.Mesh[] = []; old.traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
     expect(meshes.length).toBeGreaterThan(0);
@@ -61,7 +60,6 @@ describe('the old captain never shows through the new one', () => {
     c.setFade(0.5); t = run(c, 0.2, t); c.setFade(1); check('after a fade');
     c.setOwn(true); c.setCarry('cutlass'); c.setDrawn(true); c.setFade(1); t = run(c, 1.5, t); check('drawn');
     c.play('slash', 0.6); for (let i = 0; i < 20; i++) { c.setFade(1); t += 1 / 60; c.update(1 / 60, t); } check('swinging');
-    c.setCarry('rifle'); c.setWeapon('rifle'); c.setFade(1); t = run(c, 1, t); check('with a gun');
     c.dispose();
   });
 });
@@ -167,37 +165,6 @@ describe('the battle axe', () => {
   });
 });
 
-describe('guns', () => {
-  it('the rifle rides in both hands, barrel ahead of him, sights up, muzzle in front; the axe goes on his back', () => {
-    const c = make(); c.setCarry('rifle'); c.setWeapon('rifle'); c.setDrawn(true); run(c, 1.5);
-    const d = c.debug(); expect(d.gun).toBe(true); expect(d.axe).toBe('mixamorigSpine2'); expect(d.upper).toBeGreaterThan(0.9);
-    const gun = c.root.children.find((o) => (o as THREE.Mesh).isMesh && (o as THREE.Mesh).geometry.userData.muzzle) as THREE.Mesh;
-    expect(gun?.visible).toBe(true);
-    c.root.updateMatrixWorld(true);
-    const m = gun.geometry.userData.muzzle as number[], p = new THREE.Vector3(...m).applyMatrix4(gun.matrixWorld), dir = new THREE.Vector3(0, 0, 1).transformDirection(gun.matrixWorld);
-    const hips = world(c.bone('mixamorigHips')!);
-    expect(dir.z).toBeGreaterThan(0.6); expect(p.z - hips.z).toBeGreaterThan(0.5); expect(p.y).toBeGreaterThan(1.1);
-    c.dispose();
-  });
-  it('a shot plays the upper-body kick, flashes at the muzzle and the figure goes back to aiming', () => {
-    const c = make(); c.setCarry('rifle'); c.setWeapon('rifle'); c.setDrawn(true); let t = run(c, 1.5);
-    const fx = new MuzzleFx('low'); const parent = new THREE.Group(); parent.add(c.root, fx.group);
-    c.play('shoot', 1.6); fx.fire(c, { kind: 'ranged', family: 'rifle', reach: 40 } as never);
-    expect(c.playing()).toBe('shoot');
-    t = run(c, 0.05, t); fx.update(1 / 60); fx.update(1 / 60);
-    const flame = fx.group.children.find((o) => (o as THREE.Mesh).geometry?.type === 'ConeGeometry') as THREE.Mesh;
-    expect(flame.visible).toBe(true); expect(flame.position.z).toBeGreaterThan(0.4);
-    t = run(c, 1.8, t); expect(c.playing()).toBeNull(); expect(c.debug().gun).toBe(true);
-    fx.dispose(); c.dispose();
-  });
-  it('he can aim while walking: legs from the walk, arms from the rifle stance', () => {
-    const c = make(); c.setCarry('rifle'); c.setWeapon('rifle'); c.setDrawn(true); let t = run(c, 1);
-    c.setPose('walk'); c.setLocomotion(walkLoco(1.3)); t = run(c, 0.8, t);
-    const d = c.debug(); expect(d.base).toBe('walk'); expect(d.upper).toBeGreaterThan(0.9); expect(d.gun).toBe(true);
-    c.dispose();
-  });
-});
-
 describe('the rest of the Character contract', () => {
   it('jumps (a lift that rises and returns), refuses mid-swing, and the water poses tilt and sink him', () => {
     const c = make(); let t = run(c, 1);
@@ -223,7 +190,7 @@ describe('the rest of the Character contract', () => {
     c.dispose();
   });
   it('knows every clip the data file lists', () => {
-    const c = make(); const names = Object.keys(AXE_CLIPS); expect(names.length).toBe(27);
+    const c = make(); const names = Object.keys(AXE_CLIPS); expect(names.length).toBe(25);
     for (const cut of Object.values(AXE_CUTS)) { expect(AXE_CLIPS[cut.clip]).toBeTruthy(); expect(cut.t1).toBeLessThanOrEqual(AXE_CLIPS[cut.clip].duration + 0.01); }
     c.dispose();
   });

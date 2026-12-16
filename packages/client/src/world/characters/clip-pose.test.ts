@@ -28,7 +28,7 @@ describe('baked clip data', () => {
     }
   });
   it('one-shots carry an impact time inside the clip and a weapon direction', () => {
-    for (const id of ['slashOut', 'slashIn', 'shoot'] as const) {
+    for (const id of ['slashOut', 'slashIn'] as const) {
       const c = CLIPS[id];
       expect(c.loop).toBe(false); expect(c.hasProp).toBe(true);
       expect(c.impact!).toBeGreaterThanOrEqual(0); expect(c.impact!).toBeLessThan(c.duration);
@@ -43,16 +43,15 @@ describe('baked clip data', () => {
   });
   it('maps a one-shot phase so the blow lands at the shared impact phase', () => {
     for (const id of ['slashOut', 'slashIn'] as const) expect(oneShotTime(id, IMPACT_U.slash, IMPACT_U.slash)).toBeCloseTo(CLIPS[id].impact!, 6);
-    expect(oneShotTime('shoot', 0, IMPACT_U.shoot)).toBeCloseTo(CLIPS.shoot.impact!, 6);
-    for (const id of ['slashOut', 'slashIn', 'shoot'] as const) {
+    for (const id of ['slashOut', 'slashIn'] as const) {
       expect(oneShotTime(id, 1, IMPACT_U.slash)).toBeCloseTo(CLIPS[id].duration, 6);
-      let prev = -1; for (let i = 0; i <= 50; i++) { const t = oneShotTime(id, i / 50, id === 'shoot' ? IMPACT_U.shoot : IMPACT_U.slash); expect(t).toBeGreaterThanOrEqual(prev); prev = t; }
+      let prev = -1; for (let i = 0; i <= 50; i++) { const t = oneShotTime(id, i / 50, IMPACT_U.slash); expect(t).toBeGreaterThanOrEqual(prev); prev = t; }
     }
   });
 });
 
 describe('clip poses (players)', () => {
-  const POSEWISE: [keyof typeof POSES, number][] = [['idle', 12], ['tread', 12], ['swim', POSE_LOOP.swim], ['slash', 1], ['aim', 3], ['shoot', 1]];
+  const POSEWISE: [keyof typeof POSES, number][] = [['idle', 12], ['tread', 12], ['swim', POSE_LOOP.swim], ['slash', 1]];
   it.each(POSEWISE)('%s stays finite across builds and the whole loop', (pose, loop) => {
     for (const v of [0, 1, 2] as const) for (let i = 0; i <= 40; i++) {
       const P = at(pose, (i / 40) * loop, {}, v);
@@ -108,13 +107,6 @@ describe('clip poses (players)', () => {
   it('the dagger family keeps its own stab; the sword clip is for the cutlass slash', () => {
     expect(at('slash', 0.3, { weapon: 'dagger' }).propR).toBe('dagger');
     expect(at('stab', 0.3).propR).toBe('dagger');
-  });
-  it('aim holds the pistol out in front with both hands, and the shot kicks the muzzle up then settles', () => {
-    for (let i = 0; i < 12; i++) { const P = at('aim', (i / 12) * 3); expect(P.propR).toBe('pistol'); expect(P.propDir.z).toBeGreaterThan(0.9); expect(P.armR.target.z).toBeGreaterThan(0.35); expect(P.armL.ik).toBe(true); }
-    const pre = at('shoot', 0), kick = at('shoot', 0.1), late = at('shoot', 0.9);
-    expect(kick.propDir.y).toBeGreaterThan(pre.propDir.y + 0.25);
-    expect(kick.spine.x).toBeLessThan(pre.spine.x - 0.08);
-    expect(Math.abs(late.propDir.y - pre.propDir.y)).toBeLessThan(0.1);
   });
   it('applyClip leaves hands within reach of the shoulders', () => {
     for (const id of IDS) for (let i = 0; i < 20; i++) {

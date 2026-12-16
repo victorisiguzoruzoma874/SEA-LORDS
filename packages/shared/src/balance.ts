@@ -298,9 +298,7 @@ export const MERCHANT = {
  */
 export const WEAPON_ECONOMY = {
   /** Gold price of a tier-I weapon per family, at the merchants that stock it. */
-  price: { dagger: 60, cutlass: 100, deagle: 240 } as Record<'dagger' | 'cutlass' | 'deagle', number>,
-  /** Player level a merchant requires before it sells the pistol. */
-  deagleMinLevel: 3,
+  price: { dagger: 60, cutlass: 100 } as Record<'dagger' | 'cutlass', number>,
   /** Mission reward: gold added to the earned weapon. */
   missionGold: 15,
   drawHoldSec: 4,

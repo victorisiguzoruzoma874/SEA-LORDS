@@ -87,13 +87,12 @@ export const BOSS_WRECK_CAPTAIN = {
   attacks: {
     cleave: { id: 'cleave', telegraph: 0.9, radius: 3, damage: 14, recover: 1.4, cue: 'He winds up a wide sweep.' },
     slam: { id: 'slam', telegraph: 1.4, radius: 5, damage: 22, recover: 2.2, cue: 'He lifts the anchor overhead: the deck cracks.' },
-    pistol_volley: { id: 'pistol_volley', telegraph: 1.0, radius: 12, damage: 10, recover: 1.2, cue: 'Pistols come up: get behind cover.' },
     tide_surge: { id: 'tide_surge', telegraph: 1.8, radius: 9, damage: 18, recover: 2.6, cue: 'The hold floods: climb the rigging.' },
   } as Record<string, BossAttack>,
   phases: [
     { id: 1, below: 1, attacks: ['cleave', 'slam'], cue: 'Phase 1: the captain fights with blade and anchor.' },
-    { id: 2, below: 0.6, attacks: ['cleave', 'pistol_volley', 'slam'], cue: 'Phase 2: he draws his pistols.' },
-    { id: 3, below: 0.3, attacks: ['slam', 'tide_surge', 'pistol_volley'], cue: 'Phase 3: the wreck begins to flood.' },
+    { id: 2, below: 0.6, attacks: ['cleave', 'slam'], cue: 'Phase 2: he fights harder with blade and anchor.' },
+    { id: 3, below: 0.3, attacks: ['slam', 'cleave', 'tide_surge'], cue: 'Phase 3: the wreck begins to flood.' },
   ] as BossPhase[],
   /** Brief stagger (s) on phase change: the boss cannot attack and takes full damage. */
   phaseStagger: 2,
@@ -102,7 +101,7 @@ export const BOSS_WRECK_CAPTAIN = {
     lootTable: 'boss.wreck_captain',
     gold: 250,
     /** Per player (LandProgress.flags): Tier IV forge gates + captain down. */
-    playerFlags: ['flag_wreck_captain_down', 'flag_forge_dagger_t4', 'flag_forge_cutlass_t4', 'flag_forge_deagle_t4'],
+    playerFlags: ['flag_wreck_captain_down', 'flag_forge_dagger_t4', 'flag_forge_cutlass_t4'],
     /** Island-wide (LandStore.setWorldFlag): the forge ridge gate and wreck vault open for everyone. */
     worldFlags: ['flag_wreck_captain_down'],
   },

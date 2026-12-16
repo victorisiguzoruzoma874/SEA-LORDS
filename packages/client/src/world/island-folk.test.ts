@@ -54,13 +54,12 @@ describe('island scenery plans', () => {
       expect(new Set(marks.map(l => l.tree)).size).toBe(marks.length);
     }
   });
-  it('gives every island its own strangers, and a camp where orcs, houndfolk or goblins live', () => {
+  it('gives every island its own strangers, and a camp where orcs or goblins live', () => {
     for (const def of ISLANDS) {
       const kinds = new Set(islandHomes(def).filter(h => ANIMALS[h.species].creature).map(h => h.species));
-      expect([...kinds].sort(), def.id).toEqual([...CREATURE_ISLANDS[def.id]].sort());
+      expect([...kinds].sort(), def.id).toEqual([...(CREATURE_ISLANDS[def.id] ?? [])].sort());
     }
     expect(creatureCamps(ISLANDS.find(i => i.id === 'crescent_bay')!).map(c => c.kind)).toEqual(['orc']);
-    expect(creatureCamps(ISLANDS.find(i => i.id === 'lone_palm')!).map(c => c.kind)).toEqual(['houndfolk']);
     expect(creatureCamps(ISLANDS.find(i => i.id === 'saltborn_cay')!).map(c => c.kind)).toEqual(['goblin']);
   });
 });

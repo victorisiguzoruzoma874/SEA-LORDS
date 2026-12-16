@@ -34,11 +34,11 @@ describe('saltborn zones', () => {
       expect(Math.hypot(z.x - pier.x, z.z - pier.z)).toBeGreaterThan(20);
     }
   });
-  it('ids are unique and the three weapons are findable in the wreck', () => {
+  it('ids are unique and the weapons are findable in the wreck', () => {
     const ids = pts().map(p => (p as { id?: string }).id).filter(Boolean);
     expect(new Set(ids).size).toBe(ids.length);
     const wreckLoot = L.containers.filter(c => c.zone === 'saltborn_broken_hull').flatMap(c => c.loot.map(l => l.item));
-    expect(wreckLoot).toEqual(expect.arrayContaining(['dagger_t1', 'cutlass_t1', 'deagle_t1', 'ammo_pistol']));
+    expect(wreckLoot).toEqual(expect.arrayContaining(['dagger_t1', 'cutlass_t1']));
   });
   it('encounters are not on top of containers', () => {
     for (const e of L.encounters) for (const s of e.spawns) for (const c of L.containers)

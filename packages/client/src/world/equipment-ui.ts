@@ -1,4 +1,4 @@
-// Equipment panel DOM: one card per weapon slot (dagger, cutlass, pistol), shown even when empty. Opened from the on-foot
+// Equipment panel DOM: one card per weapon slot (dagger, cutlass, sword), shown even when empty. Opened from the on-foot
 // "Gear" button or the I key; while it is open the on-foot overlay holds a modal so combat and movement input are
 // held (onfoot.ts combatLive). Equipping goes through the combat controller (combat_switch: server-validated, persisted
 // in LandProgress.equipped), which also updates the held weapon, sheath and HUD status.
@@ -16,8 +16,6 @@ const ICON: Record<string, string> = {
   dagger: '<svg viewBox="0 0 24 24"><path d="M5 19l9-9M14 10l5-5-1-1-5 5M4 20l2-2" /></svg>',
   cutlass: '<svg viewBox="0 0 24 24"><path d="M6 20c8-1 12-8 13-15M6 20l-2-2M8 18l-3 1" /></svg>',
   sword: '<svg viewBox="0 0 24 24"><path d="M20 4l-9.5 9.5M20 4h-4M20 4v4M8 11l5 5M6 18l-2 2M9 15l-3 3" /></svg>',
-  rifle: '<svg viewBox="0 0 24 24"><path d="M2 14l4-1 12-5h4v2l-9 3-3 5-2-1 1-3-4 1z" /></svg>',
-  deagle: '<svg viewBox="0 0 24 24"><path d="M3 9h14l3 2v2h-6l-1 5H9l1-5H3z" /></svg>',
 };
 
 const CSS = `.eq-panel{position:absolute;inset:0;margin:auto;width:min(520px,94vw);height:fit-content;max-height:min(84vh,640px);overflow-y:auto;padding:14px 16px;z-index:41;background:var(--surf-hi,#12283cec);border:1px solid var(--surf-line,#ecc96e8c);border-radius:12px;color:var(--label,#f6edd6);font-family:var(--ui-font,system-ui);box-shadow:0 6px 24px rgba(0,0,0,.45);pointer-events:auto}

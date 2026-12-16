@@ -1,4 +1,4 @@
-// Data-driven weapon table: 3 families x 4 tiers (spec §11). Every §11.6 stat is a field; combat rules read only this.
+// Data-driven weapon table: 2 families x 4 tiers (spec §11). Every §11.6 stat is a field; combat rules read only this.
 // Add a family by extending WEAPON_FAMILIES in mod/contract.ts and adding a row group here; no rules code changes.
 // Economy lives elsewhere: `upgrade` carries ids only (recipe/gate owned by the progression goal).
 import { FOUND_SWORDS } from './found-weapons.js';
@@ -6,27 +6,22 @@ import { FOUND_WEAPONS, WEAPON_FAMILIES, WEAPON_TIERS, isFoundWeapon, weaponId, 
 
 export type StatusKind = 'bleed' | 'venom' | 'flame';
 export interface StatusSpec { kind: StatusKind; /** damage per second per stack */ dps: number; durationSec: number; maxStacks: number }
-export type AmmoKind = 'standard' | 'piercing' | 'shrapnel';
-export const AMMO_KINDS: readonly AmmoKind[] = ['standard', 'piercing', 'shrapnel'];
 
 export interface WeaponDef {
   id: WeaponId; family: WeaponSlotFamily; tier: WeaponTier; name: string;
-  kind: 'melee' | 'ranged';
+  kind: 'melee';
   damage: number;
   /** Seconds between attack starts (attack speed). */
   attackInterval: number;
-  /** Melee reach, or max effective range for ranged (m). */
+  /** Melee reach (m). */
   reach: number;
-  /** Melee cleave arc (rad, full width) / ranged spread cone (rad, full width). */
+  /** Melee cleave arc (rad, full width). */
   arc: number;
   staminaCost: number;
   /** Melee chain length before the finisher, and window (s) to continue it. */
   comboLength: number; comboWindowSec: number;
   /** Finisher damage multiplier (1 = no finisher bonus). */
   finisherMult: number;
-  /** Ranged only: magazine size, reload seconds, post-shot recovery seconds (shooter cannot act). */
-  magazine: number; reloadSec: number; recoverySec: number;
-  ammoItem: ItemId | null; ammoKinds: readonly AmmoKind[];
   /** Stagger power dealt (compared to the target's poise) and knockback distance (m). */
   stagger: number; knockback: number;
   critChance: number; critMult: number;
@@ -47,11 +42,9 @@ type Row<T> = readonly [T, T, T, T];
 const names: Record<WeaponFamily, Row<string>> = {
   dagger: ["Rigger's Dirk", 'Viper Tooth', 'Shadow-Hook Blade', 'Phantom Fang'],
   cutlass: ['Pitted Deck Cutlass', 'Tempered Salt-Blade', "Corsair's Sabre", 'Tidebreaker Edge'],
-  deagle: ['Salvaged Hand-Cannon', "Tuned Mariner's Eagle", 'Reinforced Breacher', "Sovereign's Deagle"],
 };
 
 const base = {
-  recoverySec: 0, magazine: 0, reloadSec: 0, ammoItem: null, ammoKinds: [] as AmmoKind[],
   finisherMult: 1, comboLength: 1, comboWindowSec: 0, status: null, armorPierce: 0, flankMult: 1, unawareMult: 1,
   finisherSpeedMult: 1, finisherSpeedSec: 0, blockStaminaCost: 0, parryWindowSec: 0, riposteMult: 1,
 };
@@ -70,13 +63,6 @@ const cutlassStats: Row<Stats> = [
   { ...base, kind: 'melee', damage: 19, attackInterval: 0.55, reach: 2, arc: 1.3, staminaCost: 12, comboLength: 3, comboWindowSec: 0.65, finisherMult: 1.6, stagger: 4, knockback: 0.8, critChance: 0.08, critMult: 1.6, blockStaminaCost: 6, parryWindowSec: 0.22, riposteMult: 1.7 },
   { ...base, kind: 'melee', damage: 22, attackInterval: 0.45, reach: 2.1, arc: 1.4, staminaCost: 12, comboLength: 4, comboWindowSec: 0.7, finisherMult: 1.9, stagger: 4, knockback: 0.9, critChance: 0.15, critMult: 1.9, blockStaminaCost: 6, parryWindowSec: 0.25, riposteMult: 1.8, status: { kind: 'flame', dps: 3, durationSec: 4, maxStacks: 1 } },
 ];
-const ammo = { ammoItem: 'ammo_pistol' as ItemId, kind: 'ranged' as const };
-const deagleStats: Row<Stats> = [
-  { ...base, ...ammo, damage: 45, attackInterval: 0.55, reach: 25, arc: 0.12, staminaCost: 0, magazine: 7, reloadSec: 3.2, recoverySec: 0.6, ammoKinds: ['standard'], stagger: 8, knockback: 3, critChance: 0.05, critMult: 1.5 },
-  { ...base, ...ammo, damage: 48, attackInterval: 0.5, reach: 28, arc: 0.06, staminaCost: 0, magazine: 7, reloadSec: 2.4, recoverySec: 0.4, ammoKinds: ['standard'], stagger: 8, knockback: 3, critChance: 0.08, critMult: 1.5 },
-  { ...base, ...ammo, damage: 52, attackInterval: 0.5, reach: 28, arc: 0.06, staminaCost: 0, magazine: 8, reloadSec: 2.4, recoverySec: 0.3, ammoKinds: ['standard'], stagger: 9, knockback: 3.5, critChance: 0.15, critMult: 1.8, armorPierce: 0.5 },
-  { ...base, ...ammo, damage: 58, attackInterval: 0.45, reach: 30, arc: 0.05, staminaCost: 0, magazine: 9, reloadSec: 2.2, recoverySec: 0.3, ammoKinds: ['standard', 'piercing', 'shrapnel'], stagger: 10, knockback: 3.5, critChance: 0.3, critMult: 2.2, armorPierce: 0.6 },
-];
 /** Old Rusty Sword: the starter melee weapon (also found in a cave). Deliberately basic: one slash, no combo, a weak guard. */
 const rustySword: WeaponDef = {
   ...base, kind: 'melee', id: 'old_rusty_sword', family: 'sword', tier: 1, name: 'Old Rusty Sword',
@@ -84,15 +70,6 @@ const rustySword: WeaponDef = {
   blockStaminaCost: 8, parryWindowSec: 0.1, riposteMult: 1.1,
   upgrade: { recipe: null, gate: null },
 };
-/** Old Rifle: the starter long gun. A flintlock: one shot, a long reload, slow, but it carries further and hits harder than the
- *  Tier-I pistol. Uses the same pistol rounds. */
-const oldRifle: WeaponDef = {
-  ...base, ...ammo, id: 'old_rifle', family: 'rifle', tier: 1, name: 'Old Rifle',
-  damage: 55, attackInterval: 1.4, reach: 40, arc: 0.03, staminaCost: 0, magazine: 1, reloadSec: 3.8, recoverySec: 0.5,
-  ammoKinds: ['standard'], stagger: 9, knockback: 3, critChance: 0.05, critMult: 1.5,
-  upgrade: { recipe: null, gate: null },
-};
-
 /** Bare hands: built in, always usable, never in WEAPONS / loot / shops / saves (so nothing enumerating the table sees it).
  *  Weakest weapon in the game: low damage, short reach, quick jabs, no armor pierce, no guard. */
 export const FISTS_ID = 'fists';
@@ -104,7 +81,7 @@ export const FISTS: WeaponDef = {
 /** Table lookup that also knows the built-in fists. */
 export const weaponDef = (id: WeaponId): WeaponDef | undefined => (id === FISTS_ID ? FISTS : WEAPONS[id]);
 
-const stats: Record<WeaponFamily, Row<Stats>> = { dagger: daggerStats, cutlass: cutlassStats, deagle: deagleStats };
+const stats: Record<WeaponFamily, Row<Stats>> = { dagger: daggerStats, cutlass: cutlassStats };
 
 export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = (() => {
   const out: Record<WeaponId, WeaponDef> = {};
@@ -123,7 +100,6 @@ export const WEAPONS: Readonly<Record<WeaponId, WeaponDef>> = (() => {
     blockStaminaCost: 8, parryWindowSec: 0.15, riposteMult: 1.3, upgrade: { recipe: null, gate: null },
   };
   out[rustySword.id] = rustySword;
-  out[oldRifle.id] = oldRifle;
   return out;
 })();
 
@@ -131,7 +107,7 @@ const FOUND: readonly string[] = FOUND_WEAPONS;
 export const getWeapon = (id: WeaponId): WeaponDef | undefined => WEAPONS[id];
 export const weaponsOfFamily = (f: typeof WEAPON_FAMILIES[number]): WeaponDef[] => WEAPON_TIERS.map((t) => WEAPONS[weaponId(f, t)]);
 
-const NUMERIC: (keyof Stats)[] = ['damage', 'attackInterval', 'reach', 'arc', 'staminaCost', 'comboLength', 'comboWindowSec', 'finisherMult', 'magazine', 'reloadSec', 'recoverySec', 'stagger', 'knockback', 'critChance', 'critMult', 'armorPierce', 'flankMult', 'unawareMult', 'blockStaminaCost', 'parryWindowSec', 'riposteMult', 'finisherSpeedMult', 'finisherSpeedSec'];
+const NUMERIC: (keyof Stats)[] = ['damage', 'attackInterval', 'reach', 'arc', 'staminaCost', 'comboLength', 'comboWindowSec', 'finisherMult', 'stagger', 'knockback', 'critChance', 'critMult', 'armorPierce', 'flankMult', 'unawareMult', 'blockStaminaCost', 'parryWindowSec', 'riposteMult', 'finisherSpeedMult', 'finisherSpeedSec'];
 
 /** Returns human-readable problems; empty = valid. */
 export function validateWeapon(w: WeaponDef): string[] {
@@ -144,13 +120,7 @@ export function validateWeapon(w: WeaponDef): string[] {
   if (w.critChance > 1) e.push(`${w.id}.critChance must be <= 1`);
   if (w.armorPierce > 1) e.push(`${w.id}.armorPierce must be <= 1`);
   if (w.critMult < 1) e.push(`${w.id}.critMult must be >= 1`);
-  if (w.kind === 'ranged') {
-    if (w.magazine < 1 || w.reloadSec <= 0) e.push(`${w.id}: ranged needs magazine >= 1 and reloadSec > 0`);
-    if (!w.ammoItem || w.ammoKinds.length === 0) e.push(`${w.id}: ranged needs ammoItem and ammoKinds`);
-  } else {
-    if (w.comboLength < 1) e.push(`${w.id}.comboLength must be >= 1`);
-    if (w.ammoItem) e.push(`${w.id}: melee cannot use ammo`);
-  }
+  if (w.comboLength < 1) e.push(`${w.id}.comboLength must be >= 1`);
   if (w.status && (w.status.dps <= 0 || w.status.durationSec <= 0 || w.status.maxStacks < 1)) e.push(`${w.id}: invalid status`);
   return e;
 }
@@ -164,4 +134,4 @@ export function validateWeaponTable(table: Readonly<Record<WeaponId, WeaponDef>>
 }
 
 /** Stats that count as "not just more damage" when judging a tier step. */
-export const NON_DAMAGE_STATS: readonly (keyof WeaponDef)[] = ['attackInterval', 'reach', 'arc', 'staminaCost', 'comboLength', 'comboWindowSec', 'finisherMult', 'magazine', 'reloadSec', 'recoverySec', 'ammoKinds', 'stagger', 'knockback', 'critChance', 'critMult', 'armorPierce', 'flankMult', 'unawareMult', 'status', 'blockStaminaCost', 'parryWindowSec', 'riposteMult', 'finisherSpeedMult', 'finisherSpeedSec'];
+export const NON_DAMAGE_STATS: readonly (keyof WeaponDef)[] = ['attackInterval', 'reach', 'arc', 'staminaCost', 'comboLength', 'comboWindowSec', 'finisherMult', 'stagger', 'knockback', 'critChance', 'critMult', 'armorPierce', 'flankMult', 'unawareMult', 'status', 'blockStaminaCost', 'parryWindowSec', 'riposteMult', 'finisherSpeedMult', 'finisherSpeedSec'];

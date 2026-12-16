@@ -363,7 +363,6 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
       entities.sailOverride = input.atHelm ? input.localSail : null;
       entities.ownSteer = input.atHelm ? input.sentSteer : null;
       entities.ownWalk = input.ownWalkIntent();
-      entities.ownFaceAim = combat.installed.client.aimFacing();
       const blendBefore = blend;
       onFoot.frame(dt);
       ob.preUpdate(dt, now);
