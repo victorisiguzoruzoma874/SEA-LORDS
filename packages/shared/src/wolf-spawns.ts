@@ -9,7 +9,7 @@ export type WolfArchetype = 'wolf_lesser' | 'wolf' | 'wolf_boss';
 export interface WolfSpawn { id: string; archetype: WolfArchetype; x: number; z: number; heading: number; respawnSec: number; leash: number; wander: number; group: 'cove' | 'den'; inside: boolean }
 
 /** Wolves at the mouth: 1 leader, 3 alphas, 4 lesser wolves. Inside the cave: 2 alphas and 4 lesser wolves. */
-export const WOLF_PACKS = { cove: { boss: 1, alpha: 3, lesser: 4 }, den: { alpha: 2, lesser: 4 }, /** How far in front of the mouth the leader stands (the mouth itself is a keep-out). */ frontDist: 22, ring: [5, 9] as const } as const;
+export const WOLF_PACKS = { cove: { boss: 1, alpha: 4, lesser: 7 }, den: { alpha: 3, lesser: 6 }, /** How far in front of the mouth the leader stands (the mouth itself is a keep-out). */ frontDist: 22, ring: [5, 9] as const } as const;
 
 const rng = (seed: number) => { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; };
 const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };

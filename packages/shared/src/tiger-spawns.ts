@@ -1,5 +1,5 @@
 // Where the island tigers stand (server-authoritative enemies; numbers: TIGER_TUNING in combat/enemies.ts). Every island but Whisper Steps (the haunted one) has
-// `clamp(floor(radius / 43), 2, 6)` tigers, each at a seeded home on dry, gentle, open ground clear of the pier, the village and the caves. Pure and deterministic.
+// `clamp(floor(radius / 32), 3, 9)` tigers (Lone Palm, with the village Palmrest, has 4 more), each at a seeded home on dry, gentle, open ground clear of the pier, the village and the caves. Pure and deterministic.
 import { TIGER_TUNING } from './combat/enemies.js';
 import { makeRng } from './combat/rules.js';
 import { ISLANDS } from './islands.js';
@@ -9,7 +9,7 @@ import { WHISPER_ISLAND_ID } from './whisper-lair.js';
 export interface TigerSpawn { id: string; island: string; x: number; z: number; heading: number; wander: number; leash: number; respawnSec: number }
 
 /** How many tigers an island has. */
-export const tigerCountFor = (radius: number, id: string): number => id === WHISPER_ISLAND_ID ? 0 : Math.min(TIGER_TUNING.max, Math.max(TIGER_TUNING.min, Math.floor(radius / TIGER_TUNING.perRadius)));
+export const tigerCountFor = (radius: number, id: string): number => id === WHISPER_ISLAND_ID ? 0 : Math.min(TIGER_TUNING.max, Math.max(TIGER_TUNING.min, Math.floor(radius / TIGER_TUNING.perRadius))) + (TIGER_TUNING.extra[id] ?? 0);
 
 export function tigerSpawnPlan(): TigerSpawn[] {
   const T = TIGER_TUNING, out: TigerSpawn[] = [];
