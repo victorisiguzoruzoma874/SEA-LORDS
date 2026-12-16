@@ -34,7 +34,7 @@ function pierDistance(islandId: string, x: number, z: number): number {
   const t = Math.max(-h, Math.min(h, (x - pier.x) * fx + (z - pier.z) * fz));
   return Math.max(0, Math.hypot(x - (pier.x + fx * t), z - (pier.z + fz * t)) - pier.w / 2);
 }
-function settlementDistance(islandId: string, x: number, z: number): number {
+export function settlementDistance(islandId: string, x: number, z: number): number {
   const def = islandById(islandId); if (!def) return Infinity;
   let best = Infinity;
   for (const s of islandLayout(def).settlements) for (const b of s.buildings) best = Math.min(best, Math.hypot(x - b.x, z - b.z) - Math.max(b.w, b.d) / 2);

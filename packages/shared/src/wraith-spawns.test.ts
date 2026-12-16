@@ -29,11 +29,11 @@ describe('wraith archetype', () => {
 describe('wraith spawn plan', () => {
   const plan = wraithSpawnPlan();
   const def = islandById(WHISPER_ISLAND_ID)!;
-  it('has 16 roamers and 6 guards with unique ids', () => {
-    expect(plan.filter(p => p.role === 'roamer')).toHaveLength(16);
+  it('has 26 roamers and 6 guards with unique ids', () => {
+    expect(plan.filter(p => p.role === 'roamer')).toHaveLength(26);
     expect(plan.filter(p => p.role === 'guard')).toHaveLength(6);
     expect(plan.filter(p => p.role === 'cave')).toHaveLength(WRAITH_TUNING.cave.count);
-    expect(new Set(plan.map(p => p.id)).size).toBe(22 + WRAITH_TUNING.cave.count);
+    expect(new Set(plan.map(p => p.id)).size).toBe(WRAITH_TUNING.roamers.count + 6 + WRAITH_TUNING.cave.count);
   });
   it('is deterministic', () => { expect(wraithSpawnPlan()).toEqual(plan); });
   it('stands only on dry, open ground of Whisper Steps', () => {

@@ -79,13 +79,13 @@ export const WRAITH_TUNING = {
   },
   lootTable: 'enemy.rumour_wraith',
   /** Roaming ghosts: how many, how far they drift from home, how far they may be kited, and how long until they come back. */
-  roamers: { count: 16, wander: 8, leash: 22, respawnSec: 75, minSeparation: 20 },
+  roamers: { count: 26, wander: 8, leash: 22, respawnSec: 75, minSeparation: 20 },
   /** Guards on the summit plaza in front of the cave mouth. */
   guards: { count: 6, wander: 4, leash: 12, respawnSec: 90, ringRadius: 6 },
   /** Ghosts inside the altar cave (on the chambers of the way in, clear of the boss arena). */
-  cave: { count: 6, wander: 5, leash: 14, respawnSec: 120, minSeparation: 4.5 },
+  cave: { count: 9, wander: 5, leash: 14, respawnSec: 120, minSeparation: 4.5 },
   /** Roamers keep at least this far (m) from the pier / landing point and from any cave mouth. */
-  safeFromLanding: 14, safeFromCaves: 8,
+  safeFromLanding: 14, safeFromCaves: 8, safeFromSettlement: 30,
   /** Stay off the very edge of the island (fraction of the shoreline radius). */
   maxShoreFrac: 0.85,
   seed: 0x57a1,
@@ -119,7 +119,7 @@ export const HUSHWATER_TUNING = {
   boss: { scale: 4.8 },
   /** Where they stand. `crocs.atPool` of the `crocs.count` lie round the waterfall pool and its outflow stream. */
   spawns: {
-    crocs: { count: 14, atPool: 6, leash: 18, respawnSec: 120, minSeparation: 12, edgeMin: 1, edgeMax: 4, safeFromLanding: 18, safeFromSettlement: 18, safeFromGuards: 4, safeFromMouth: 5 },
+    crocs: { count: 20, atPool: 8, leash: 18, respawnSec: 120, minSeparation: 12, edgeMin: 1, edgeMax: 4, safeFromLanding: 28, safeFromSettlement: 34, safeFromGuards: 4, safeFromMouth: 5 },
     guards: { count: 4, leash: 14, respawnSec: 300, /** Lateral offsets (m) across the cave mouth, outer ones a little further out: a loose arc. */ spread: [-9, -3.2, 3.2, 9], standOff: 1.8, flare: 0.12 },
     seed: 0x68c0,
   },
@@ -161,8 +161,8 @@ export const PRIMATE_TUNING = {
   /** Where they live (shared/primate-spawns.ts): per island, one chimp troop and one gorilla family (a silverback and `gorillas` more). */
   spawns: {
     /** Per troop / family. Each island has `chimpTroops` troops and `gorillaFamilies` families (homes at least `homeSeparation` m apart). */
-    chimps: 4, gorillas: 2, silverbacks: 1, chimpTroops: 3, gorillaFamilies: 3, homeSeparation: 42,
-    chimpSpread: [3, 7], familySpread: [3, 7], minSeparation: 2.2, safeFromLanding: 18, safeFromSettlement: 14, safeFromCaves: 10, safeFromPit: 15, minGroundY: 0.6, maxSlope: 0.5, seed: 0x9a11,
+    chimps: 4, gorillas: 2, silverbacks: 1, chimpTroops: 5, gorillaFamilies: 4, homeSeparation: 36,
+    chimpSpread: [3, 7], familySpread: [3, 7], minSeparation: 2.2, safeFromLanding: 24, safeFromSettlement: 30, safeFromCaves: 10, safeFromPit: 15, minGroundY: 0.6, maxSlope: 0.5, seed: 0x9a11,
   },
   /**
    * The Mound's honour guard (Saltwick only): silverbacks flank the gate, gorillas and chimps stand sentry inside the stones. They wake at the same
@@ -214,7 +214,7 @@ export const TIGER_TUNING = {
   pounce: { windupSec: 0.9, activeSec: 0.4, recoverSec: 1.4, reach: 5.0, halfArc: 0.5, damage: 5, staggerPower: 3, knockback: 1.6, parryable: false, weight: 2, minDist: 3.2, maxDist: 6.5 },
   lootTable: 'enemy.tiger',
   /** One tiger per this many metres of island radius, between `min` and `max` (the same count the decorative tigers had). */
-  perRadius: 43, min: 2, max: 6, homeSeparation: 28, seed: 0x71c3,
+  perRadius: 32, min: 3, max: 9, /** Palmrest's forest: this many extra tigers on Lone Palm. */ extra: { lone_palm: 4 } as Record<string, number>, homeSeparation: 28, seed: 0x71c3,
 } as const;
 
 const silverDamage = (n: number): number => Math.round(n * PRIMATE_TUNING.silverback.damageMult);

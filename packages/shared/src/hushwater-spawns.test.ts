@@ -90,9 +90,9 @@ describe('Hushwater spawn plan', () => {
   const plan = hushwaterSpawnPlan();
   const def = islandById('sleepers_isle')!, falls = waterfallOf(def);
   const crocs = plan.filter(p => p.role === 'croc'), guards = plan.filter(p => p.role === 'guard');
-  it('has 14 crocs and 4 guards with unique ids', () => {
-    expect(crocs).toHaveLength(14); expect(guards).toHaveLength(4);
-    expect(new Set(plan.map(p => p.id)).size).toBe(18);
+  it('has 20 crocs and 4 guards with unique ids', () => {
+    expect(crocs).toHaveLength(20); expect(guards).toHaveLength(4);
+    expect(new Set(plan.map(p => p.id)).size).toBe(24);
     expect(crocs.every(p => p.archetype === 'croc' && p.id.startsWith('croc:'))).toBe(true);
     expect(guards.every(p => p.archetype === 'croc_brute' && p.id.startsWith('croc_brute:'))).toBe(true);
   });
@@ -105,7 +105,7 @@ describe('Hushwater spawn plan', () => {
     const pool = crocs.filter(p => p.water === 'pool' || p.water === 'stream');
     expect(pool).toHaveLength(6);
     for (const p of pool) { const d = Math.hypot(p.x - falls.pool.x, p.z - falls.pool.z); expect(d).toBeGreaterThan(falls.pool.r * 0.6); expect(d).toBeLessThan(falls.pool.r * 1.6); }
-    const shore = crocs.filter(p => p.water === 'shore'); expect(shore).toHaveLength(8);
+    const shore = crocs.filter(p => p.water === 'shore'); expect(shore).toHaveLength(14);
     for (const p of shore) { expect(islandById('sleepers_isle') && Math.hypot(p.x - def.x, p.z - def.z)).toBeGreaterThan(def.radius * 0.6); }
   });
   it('spaces crocs >= 12 m apart and keeps them 18 m from the pier and the village', () => {

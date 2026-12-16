@@ -6,6 +6,7 @@ import { groundY, islandById, islandRel, landAt } from './islands.js';
 import { pierOf } from './docking.js';
 import { cavesOf, caveDepth } from './caves.js';
 import { pushOutOfStructures } from './settlements.js';
+import { settlementDistance } from './primate-spawns.js';
 import { WHISPER_ISLAND_ID, altarCave } from './whisper-lair.js';
 
 export type WraithRole = 'roamer' | 'guard' | 'cave';
@@ -67,7 +68,7 @@ export function wraithSpawnPlan(): WraithSpawnPlan[] {
   const mouths = cavesOf(WHISPER_ISLAND_ID);
   const okSpot = (x: number, z: number, sep: number): boolean => {
     if (!standable(x, z) || islandRel(def, x, z) > T.maxShoreFrac) return false;
-    if (pierDistance(x, z) < T.safeFromLanding) return false;
+    if (pierDistance(x, z) < T.safeFromLanding || settlementDistance(WHISPER_ISLAND_ID, x, z) < T.safeFromSettlement) return false;
     for (const c of mouths) if (Math.hypot(x - c.x, z - c.z) < T.safeFromCaves) return false;
     for (const o of out) if (Math.hypot(x - o.x, z - o.z) < (o.role === 'guard' ? Math.min(sep, T.guards.leash) : sep)) return false;
     return true;
