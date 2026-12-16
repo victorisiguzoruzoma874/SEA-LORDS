@@ -30,6 +30,6 @@ export const FOUND_SWORDS: readonly FoundSwordSpec[] = [
   S('boss', 'bakufu', 'Bakufu', "The Wreck Captain's thunder-forged sword.", 36, { attackInterval: 0.6, reach: 2.2, stagger: 5, knockback: 1.1, comboLength: 3, critChance: 0.1, critMult: 1.8 }),
   S('boss', 'narukami', 'Narukami', "A storm-bright blade taken from the Gorilla King's hoard.", 40, { attackInterval: 0.52, reach: 2.2, stagger: 5, comboLength: 3, critChance: 0.12, critMult: 1.9 }),
   S('boss', 'mistsplitter', 'Mistsplitter Reforged', "Gorgath's trophy: a sword that cuts through the waterfall's mist.", 44, { attackInterval: 0.55, reach: 2.3, stagger: 6, knockback: 1.2, comboLength: 4, critChance: 0.14, critMult: 1.9 }),
-  S('boss', 'sword_of_victory', 'Sword of Victory', "The Blackwing Empress's blade. Nothing that holds it has lost.", 50, { attackInterval: 0.58, reach: 2.4, arc: 1.4, stagger: 7, knockback: 1.4, comboLength: 4, critChance: 0.15, critMult: 2 }),
+  S('boss', 'sword_of_victory', 'Sword of Victory', "The Moonbound Oracle's blade. Nothing that holds it has lost.", 50, { attackInterval: 0.58, reach: 2.4, arc: 1.4, stagger: 7, knockback: 1.4, comboLength: 4, critChance: 0.15, critMult: 2 }),
   S('boss', 'obsidian_great_sword', 'Obsidian Great Sword', "Moonfang's black two-hander. Slow, and nothing stands up to it.", 62, { attackInterval: 0.95, reach: 2.6, arc: 1.5, staminaCost: 22, stagger: 10, knockback: 2.0, comboLength: 2, critChance: 0.15, critMult: 2.1 }),
 ];

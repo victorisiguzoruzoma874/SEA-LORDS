@@ -375,7 +375,7 @@ export function bossRewardBundle(def: BossDef = BOSS_WRECK_CAPTAIN): RewardBundl
   return { gold: def.reward.gold ?? 0, items: (t?.guaranteed ?? []).map(g => ({ ...g })), flags: [...def.reward.playerFlags] };
 }
 
-// ═════════════════════════════ The Blackwing Empress (Whisper Steps, preview build) ═════════════════════════════
+// ═════════════════════════════ The Moonbound Oracle (Whisper Steps boss; id/export names keep 'Blackwing Empress') ═════════════════════════════ ═════════════════════════════
 // CONTRACT FOR THE CLIENT. She fights only for players inside the summit altar cave (whisper-lair.ts: ALTAR_CAVE_ID, centre of the
 // arena = altarArena()). She is announced and driven entirely by `isl_boss` messages (boss: EMPRESS_ID, hp, maxHp, phase 1..3,
 // x/z = her position in interior metres, event). event.attack is one of:
@@ -384,9 +384,14 @@ export function bossRewardBundle(def: BossDef = BOSS_WRECK_CAPTAIN): RewardBundl
 //                  mark has radius event.rMark (2.2 m). The strike (>= 1.1 s later) hurts players standing within rMark of any mark.
 //   'light_volley' phase 2+. event.marks = 6 positions on a ring (radius 3.5 m) round one player, rMark 2 m: the ring's own centre is safe.
 //   'radiant_nova' phase 3. No marks: a burst of event.radius (7 m) around HER, telegraph 1.8 s. The long recovery after it is the window.
+//   'staff_slam'   her signature move, in every phase. telegraph 1.7 s. event.marks = 3 'lock' marks (rMark 2.6, damage 14; knockback 6 m) locked on the
+//                  nearest players, spare marks scattered round the first; event.landing {x,z,radius 6.5} round the LAST mark, and the strike event's
+//                  landing.damage is 30 (one hit per player: whichever is worse; landing-only hits are knocked back too). During the telegraph she glides
+//                  down onto the landing spot and the crescent staff comes down on it: the client draws that from these fields. Recovery 2.4 s.
 //   'feather_volley' ranged skill (any phase; chosen when the nearest player is > 5 m away). telegraph 1.4 s. event.marks = 5 'crack' marks (rMark 1.6,
 //                  damage 9) fanning out from HER along 1 or 2 lines toward the nearest player(s), evenly spaced, the last mark of a line on that player's
-//                  spot at telegraph time: a volley of black feathers. Marks never move between telegraph and strike. Recovery 1.6 s.
+//                  spot at telegraph time: a fan of moon shards from her crescent staff (the attack id is kept). Marks never move between telegraph and strike. Recovery 1.6 s.
+// LOOK: a floating moon sorceress (the Moonbound Oracle) with a crescent-moon staff, pale burning eyes and cold moonlight; no wings.
 // MOVEMENT: she floats (speed 3.5 m/s, x1.15 phase 2, x1.3 phase 3) toward the nearest player while idle and in the second half of her recovery, and
 //   stops ~4.4 m from them; never while telegraphing/striking/rising/staggered. See 'pos' events below (BossEvent { t: 'pos'; yaw; speed }, 5 Hz while she moves
 //   or turns, plus one speed-0 sample when she stops); every isl_boss message also carries her current x/z. Telegraph/strike carry yaw (0 = +Z, +toward +X).
@@ -401,18 +406,19 @@ export const BOSS_BLACKWING_EMPRESS = {
   hp: 360,
   hpPerExtraPlayer: 0.6,
   exposedMult: 1.5,
-  intro: 'The Blackwing Empress lifts from her broken altar and the cave fills with a cold glow.',
-  defeat: 'The Empress unravels into pale light. The whispering stops.',
+  intro: 'The Moonbound Oracle lifts from her broken altar, her eyes burning pale, and the cave fills with a cold moonlight.',
+  defeat: 'The Oracle unravels into pale light. The whispering stops.',
   attacks: {
     light_orbs: { id: 'light_orbs', telegraph: 1.1, radius: 2.2, damage: 9, recover: 1.5, cue: 'Glowing orbs fix on you: move off the marks.', marks: { kind: 'lock', count: 3 } },
     light_volley: { id: 'light_volley', telegraph: 1.3, radius: 2, damage: 8, recover: 1.4, cue: 'A ring of light closes round her target: stand in the middle.', marks: { kind: 'ring', count: 6, ringRadius: 3.5 } },
     radiant_nova: { id: 'radiant_nova', telegraph: 1.8, radius: 7, damage: 12, recover: 2.6, cue: 'She gathers all her light: get away from her.' },
-    feather_volley: { id: 'feather_volley', telegraph: 1.4, radius: 1.6, damage: 9, recover: 1.6, cue: 'She spreads her black wings: feathers fan out toward you, step aside.', marks: { kind: 'crack', count: 5 } },
+    staff_slam: { id: 'staff_slam', telegraph: 1.7, radius: 2.6, damage: 14, recover: 2.4, knockback: 6, cue: 'She drifts down on you and raises her staff: get off the marks and away from where it lands.', marks: { kind: 'lock', count: 3 }, landing: { radius: 6.5, damage: 30 } },
+    feather_volley: { id: 'feather_volley', telegraph: 1.4, radius: 1.6, damage: 9, recover: 1.6, cue: 'She sweeps her crescent staff: moon shards fan out toward you, step aside.', marks: { kind: 'crack', count: 5 } },
   } as Record<string, BossAttack>,
   phases: [
-    { id: 1, below: 1, attacks: ['light_orbs', 'feather_volley'], cue: 'Phase 1: the Empress casts orbs of light.' },
-    { id: 2, below: 0.66, attacks: ['light_orbs', 'light_volley', 'feather_volley'], cue: 'Phase 2: rings of light.' },
-    { id: 3, below: 0.33, attacks: ['light_volley', 'light_orbs', 'radiant_nova', 'feather_volley'], cue: 'Phase 3: she pours out all her light.' },
+    { id: 1, below: 1, attacks: ['light_orbs', 'staff_slam', 'feather_volley'], cue: 'Phase 1: the Oracle casts orbs of moonlight.' },
+    { id: 2, below: 0.66, attacks: ['light_orbs', 'light_volley', 'staff_slam', 'feather_volley'], cue: 'Phase 2: rings of moonlight.' },
+    { id: 3, below: 0.33, attacks: ['light_volley', 'light_orbs', 'radiant_nova', 'staff_slam', 'feather_volley'], cue: 'Phase 3: she pours out all her moonlight.' },
   ] as BossPhase[],
   phaseStagger: 2,
   /** She floats toward the nearest player between attacks. */

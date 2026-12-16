@@ -20,9 +20,9 @@ describe('island HUD model', () => {
     const d = bossHud(msg({ hp: 0, event: { t: 'defeated', text: 'The captain drops his blade.' } }), null);
     expect(d).toMatchObject({ tone: 'dead', pct: 0 }); expect(d.banner.startsWith('✔')).toBe(true);
   });
-  it('names the Blackwing Empress by boss id, with her own phases and cues', () => {
+  it('names the Moonbound Oracle (boss_blackwing_empress) by boss id, with her own phases and cues', () => {
     const e = bossHud(msg({ boss: 'boss_blackwing_empress', hp: 180, maxHp: 360, phase: 2, event: { t: 'telegraph', attack: 'light_orbs', cue: 'Glowing orbs fix on you: move off the marks.', seconds: 1.1, radius: 2.2, marks: [{ x: 1, z: 2 }], rMark: 2.2 } }), null);
-    expect(e).toMatchObject({ name: 'Mourniel, the Blackwing Empress', pct: 50, hpText: '180 / 360', phase: 'Phase 2/3', tone: 'warn' });
+    expect(e).toMatchObject({ name: 'Mourniel, the Moonbound Oracle', pct: 50, hpText: '180 / 360', phase: 'Phase 2/3', tone: 'warn' });
     expect(e.banner.startsWith('⚠')).toBe(true);
     expect(bossHud(msg({ boss: 'boss_unknown' }), null).name).toBe('Captain Harrow Gale');   // unknown ids fall back to the captain bar
   });

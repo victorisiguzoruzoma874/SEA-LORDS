@@ -1,8 +1,8 @@
-// Pure helpers for the Blackwing Empress's look (empress-view.ts): size, hover height, the ghost-like float, how fast the flap blend may
+// Pure helpers for the Moonbound Oracle's (the Blackwing Empress's) look (empress-view.ts): size, hover height, the ghost-like float, how fast the flap blend may
 // change, and the planner that turns `isl_boss` events into glowing-light effects. No three.js, no state: all of it is unit tested.
 
 /** How big she is. 1 = the 2.6 m figure the boss was first specified at; 2.3 = a towering ~6 m body and a wingspan of ~15 m when the wings are open.
- *  Must match EMPRESS_SCALE in scripts/build-empress.mjs (the model itself is built at this size, in metres). */
+ *  Must match ORACLE_HEIGHT in scripts/build-oracle.mjs (the model itself is built at this size, in metres). */
 export const EMPRESS_SCALE = 2.3;
 export const EMPRESS_HEIGHT = 2.6 * EMPRESS_SCALE;
 /** Wingspan with the wings open (cast pose), metres. */
@@ -60,8 +60,8 @@ export function castEnvelope(tc: number, duration: number, edge = 0.4): number {
 // ───────── boss events -> light effects ─────────
 export interface MarkLike { x: number; z: number }
 export type BossEventLike =
-  | { t: 'telegraph'; attack: string; seconds: number; radius: number; marks?: MarkLike[]; rMark?: number }
-  | { t: 'strike'; attack: string; radius: number; marks?: MarkLike[]; rMark?: number }
+  | { t: 'telegraph'; attack: string; seconds: number; radius: number; marks?: MarkLike[]; rMark?: number; landing?: { x: number; z: number; radius: number } }
+  | { t: 'strike'; attack: string; radius: number; marks?: MarkLike[]; rMark?: number; landing?: { x: number; z: number; radius: number; damage?: number } }
   | { t: 'phase'; phase: number }
   | { t: 'defeated' };
 export interface Sigil { x: number; z: number; r: number; seconds: number; hand: 0 | 1; /** A light orb rises from her hand to this sigil (false for the feather volley). */ orb: boolean }
@@ -73,10 +73,14 @@ export interface FxPlan {
   /** Flap harder for this long (s). */ flapBoost: number;
   /** She shudders, folds and dissolves. */ defeat: boolean;
   /** The marks the strike lands on (same as the sigils). */ marks: MarkLike[];
-  /** The strike is a volley of black feathers flying along the marks (not orbs). */ feathers: boolean;
+  /** The strike is a volley of moon shards flying along the marks (not orbs). */ feathers: boolean;
+  /** The staff slam winds up: she floats to `landing` and raises the staff for `seconds`. */ slam: { x: number; z: number; radius: number; seconds: number } | null;
+  /** The staff comes down on `landing` now: the shock, the light, the shake. */ slamStrike: { x: number; z: number; radius: number } | null;
 }
-const NONE: FxPlan = { cast: false, sigils: [], strike: false, nova: null, flapBoost: 0, defeat: false, marks: [], feathers: false };
-/** The ranged skill: black feathers fan out along crack lines from her. */
+const NONE: FxPlan = { cast: false, sigils: [], strike: false, nova: null, flapBoost: 0, defeat: false, marks: [], feathers: false, slam: null, slamStrike: null };
+/** Her signature move: she drifts down on the nearest player and drives the crescent staff into the floor round them. */
+export const SLAM_ATTACK = 'staff_slam';
+/** The ranged skill: moon shards fan out along crack lines from her. */
 export const FEATHER_ATTACK = 'feather_volley';
 export function planBossEvent(ev: BossEventLike | null): FxPlan {
   if (!ev) return { ...NONE };
@@ -86,13 +90,45 @@ export function planBossEvent(ev: BossEventLike | null): FxPlan {
   if (ev.t === 'telegraph') {
     if (ev.attack === 'intro') return { ...NONE, flapBoost: Math.max(2, ev.seconds) };
     const marks = ev.marks ?? [];
-    const sigils = marks.map((m, i): Sigil => ({ x: m.x, z: m.z, r: ev.rMark ?? ev.radius, seconds: ev.seconds, hand: (i % 2) as 0 | 1, orb: ev.attack !== FEATHER_ATTACK }));
+    const sigils = marks.map((m, i): Sigil => ({ x: m.x, z: m.z, r: ev.rMark ?? ev.radius, seconds: ev.seconds, hand: (i % 2) as 0 | 1, orb: ev.attack !== FEATHER_ATTACK && ev.attack !== SLAM_ATTACK }));
+    if (ev.attack === SLAM_ATTACK && ev.landing) return { ...NONE, sigils, marks, slam: { x: ev.landing.x, z: ev.landing.z, radius: ev.landing.radius, seconds: ev.seconds } };
     if (!marks.length && ev.radius > 0) return { ...NONE, cast: true, nova: { radius: ev.radius, seconds: ev.seconds }, flapBoost: ev.seconds };
     return { ...NONE, cast: true, sigils, marks, flapBoost: ev.seconds, feathers: ev.attack === FEATHER_ATTACK };
   }
   // strike
   if (!ev.marks?.length && ev.radius > 0) return { ...NONE, strike: true, nova: { radius: ev.radius, seconds: 0 } };
+  if (ev.attack === SLAM_ATTACK) return { ...NONE, strike: true, marks: ev.marks ?? [], slamStrike: ev.landing ? { x: ev.landing.x, z: ev.landing.z, radius: ev.landing.radius } : null };
   return { ...NONE, strike: true, marks: ev.marks ?? [], feathers: ev.attack === FEATHER_ATTACK };
+}
+
+// ───────── the staff slam, as a pose ─────────
+/** What the slam does to her body at `t` s into a telegraph of `seconds` (and `since` s after the blow): all smooth, all pure. */
+export interface SlamPose {
+  /** 0..1 how far she has floated from where the server keeps her to the spot where the staff will land. */ slide: number;
+  /** Extra height (m) over her normal hover. */ lift: number;
+  /** Lean (rad): negative = back, the staff raised; positive = forward, the blow. */ pitch: number;
+  /** Sideways lean (rad). */ roll: number;
+  /** 0..1.8 how brightly the moon-light on her robe and staff burns. */ glow: number;
+  /** 0..1 how hard the robe hem streams. */ ripple: number;
+  /** 0..1 the wind-up has reached its peak and the staff is about to fall (the shake of the cloth, the light gathers). */ charge: number;
+}
+export const SLAM_REST: SlamPose = { slide: 0, lift: 0, pitch: 0, roll: 0, glow: 0.55, ripple: 0.7, charge: 0 };
+const GLIDE_END = 0.6, PEAK_END = 0.88;   // fractions of the telegraph: glide in, hold and gather, then the fall
+/** Telegraph phase: floats down on the target (slide, rising and leaning back), gathers at the top, then the staff falls and lands exactly at `seconds`. */
+export function slamWind(t: number, seconds: number): SlamPose {
+  const u = clamp(t / Math.max(0.2, seconds), 0, 1);
+  const glide = smooth01(u / GLIDE_END);
+  const gather = smooth01((u - GLIDE_END) / (PEAK_END - GLIDE_END));
+  const fall = clamp((u - PEAK_END) / (1 - PEAK_END), 0, 1), drop = fall * fall * fall;   // accelerating: the blow
+  const lift = (1.2 * glide + 1.7 * gather) * (1 - drop) - 2.0 * drop;
+  const pitch = -0.1 * glide * (1 - drop) - 0.42 * gather * (1 - drop) + 0.34 * drop;
+  return { slide: glide, lift, pitch, roll: 0.05 * Math.sin(u * 14) * gather * (1 - fall), glow: 0.8 + 0.7 * glide + 0.5 * gather, ripple: 0.85 + 0.6 * gather, charge: gather * (1 - drop) };
+}
+/** After the blow: she holds the pose a moment (the staff driven in), then floats back up and back to where the server keeps her over the recovery. */
+export function slamRecover(since: number, recover = 2.4): SlamPose {
+  const hold = 0.35, k = smooth01((since - hold) / Math.max(0.5, recover - hold));
+  const kick = Math.exp(-since * 5);   // the recoil: the body rebounds off the floor
+  return { slide: 1 - smooth01((since - hold * 0.5) / Math.max(0.5, recover * 0.65)), lift: -2.0 * (1 - k) + 0.5 * kick * Math.sin(since * 11), pitch: 0.34 * (1 - k) - 0.1 * kick, roll: 0, glow: 0.55 + 1.5 * Math.exp(-since * 2.2), ripple: 0.7 + 1.0 * Math.exp(-since * 1.6), charge: 0 };
 }
 
 /** Position of an orb (x, y, z) through its life. stage 'rise' u 0..1: hand -> hover point; 'hold': wobbles at the hover point; 'fly' u 0..1: hover point -> mark along an arc. Continuous at the joins. */

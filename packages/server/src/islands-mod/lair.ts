@@ -141,9 +141,10 @@ export class LairEncounter {
       if (dmg <= 0) continue;
       this.host.damage(p.id, dmg, `boss:${ev.attack}`);
       // The grab / backhand throws the player away from him, never past the arena edge.
-      if (hit && ev.knock && this.host.shove && arena) {
+      if ((hit || land) && ev.knock && this.host.shove && arena) {
         // pushed away from HIS live position, never past the arena edge
-        const dx = p.x - a.x, dz = p.z - a.z, d = Math.hypot(dx, dz), ux = d > 1e-6 ? dx / d : 1, uz = d > 1e-6 ? dz / d : 0;
+        const o = land && !hit ? ev.landing! : a;   // a landing-only hit is thrown out of the burst
+        const dx = p.x - o.x, dz = p.z - o.z, d = Math.hypot(dx, dz), ux = d > 1e-6 ? dx / d : 1, uz = d > 1e-6 ? dz / d : 0;
         let nx = p.x + ux * ev.knock, nz = p.z + uz * ev.knock;
         const ar = Math.hypot(nx - arena.x, nz - arena.z), lim = arena.r - 1;
         if (ar > lim) { nx = arena.x + (nx - arena.x) * lim / ar; nz = arena.z + (nz - arena.z) * lim / ar; }
