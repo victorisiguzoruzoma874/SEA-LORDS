@@ -20,13 +20,13 @@ describe('default key map', () => {
     expect(new Set(ACTIONS.map((a) => a.id)).size).toBe(ACTIONS.length);
     const per: Record<Context, number> = { onfoot: 0, ship: 0, water: 0, ui: 0 };
     for (const a of ACTIONS) for (const x of a.contexts) per[x]++;
-    expect(per.onfoot).toBeGreaterThan(10); expect(per.ship).toBeGreaterThan(10); expect(per.water).toBeGreaterThan(3); expect(per.ui).toBe(4);
+    expect(per.onfoot).toBeGreaterThan(10); expect(per.ship).toBeGreaterThan(10); expect(per.water).toBeGreaterThan(3); expect(per.ui).toBe(5);
   });
   it('uses the keys most games use on foot', () => {
     const c = new Controls(null);
     const want: Record<string, string> = {
       'move.forward': 'KeyW', 'move.left': 'KeyA', 'move.back': 'KeyS', 'move.right': 'KeyD', 'onfoot.sprint': 'ShiftLeft', 'onfoot.jump': 'Space',
-      'onfoot.interact': 'KeyE', 'onfoot.attack': 'KeyF', 'onfoot.guard': 'KeyQ', 'onfoot.reload': 'KeyR', 'onfoot.draw': 'KeyX',
+      'onfoot.interact': 'KeyE', 'onfoot.attack': 'KeyF', 'onfoot.guard': 'KeyQ', 'onfoot.reload': 'KeyR', 'onfoot.draw': 'KeyZ',
       'onfoot.next': 'BracketRight', 'onfoot.prev': 'BracketLeft', 'onfoot.slot1': 'Digit1', 'onfoot.slot5': 'Digit5', 'onfoot.equipment': 'KeyI',
       'ui.journal': 'KeyJ', 'ui.skills': 'KeyK', 'ui.camera': 'KeyC',
     };
@@ -135,5 +135,18 @@ describe('persistence', () => {
     expect(JSON.parse(st2.data[CONTROLS_STORAGE_KEY]!).keys['water.sabotage']).toBe('KeyM');
     a.resetKey('water.sabotage');
     expect(new Controls(st2).getKey('water.sabotage')).toBe('KeyB');
+  });
+});
+
+describe('chat and station keys', () => {
+  it('Chat (Enter) and the five ship stations are rebindable actions', () => {
+    const c = new Controls(null);
+    expect(c.getKey('ui.chat')).toBe('Enter');
+    expect(c.matches('ui.chat', 'NumpadEnter')).toBe(true);
+    expect(c.matches('ship.station3', 'Digit3')).toBe(true);
+    expect(c.setKey('ui.chat', 'KeyY').ok).toBe(true);
+    expect(c.matches('ui.chat', 'Enter')).toBe(false);
+    expect(c.setKey('ship.station1', 'KeyZ').ok).toBe(true);
+    expect(c.matches('ship.station1', 'Digit1')).toBe(false);
   });
 });

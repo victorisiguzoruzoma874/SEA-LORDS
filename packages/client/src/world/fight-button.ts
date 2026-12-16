@@ -4,7 +4,7 @@
 import { FISTS_ID, weaponDef, type WeaponId } from '@ahoy/shared';
 import { keyHint } from '../state/controls';
 
-/** Desktop key hints: the player's current keys (F attacks and X draws / sheathes by default; Settings > Controls). */
+/** Desktop key hints: the player's current keys (F attacks and Z draws / sheathes by default; Settings > Controls). */
 export const FIGHT_KEY_HINT = { get draw() { return keyHint('onfoot.draw'); }, get attack() { return keyHint('onfoot.attack'); } };
 
 export interface FightState {

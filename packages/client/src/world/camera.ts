@@ -6,11 +6,12 @@
 // v4 Phase C: the external chase zoom reaches ~10-14 m (crew readable) and lowers its look target toward the deck as it
 // closes in; `DeckCameraRig` (below) is the on-board camera (docs/v4-onboard-design.md section 1).
 import * as THREE from 'three';
-import { hullFreeboard, wrapAngle, type DeckLayout } from '@ahoy/shared';
+import { groundY, hullFreeboard, wrapAngle, type DeckLayout } from '@ahoy/shared';
 import { CHARACTER_HEIGHT } from './characters';
 import { halfWidth } from './ships';
 import { waveHeight } from './waves';
-import { CAMERA_STATES, damp, deckBoom, shipBoom, swimBoom, type CameraState } from './camera-states';
+import { CAMERA_STATES, damp, deckBoom, shipBoom, shipUnit, swimBoom, type CameraState } from './camera-states';
+import { makeSailConfig } from './camera-config';
 
 export interface FollowTarget { x: number; z: number; heading: number; length: number }
 
@@ -151,6 +152,18 @@ export class CameraRig {
   private sinceDrag = 99;
   private seeded = false;
   private seg = new THREE.Vector3();
+  /** Sailing-camera settings (sensitivity, free-look limits, return speed, zoom range, side offset, clearance): this rig's own copy. */
+  readonly sail = makeSailConfig();
+  /** Free-look (Left Alt) is held: mouse motion orbits the ship without a button, and the ship's heading and steering are untouched. */
+  private freeHeld = false;
+  /** Released: the orbit offsets glide back behind the ship. */
+  private returning = false;
+  /** Called first for every drag; returns true when another rig (the on-foot camera) consumed it. */
+  onLook: ((dx: number, dy: number) => boolean) | null = null;
+  /** Called for wheel zoom; returns true when consumed. */
+  onZoom: ((factor: number) => boolean) | null = null;
+  /** Hulls the sailing camera keeps out of (other ships; not your own). Set each frame by the world; reused array. */
+  sailObstacles: readonly CameraObstacle[] | null = null;
 
   /** Current external (ship) state: 'overview' (wide) or 'gameplay' (close). */
   get state(): Exclude<CameraState, 'deck'> { return this.extState; }
@@ -181,6 +194,23 @@ export class CameraRig {
     this.swimPitch = b.pitch;
   }
 
+  /** Free-look key held / released (sailing and swimming views). On release the view glides back behind the ship. */
+  setFreeLook(on: boolean): void {
+    if (on === this.freeHeld) return;
+    this.freeHeld = on;
+    if (!on) this.returning = true;
+  }
+  /** Free-look motion without a button (px). Consumed only while free-look is held. */
+  lookBy(dx: number, dy: number): boolean {
+    if (!this.freeHeld || (this.mode !== 'ship' && this.mode !== 'swimmer')) return false;
+    if (this.mode === 'ship') {
+      this.yawOffset = wrapAngle(this.yawOffset - dx * this.sail.sensitivityYaw);
+      this.pitch = Math.max(this.sail.minPitch, Math.min(this.sail.maxPitch, this.pitch + dy * this.sail.sensitivityPitch));
+    } else this.orbitBy(dx, dy);
+    return true;
+  }
+  zoomBy(factor: number): boolean { if (this.mode === 'lobby') return false; this.distTarget *= factor; this.clampDist(); return true; }
+
   /** Alternate between the overview and the gameplay view (kept for callers of the old close/tactical toggle). */
   toggleView(): void { this.setState(this.extState === 'overview' ? 'gameplay' : 'overview'); }
 
@@ -205,6 +235,9 @@ export class CameraRig {
     this.pos.copy(position);
     this.seeded = true;
   }
+
+  /** Current boom yaw (the on-foot camera starts from it when you land). */
+  inputYawNow(): number { return this.mode === 'swimmer' ? this.swimYaw : this.yaw; }
 
   /** Horizontal camera forward (unit, world XZ) of the rendered external camera. */
   forwardXZ(): { x: number; z: number } {
@@ -252,6 +285,7 @@ export class CameraRig {
       this.pinchDist = d;
       return;
     }
+    if (this.onLook?.(dx, dy)) return;
     this.orbitBy(dx, dy);
   };
 
@@ -274,6 +308,7 @@ export class CameraRig {
 
   private onWheel = (e: WheelEvent): void => {
     if (!this.interactive() || !this.isWorldTarget(e.target)) return;
+    if (this.onZoom?.(Math.exp(Math.max(-300, Math.min(300, e.deltaMode === 1 ? e.deltaY * 30 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY)) * 0.0012))) return;
     const d = e.deltaMode === 1 ? e.deltaY * 30 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
     this.distTarget *= Math.exp(Math.max(-300, Math.min(300, d)) * 0.0012);
     this.clampDist();
@@ -281,8 +316,9 @@ export class CameraRig {
 
   private clampDist(): void {
     const base = this.mode === 'swimmer' ? swimBoom(this.swimSt).dist : shipBoom(this.extState, this.distLen).dist;
-    const lo = this.mode === 'swimmer' ? base / ZOOM_TRIM : Math.max(chaseMinDist(this.distLen), base / ZOOM_TRIM);
-    this.distTarget = Math.max(lo, Math.min(base * ZOOM_TRIM, this.distTarget));
+    const trim = this.sail.zoomTrim;
+    const lo = this.mode === 'swimmer' ? base / trim : Math.max(chaseMinDist(this.distLen), base / trim);
+    this.distTarget = Math.max(lo, Math.min(base * trim, this.distTarget));
   }
 
   /**
@@ -309,6 +345,7 @@ export class CameraRig {
       const floor = Math.max(waveHeight(this.pos.x, this.pos.z, t), waveHeight(this.seg.x, this.seg.z, t)) + SWIM_WATER_CLEAR;
       if (this.pos.y < floor) this.pos.y = floor;
     } else {
+      if (ship) this.keepClearOfLand();
       // Never below the waves (applied after damping so a lagging camera can't dip into the sea either).
       const floor = waveHeight(this.pos.x, this.pos.z, t) + 2.2;
       if (this.pos.y < floor) this.pos.y = floor;
@@ -317,6 +354,34 @@ export class CameraRig {
     this.fovNow = snap ? fov : this.fovNow + (fov - this.fovNow) * damp(dt, Math.max(0.15, swim ? SWIM_TRANSITION_TAU : tau));
     this.camera.position.copy(this.pos);
     this.camera.lookAt(this.target);
+  }
+
+  /**
+   * Sailing camera collision: islands (the ground under a few points of the boom) and other ships' hulls. Pulls the damped camera in along the boom
+   * to the farthest clear point. Four ground samples and a handful of hull boxes per frame: no raycast against the world, no scene traversal.
+   */
+  private keepClearOfLand(): void {
+    const clr = this.sail.clearance;
+    const len = this.pos.distanceTo(this.target);
+    let blocked = false;
+    for (let i = 4; i >= 1 && !blocked; i--) {
+      this.seg.lerpVectors(this.target, this.pos, i / 4);
+      if (this.seg.y < groundY(this.seg.x, this.seg.z) + clr) blocked = true;
+    }
+    if (blocked) {
+      let lastFree = 0;
+      for (let i = 1; i <= 12; i++) {
+        this.seg.lerpVectors(this.target, this.pos, i / 12);
+        if (this.seg.y < groundY(this.seg.x, this.seg.z) + clr) break;
+        lastFree = i / 12;
+      }
+      const s = Math.max(lastFree, 4 / Math.max(4, len));
+      this.pos.lerpVectors(this.target, this.pos, s);
+      // Looking over a headland from low down: lift to clear the ground at the camera itself.
+      const g = groundY(this.pos.x, this.pos.z) + clr; if (this.pos.y < g) this.pos.y = g;
+    }
+    const hulls = this.sailObstacles;
+    if (hulls?.length) this.keepOutOfHulls(hulls);
   }
 
   /**
@@ -371,7 +436,15 @@ export class CameraRig {
     const c0 = chaseCloseStart(p.length), c1 = chaseMinDist(p.length);
     const close = Math.max(0, Math.min(1, (c0 - this.dist) / Math.max(1, c0 - c1)));
     const tyFar = 2.5 + p.length * 0.12, tyNear = hullFreeboard(p.length) + 1.3;
-    const tx = p.x, ty = tyFar + (tyNear - tyFar) * close * close * (3 - 2 * close), tz = p.z;
+    // Side offset of the look target (0 = ship centred), along the ship's right-hand side.
+    const side = this.sail.horizontalOffset * shipUnit(p.length);
+    const tx = p.x + Math.cos(p.heading) * side, ty = tyFar + (tyNear - tyFar) * close * close * (3 - 2 * close), tz = p.z - Math.sin(p.heading) * side;
+    // Free-look released: glide the orbit offsets back behind the ship (never while dragging or holding free-look).
+    if (this.returning && !this.freeHeld && !this.dragging) {
+      const k = damp(dt, this.sail.returnTau), bp = shipBoom(this.extState, p.length).pitch;
+      this.yawOffset -= this.yawOffset * k; this.pitch += (bp - this.pitch) * k;
+      if (Math.abs(this.yawOffset) < 0.01 && Math.abs(this.pitch - bp) < 0.01) { this.yawOffset = 0; this.pitch = bp; this.returning = false; }
+    }
     const desiredYaw = p.heading + Math.PI + this.yawOffset;
     const snap = this.snap;
     if (snap) {

@@ -71,6 +71,10 @@ export function validate(data: unknown): ParseResult {
       const count = qty(data.count);
       return count ? { ok: true, msg: { t: 'buy_ammo_pack', count } } : bad('count');
     }
+    case 'buy_npc_crew': {
+      const count = qty(data.count);
+      return count ? { ok: true, msg: { t: 'buy_npc_crew', count } } : bad('count');
+    }
     case 'craft_ship':
     case 'launch': {
       const shipClass = oneOf<ShipClassId>(data.shipClass, SHIP_CLASS_ORDER);

@@ -3,7 +3,7 @@
 //   onEnemies(views) for each EnemyView snapshot in interest      update(dt, t)  every frame
 // and mounts `enemies.group` in the scene and `hud.el` over the canvas (if a `project` function is given).
 // On-foot input reaches `controller` through handleCombatKey / handleCombatPointer (ahoy-eb's setCombatHandler).
-import { weaponDef, type WeaponId, type WeaponDef, type CombatEvent, type SwingEvent, type CombatIntent, type CombatResult, type EnemyView, type WeaponFamily } from '@ahoy/shared';
+import { weaponDef, type WeaponId, type WeaponDef, type CombatEvent, type SwingEvent, type CombatIntent, type CombatResult, type EnemyView, type WeaponFamily, type HitEvent } from '@ahoy/shared';
 import type { Character } from './characters';
 import type { Quality } from '../state/store';
 import { addHitFeedback, attackClip, newFx, propOf, reactionClip, stepFx, timeScale } from './combat-anim';
@@ -43,6 +43,8 @@ export class CombatClient {
   remoteChar: ((playerId: string) => Character | null) | null = null;
   /** A melee attack clip just started on a figure (the local player's predicted swing, or a remote player's swing): the slash trail hooks in here. */
   onAttackClip?: (ch: Character, w: WeaponDef, comboIndex: number, clip: { pose: string; sec: number }) => void;
+  /** A melee blow was dealt (a validated hit event from the server): the impact sound hooks here. `mine`: the local player's. */
+  onMeleeHit?: (ev: HitEvent, w: WeaponDef, mine: boolean) => void;
   /** A gun shot leaves a figure's gun now (the local player's press, or a validated remote shot): the muzzle flash hooks here. */
   onShot?: (ch: Character, w: WeaponDef) => void;
   /** Remote fighters with a weapon out: seconds until it goes back in the sheath. */
@@ -93,6 +95,8 @@ export class CombatClient {
       const victimIsMe = ev.targetId === me;
       const pos = victimIsMe ? this.o.walker() : this.enemies.position(ev.targetId);
       if (pos) addHitFeedback(this.fx, ev, pos, ev.attackerId === me, victimIsMe);
+      const hw = ev.weapon ? weaponDef(ev.weapon) : null;
+      if (hw && hw.kind === 'melee' && (ev.damage > 0 || ev.blocked || ev.parried)) this.onMeleeHit?.(ev, hw, ev.attackerId === me);
       if (victimIsMe) { const r = reactionClip(ev); if (r && !r.hold) this.o.local()?.play(r.pose, r.sec); }
       else if (ev.attackerId !== me && ev.targetKind === 'enemy') { /* ally hit: enemy reaction already played */ }
     }

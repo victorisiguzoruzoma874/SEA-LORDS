@@ -405,7 +405,7 @@ export class Lobby {
     this.factionSec.render(`f:${p.faction}`, () => this.buildFaction(p));
     this.profileSec.render(`p:${JSON.stringify(p)}`, () => this.buildProfile(p));
     this.voyageSec.render(`v:${JSON.stringify(s.lastVoyage)}`, () => this.buildVoyage(s.lastVoyage));
-    this.shipyardSec.render(`s:${p.faction}|${p.gold}|${p.materials}|${p.ownedShips.join(',')}|${p.ammoPacks}|${[...this.npcHire].join(',')}`, () => this.buildShipyard(p));
+    this.shipyardSec.render(`s:${p.faction}|${p.gold}|${p.materials}|${p.ownedShips.join(',')}|${p.ammoPacks}|${p.npcRecruits}|${[...this.npcHire].join(',')}`, () => this.buildShipyard(p));
     this.ammoSec.render(`a:${p.gold}|${p.ammoPacks}|${this.ammoQty}`, () => this.buildAmmo(p));
     this.joinSec.render(`j:${p.faction}|${JSON.stringify(s.lobby?.joinableShips ?? null)}`, () => this.buildJoin(p, s.lobby));
     this.warSec.render(`w:${p.faction}|${JSON.stringify(s.war)}`, () => this.buildWar(s.war, p.faction));
@@ -477,7 +477,7 @@ export class Lobby {
     return [
       h('span', 'lobby-cta-info', null,
         h('span', 'lobby-cta-title', null, SHIP_CLASSES[ship].displayName),
-        h('span', 'lobby-cta-sub', null, n > 0 ? `+${n} NPC · ${fmtInt(n * NPC_CREW.hireCost)}g` : 'Crew: just you')),
+        h('span', 'lobby-cta-sub', null, n > 0 ? `+${n} NPC sailor${n === 1 ? '' : 's'} hired` : 'Crew: just you')),
       button(uiContent(ICONS.anchor, 'Launch'), 'ui-btn is-primary is-lg lobby-cta-btn', () => this.launch(ship), { title: `Launch your ${SHIP_CLASSES[ship].displayName}` }),
     ];
   }
@@ -491,14 +491,14 @@ export class Lobby {
     return p.ownedShips[p.ownedShips.length - 1] ?? null;
   }
 
-  /** NPC sailors you may hire for a class: crew room (`max`) and what your banked gold covers (`limit`). */
-  private hireLimits(p: PlayerProfile, id: ShipClassId): { max: number; limit: number } {
-    const max = Math.max(0, SHIP_CLASSES[id].crewCapacity - 1);
-    return { max, limit: Math.min(max, Math.floor(p.gold / NPC_CREW.hireCost)) };
+  /** NPC sailors a class has room for (`max`). */
+  private hireLimits(_p: PlayerProfile, id: ShipClassId): { max: number } {
+    return { max: Math.max(0, SHIP_CLASSES[id].crewCapacity - 1) };
   }
 
+  /** Hired NPC sailors that will board this class on launch. */
   private hireCount(p: PlayerProfile, id: ShipClassId): number {
-    return Math.max(0, Math.min(this.npcHire.get(id) ?? 0, this.hireLimits(p, id).limit));
+    return Math.max(0, Math.min(p.npcRecruits, this.hireLimits(p, id).max));
   }
 
   private launch(id: ShipClassId): void {
@@ -601,7 +601,7 @@ export class Lobby {
     const cards = SHIP_CLASS_ORDER.map((id, i) => this.shipCard(p, id, i, fm?.speed ?? 1, fm?.hull ?? 1));
     return [
       h('p', 'muted small', null,
-        'Craft ships in order with banked gold and materials. Launch any ship you own as captain.' +
+        'Craft ships in order with banked gold and materials. Pay for NPC sailors here, then launch from the main Launch button.' +
         (p.ammoPacks > 0 ? ` Your ${p.ammoPacks} ammo pack${p.ammoPacks === 1 ? '' : 's'} will be loaded on launch.` : '')),
       h('div', 'ship-list', null, ...cards),
     ];
@@ -615,26 +615,33 @@ export class Lobby {
     const actions: HTMLElement[] = [];
     let hire: HTMLElement | null = null;
     if (owned) {
-      const { max: maxNpc, limit } = this.hireLimits(p, id);
-      const n = this.hireCount(p, id);
-      if (n !== (this.npcHire.get(id) ?? 0)) this.npcHire.set(id, n);
-      const cost = n * NPC_CREW.hireCost;
-      const launch = button(uiContent(null, n > 0 ? `Launch · ${fmtInt(cost)}g` : 'Launch'), `ui-btn is-primary is-sm${n > 0 ? ' launch-with-crew' : ''}`, () => this.launch(id));
-      if (!p.faction) { launch.disabled = true; launch.title = 'Choose a faction first'; }
-      actions.push(launch);
+      const { max: maxNpc } = this.hireLimits(p, id);
       if (!p.faction) actions.push(h('span', 'reason', null, 'Choose a faction first'));
       if (maxNpc > 0) {
-        const minus = button('−', 'ui-icon-btn btn-step', () => { this.npcHire.set(id, Math.max(0, n - 1)); this.update(); }, { 'aria-label': 'Fewer NPC sailors' });
-        const plus = button('+', 'ui-icon-btn btn-step', () => { this.npcHire.set(id, Math.min(limit, n + 1)); this.update(); }, { 'aria-label': 'More NPC sailors' });
-        minus.disabled = n <= 0;
-        plus.disabled = n >= limit;
-        if (n >= limit && limit < maxNpc) plus.title = `Need ${fmtInt((n + 1) * NPC_CREW.hireCost)} banked gold`;
+        // Hiring works like ammo packs: pick a number, press Buy, and the gold is spent now. The next launch takes them aboard.
+        const held = Math.min(p.npcRecruits, maxNpc);
+        const room = Math.max(0, maxNpc - held);
+        const affordable = Math.floor(p.gold / NPC_CREW.hireCost);
+        const maxBuy = Math.max(0, Math.min(room, affordable));
+        const n = Math.max(1, Math.min(this.npcHire.get(id) ?? 1, Math.max(1, maxBuy)));
+        if (n !== (this.npcHire.get(id) ?? 0)) this.npcHire.set(id, n);
+        const cost = n * NPC_CREW.hireCost;
+        const minus = button('−', 'ui-icon-btn btn-step', () => { this.npcHire.set(id, Math.max(1, n - 1)); this.update(); }, { 'aria-label': 'Fewer NPC sailors' });
+        const plus = button('+', 'ui-icon-btn btn-step', () => { this.npcHire.set(id, Math.min(Math.max(1, maxBuy), n + 1)); this.update(); }, { 'aria-label': 'More NPC sailors' });
+        minus.disabled = n <= 1;
+        plus.disabled = n >= maxBuy;
+        const buy = button(uiContent(ICONS.coin, `Pay · ${fmtInt(cost)}g`), 'ui-btn is-primary is-sm', () => this.net.send({ t: 'buy_npc_crew', count: n }));
+        let why = '';
+        if (room <= 0) why = `Crew full (${maxNpc} NPC sailors fit this ship)`;
+        else if (maxBuy <= 0) why = `Need ${fmtInt(NPC_CREW.hireCost)} gold per sailor`;
+        if (why) { buy.disabled = true; buy.title = why; }
         hire = h('div', 'npc-hire', { title: `NPC sailors work stations at ${Math.round(NPC_CREW.efficiency * 100)}% of a player and eat too` },
           h('span', 'npc-hire-label', null, html(ICONS.npc), ' NPC sailors'),
           h('div', 'stepper', null, minus, h('span', 'stepper-value', null, String(n)), plus),
-          h('span', `npc-hire-cost ${n > 0 ? 'on' : ''}`, null,
-            n > 0 ? `${n} × ${NPC_CREW.hireCost} = ${fmtInt(cost)} of ${fmtInt(p.gold)} gold` : `${NPC_CREW.hireCost} gold each · up to ${maxNpc}`),
-          limit < maxNpc && n >= limit ? h('span', 'reason', null, 'Not enough banked gold for more') : null);
+          buy,
+          h('span', `npc-hire-cost ${held > 0 ? 'on' : ''}`, null,
+            held > 0 ? `${held} hired and ready · ${NPC_CREW.hireCost} gold each` : `${NPC_CREW.hireCost} gold each · up to ${maxNpc}`),
+          why ? h('span', 'reason', null, why) : null);
       }
     } else {
       const craft = button(uiContent(null, 'Craft'), 'ui-btn is-sm', () => this.confirmCraft(id));
@@ -791,7 +798,7 @@ export class Lobby {
         row('1–5', 'Helm · Cannons · Repair · Bail · Fishing'),
         row(keyHint('ship.primary'), 'Jump overboard / climb an enemy hull'),
         row(keyHint('water.return'), 'Swim back to your ship'),
-        row('1–5 aboard', 'Boarding actions on an enemy deck'),
+        row(`${keyHint('ship.station1')}–${keyHint('ship.station5')} aboard`, 'Stations; boarding actions on an enemy deck'),
         row(keyHint('ship.crew'), 'NPC crew (captain)'),
         row(keyHint('ui.skills'), 'Skills & level'),
         row(keyHint('ship.extract'), 'Extract (in a safe zone)'),
@@ -801,7 +808,7 @@ export class Lobby {
         row(`${keyHint('onfoot.draw')} / ${keyHint('onfoot.reload')}`, 'On foot: draw or sheathe / reload'),
         row(`${keyHint('onfoot.prev')} ${keyHint('onfoot.next')}`, 'On foot: previous / next weapon (or mouse wheel)'),
         row('Settings', 'Every key can be changed under Settings > Controls'),
-        row('Enter', 'Chat'),
+        row(keyHint('ui.chat'), 'Chat'),
         row('Drag / wheel', 'Orbit / zoom camera')));
   }
 }

@@ -66,7 +66,7 @@ export function endWarForProfile(profile: PlayerProfile, conversionRate = WAR.go
   integer(profile.seaShards + shardsGained, 'resulting seaShards');
   const next: PlayerProfile = {
     ...profile, seaShards: profile.seaShards + shardsGained, gold: LOBBY.startingGold,
-    xp: 0, skills: emptySkills(), faction: null, ownedShips: ['light_skiff'], materials: 0, ammoPacks: 0, reputation: 0,
+    xp: 0, skills: emptySkills(), faction: null, ownedShips: ['light_skiff'], materials: 0, ammoPacks: 0, npcRecruits: 0, reputation: 0,
     stats: { voyages: 0, extractions: 0, sinks: 0, shipsSunk: 0, goldEarned: 0 },
     // Unsold prize ships are war-time gold value: they reset with the gold.
     prizeShips: [],

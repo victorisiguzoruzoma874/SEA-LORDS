@@ -40,7 +40,8 @@ describe('server character integration', () => {
   it('publishes named humans and stable unnamed NPCs, hides overboard figures and dresses swimmers', () => {
     const game = new Game({ log: () => {} }), p = player(game);
     p.send({ t: 'set_appearance', look: 1234 }); p.send({ t: 'choose_faction', faction: 'saltborn' });
-    p.send({ t: 'launch', shipClass: 'light_skiff', npcCrew: 2 });
+    p.send({ t: 'buy_npc_crew', count: 2 });
+    p.send({ t: 'launch', shipClass: 'light_skiff' });
     const ship = game.shipOf(game.players.get(p.profile.id)!)!;
     for (const station of ['cannons', 'repair', 'bail', 'fishing']) p.send({ t: 'assign_npc', station, count: 0 });
     p.send({ t: 'assign_npc', station: 'fishing', count: 1 });

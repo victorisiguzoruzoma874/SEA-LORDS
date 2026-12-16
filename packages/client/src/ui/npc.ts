@@ -70,7 +70,7 @@ export class NpcPanel {
       list.append(el);
     }
     this.emptyEl = h('p', 'npc-empty muted small', null,
-      `No NPC sailors aboard. Captains hire them in the shipyard before launch (${NPC_CREW.hireCost} gold each).`);
+      `No NPC sailors aboard. Captains hire them in the shipyard (Pay) before launch (${NPC_CREW.hireCost} gold each).`);
     this.rosterWrap = h('div', 'npc-roster-wrap', null,
       h('div', 'npc-roster-head', null, h('span', null, null, 'Sailors on deck'), this.rosterCount),
       this.roster.el);

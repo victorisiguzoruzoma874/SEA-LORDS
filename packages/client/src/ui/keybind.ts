@@ -22,13 +22,15 @@ export interface BindOpts {
   digits?: boolean;
   /** Shift may be bound (Sprint). */
   modifier?: boolean;
+  /** Codes that are reserved for others but this action may take (Chat: Enter). */
+  free?: readonly string[];
 }
 
 /** A code that can be bound: a real key, not reserved, not a function key that browsers grab (F5 reload, F11, F12). */
 export function bindableKey(code: string, opts: BindOpts = {}): { ok: true } | { ok: false; why: string } {
   if (!/^[A-Za-z0-9]{2,20}$/.test(code)) return { ok: false, why: 'That key cannot be used' };
   if (/^F\d{1,2}$/.test(code)) return { ok: false, why: 'Function keys are kept for the browser' };
-  const free = (opts.digits && /^(Digit|Numpad)[1-5]$/.test(code)) || (opts.modifier && /^Shift(Left|Right)$/.test(code));
+  const free = (opts.digits && /^(Digit|Numpad)[1-5]$/.test(code)) || (opts.modifier && /^Shift(Left|Right)$/.test(code)) || !!opts.free?.includes(code);
   const taken = free ? undefined : RESERVED_KEYS[code];
   if (taken) return { ok: false, why: `${keyLabel(code)} is reserved for ${taken}` };
   return { ok: true };

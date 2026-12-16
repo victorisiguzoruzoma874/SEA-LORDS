@@ -37,7 +37,7 @@ describe('fightView', () => {
     expect(fightView({ ...base, live: false, owned: ['cutlass_t1'], weapon: 'cutlass_t1' }).visible).toBe(false);
   });
   it('key hints', () => {
-    expect(fightLabelWithKey(fightView({ ...base, owned: ['cutlass_t1'], weapon: 'cutlass_t1' }))).toBe('Draw sword [X]');
+    expect(fightLabelWithKey(fightView({ ...base, owned: ['cutlass_t1'], weapon: 'cutlass_t1' }))).toBe('Draw sword [Z]');
     expect(fightLabelWithKey(fightView(base))).toBe('Fight [F]');
   });
   it('key hints follow a rebind', () => {

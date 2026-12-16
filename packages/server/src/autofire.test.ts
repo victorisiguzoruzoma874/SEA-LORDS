@@ -58,7 +58,8 @@ function voyage(opts: { dataDir?: string; hands?: number } = {}) {
   const cap = player(env.game, 'Captain');
   if (!cap.profile.ownedShips.includes('storm_brig')) cap.profile.ownedShips.push('storm_brig');
   cap.profile.gold = 10_000;
-  cap.send({ t: 'launch', shipClass: 'storm_brig', npcCrew: 2 });
+  cap.send({ t: 'buy_npc_crew', count: 2 });
+  cap.send({ t: 'launch', shipClass: 'storm_brig' });
   const ship = env.game.shipOf(env.game.players.get(cap.id)!)!;
   Object.assign(ship, { x: 0, z: 0, heading: 0, sail: 0, speed: 0 });
   ship.npcAssignments = { cannons: 1, repair: 1, bail: 0, fishing: 0 };

@@ -10,7 +10,10 @@ import { ShadowRange } from './shadow-range';
 import type { Connection } from '../net/connection';
 import type { Mode, Store } from '../state/store';
 import { SHIP_CLASSES, groundY } from '@ahoy/shared';
-import { CameraRig, DeckCameraRig, ONBOARD_FAR, ONBOARD_FOV, ONBOARD_NEAR, type CameraObstacle } from './camera';
+import { CameraRig, DeckCameraRig, isWorldTarget, ONBOARD_FAR, ONBOARD_FOV, ONBOARD_NEAR, type CameraObstacle } from './camera';
+import { OtsCameraRig } from './camera-ots';
+import { CameraManager } from './camera-manager';
+import { pushOutOfStructures } from '@ahoy/shared';
 import { CAMERA_STATES, nextCameraState, shipStateFor, swimStateFor, type CameraState } from './camera-states';
 import { Effects } from './effects';
 import { EntityManager } from './entities';
@@ -117,6 +120,30 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   store.onEvent(e => { if (e.e === 'cave_pass' && e.playerId === store.playerId) caves.flash(); });
   const rig = new CameraRig(extCam, host, () => store.mode === 'sea' && ob.view === 'external');
   const deckRig = new DeckCameraRig(host, () => store.mode === 'sea' && ob.view === 'onboard');
+  // Dual camera system (docs/CAMERA-SYSTEMS.md): the on-foot over-the-shoulder rig and the sailing chase (CameraRig) are separate modules with their own
+  // settings; the manager picks one per frame, routes Left Alt free-look and the mouse, and glides the pose across boarding / landing.
+  const ots = new OtsCameraRig();
+  const cams = new CameraManager(extCam);
+  cams.register('onfoot', ots);
+  cams.register('sailing', rig);
+  rig.onLook = (dx, dy) => (cams.mode === 'onfoot' || cams.freeLookHeld) && cams.lookBy(dx, dy);
+  rig.onZoom = (f) => cams.mode === 'onfoot' && cams.zoomBy(f);
+  const otsEnv = {
+    groundY: (x: number, z: number) => groundY(x, z),
+    blocked: (x: number, y: number, z: number) => pushOutOfStructures(x, z, 0.25).blocked && y < groundY(x, z) + 9,
+  };
+  const inputFwd = { x: 0, z: -1 };
+  window.addEventListener('keydown', (e) => {
+    if (store.mode !== 'sea' || e.ctrlKey || e.metaKey) return;
+    const el = document.activeElement as HTMLElement | null;
+    if (el && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName))) return;
+    if (keyMatches('cam.freelook', e.code)) { if (cams.key('AltLeft', true)) e.preventDefault(); return; }   // Alt alone must not open a browser menu
+    if (!e.repeat && !e.altKey && cams.mode === 'onfoot' && keyMatches('cam.shoulder', e.code)) { ots.switchShoulder(); e.preventDefault(); e.stopImmediatePropagation(); }
+  }, true);
+  window.addEventListener('keyup', (e) => { if (keyMatches('cam.freelook', e.code) && cams.key('AltLeft', false)) e.preventDefault(); });
+  window.addEventListener('blur', () => cams.setFreeLook(false));
+  // Free-look needs no button: plain mouse motion orbits while Alt is held (dragging with a button goes through the rig's own pointer handler).
+  window.addEventListener('pointermove', (e) => { if (cams.freeLookHeld && e.buttons === 0 && isWorldTarget(host, e.target)) cams.lookBy(e.movementX, e.movementY); });
   const ob = new OnBoardController(store, net, entities, deckRig, () => rig.forwardXZ());
   setOnboardApi(ob);
   // Camera states (camera-states.ts): C / touch VIEW cycles Overview → Close → On deck → Overview. On deck is the
@@ -148,7 +175,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
     cycleCamera();
   });
   // Swimming is camera-relative in the rig's (latched) input frame, so travel alignment can't spiral (camera.ts).
-  const input = new SailingInput(store, net, () => rig.inputForwardXZ());
+  const input = new SailingInput(store, net, () => (cams.mode === 'onfoot' ? ots.inputForward(inputFwd) : rig.inputForwardXZ()));
   input.onboard = ob;
   const onFoot = new OnFootController(store, net, interactRegistry, undefined, () => ob.view === 'onboard' && !store.snapshot?.you?.swimmer, () => rig.forwardXZ()); // sea-to-land: state, prompts, sprint (onfoot.ts)
   onFoot.attach(); setOnFoot(onFoot); input.onFoot = onFoot;
@@ -177,6 +204,14 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
       if (Math.hypot(m.x - x, m.z - z) < 60) obstacles.push({ x: m.x, z: m.z, heading: m.heading, ...MERCHANT_HULL });
     }
     return obstacles;
+  };
+
+  const others: CameraObstacle[] = [];
+  /** Hulls other than your own near the sailing camera (reused array). */
+  const nearOthers = (x: number, z: number, own: { x: number; z: number }): CameraObstacle[] => {
+    others.length = 0;
+    for (const o of nearHulls(x, z)) if (Math.hypot(o.x - own.x, o.z - own.z) > 1) others.push(o);
+    return others;
   };
 
   let width = 1, height = 1;
@@ -303,6 +338,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   let nextShadowScan = 0;
 
   const walkerAt = new THREE.Vector3();
+  let extFovNow = FOV;
   const frame = (now: number) => {
     requestAnimationFrame(frame);
     const raw = (now - last) / 1000;
@@ -355,9 +391,22 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
       if (swimmer) {
         rig.followSwimmer(swimmer, dt, t, own ? own.heading + Math.PI : undefined, swimmer.phase === 'swimming' ? undefined : 0.55,
           { steering: input.swimSteering, obstacles: nearHulls(swimmer.x, swimmer.z) });
-      } else if (own) rig.follow(own, dt, t);
+      } else if (own) { rig.sailObstacles = nearOthers(own.x, own.z, own); rig.follow(own, dt, t); }
       else rig.idle(dt, t);
+      // Which rig drives the view: on land the over-the-shoulder camera takes over from the swim boom (which keeps tracking, for focus and the ocean patch).
+      const wantFoot = !!swimmer && onFoot.state === 'on_foot' && ob.view === 'external';
+      const switched = cams.setMode(wantFoot ? 'onfoot' : 'sailing');
+      if (switched && wantFoot) ots.enter(rig.inputYawNow());
+      if (!store.snapshot?.you) cams.reset();
+      if (wantFoot && swimmer) {
+        ots.update(dt, swimmer, otsEnv);
+        extCam.position.set(ots.pos.x, ots.pos.y, ots.pos.z);
+        extCam.lookAt(ots.look.x, ots.look.y, ots.look.z);
+      }
+      extFovNow = wantFoot ? ots.fov : rig.fov;
+      extFovNow = cams.update(dt, extFovNow);
     } else {
+      cams.setMode('lobby');
       ob.preUpdate(dt, now);
       lobbyShip.update(store, harbors, t, dt);
       const f = lobbyShip.focus;
@@ -399,7 +448,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
     if (store.mode === 'sea' && !swimmingNow() && !rig.swimming) shipCamState = cameraState();
     // External FOV comes from the camera state (overview 80 deg, close 60 deg; damped), on deck ONBOARD_FOV (52 deg).
     // Swimming: the swim state's FOV (80 / 60 / 52 deg), also through rig.fov.
-    const extFov = store.mode === 'sea' ? rig.fov : FOV;
+    const extFov = store.mode === 'sea' ? extFovNow : FOV;
     // A flat-out sprint on foot widens the view a little (eased in and out; not with reduced motion).
     sprintFov += ((onFoot.fullSprint && !prefersReducedMotion() ? SPRINT_FOV : 0) - sprintFov) * (1 - Math.exp(-dt * 5));
     const fov = extFov + (ONBOARD_FOV - extFov) * w + sprintFov;

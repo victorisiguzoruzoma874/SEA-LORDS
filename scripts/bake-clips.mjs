@@ -29,6 +29,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { FbxClip } from './lib/fbx-clip.mjs';
+import { GlbClip } from './lib/glb-clip.mjs';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url)), ROOT = path.resolve(HERE, '..');
 const OUT = path.join(ROOT, 'packages/client/src/world/characters/clip-data.ts');
@@ -80,11 +81,18 @@ export const SPECS = [
   { id: 'axeKick', file: 'Standing Melee Attack Kick Ver. 2.fbx', t0: 0.1, t1: 1.15, fps: 30, loop: false, impact: 0.65, prop: 'blade' },
   { id: 'axeLeap', file: 'Standing Melee Run Jump Attack.fbx', t0: 0.9, t1: 2.5, fps: 30, loop: false, impact: 1.73, prop: 'blade', drift: true },
   { id: 'axeTaunt', file: 'Standing Taunt Chest Thump.fbx', t0: 0, t1: 2.83, fps: 30, loop: false, impact: 0.7 },
+  // Sword_-_heavy_slash_A.glb (Unreal-style rig, metres): a crouching wind-up (0 - 0.35 s), then a fast two-step lunging cut (the hand peaks near 33 m/s at ~0.43 s) and a hold; the pelvis travels ~1.3 m, removed by `drift`, and the body ends ~130 deg round, turned back by `settleFrom`.
+  { id: 'slashHeavy', file: 'Sword_-_heavy_slash_A.glb', t0: 0, t1: 0.7333, fps: 30, loop: false, impact: 0.43, prop: 'blade', drift: true, settleFrom: 0.5 },
   { id: 'axeReact', file: 'Standing React Large From Right.fbx', t0: 0, t1: 1.77, fps: 30, loop: false, impact: 0.2 },
 ];
 export const STRIDE = 51;
 
-const J = (c, n) => c.find(new RegExp(`^mixamorig${n}$`));
+// Bone names of the two skeletons the baker reads: Mixamo (FBX) and the Unreal-style rig of the .glb animations (bone_l / bone_r).
+const UE = { Hips: 'pelvis', Spine1: 'spine_02', Spine2: 'spine_03', Head: 'Head', LeftArm: 'upperarm_l', LeftForeArm: 'lowerarm_l', LeftHand: 'hand_l', RightArm: 'upperarm_r', RightForeArm: 'lowerarm_r', RightHand: 'hand_r',
+  LeftUpLeg: 'thigh_l', LeftLeg: 'calf_l', LeftFoot: 'foot_l', LeftToeBase: 'ball_l', RightUpLeg: 'thigh_r', RightLeg: 'calf_r', RightFoot: 'foot_r', RightToeBase: 'ball_r' };
+const J = (c, n) => c.find(c instanceof GlbClip ? new RegExp(`^${UE[n]}$`) : new RegExp(`^mixamorig${n}$`));
+/** .glb sources are parsed asynchronously: loaded up front, then read like an FBX. */
+const GLB = new Map();
 const M4 = (a) => new THREE.Matrix4().fromArray(a);
 const posOf = (a) => new THREE.Vector3(a[12], a[13], a[14]);
 const rotOf = (a) => { const q = new THREE.Quaternion(); M4(a).decompose(new THREE.Vector3(), q, new THREE.Vector3()); return q; };
@@ -92,7 +100,7 @@ const delta = (W, R, i) => rotOf(W[i]).multiply(rotOf(R[i]).invert());     // wo
 const perp = (v, axis) => v.clone().addScaledVector(axis, -v.dot(axis));
 
 function bake(spec0) {
-  const c = new FbxClip(path.join(ROOT, spec0.file));
+  const c = spec0.file.endsWith('.glb') ? GLB.get(spec0.file) : new FbxClip(path.join(ROOT, spec0.file));
   const spec = { ...spec0 };
   const id = Object.fromEntries(['Hips', 'Spine1', 'Spine2', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'].map((n) => [n, J(c, n)]));
   const R = c.rest;
@@ -155,6 +163,7 @@ function bake(spec0) {
     frames.push(f);
   }
   if (spec.prop === 'rifle') faceBarrelForward(frames);
+  if (spec.settleFrom !== undefined) settleYaw(frames, spec);
   return { spec, frames, Lc, armLen };
 }
 
@@ -171,6 +180,22 @@ function faceBarrelForward(frames) {
     for (const i of [0, 31, 34, 38, 41, 45, 48]) rot(f, i);
     const p = new THREE.Quaternion(f[3], f[4], f[5], f[6]).premultiply(q); f[3] = p.x; f[4] = p.y; f[5] = p.z; f[6] = p.w;
   }
+}
+
+/**
+ * A clip that ends turned (a spin-slash leaves the body ~130 degrees round): from `settleFrom` (s into the window) the whole body is turned back about the vertical,
+ * smoothly, so the last frame faces where the first one did and the game's return to the stance does not snap. World-space channels are rotated like in faceBarrelForward.
+ */
+function settleYaw(frames, spec) {
+  const L = frames[frames.length - 1], endYaw = Math.atan2(2 * (L[6] * L[4] + L[3] * L[5]), 1 - 2 * (L[4] * L[4] + L[3] * L[3]));
+  const v = new THREE.Vector3(), axis = new THREE.Vector3(0, 1, 0);
+  frames.forEach((f, k) => {
+    const t = k / spec.fps, u = Math.max(0, Math.min(1, (t - spec.settleFrom) / ((frames.length - 1) / spec.fps - spec.settleFrom)));
+    if (u <= 0) return;
+    const q = new THREE.Quaternion().setFromAxisAngle(axis, -endYaw * u * u * (3 - 2 * u));
+    for (const i of [0, 31, 34, 38, 41, 45, 48]) { v.set(f[i], f[i + 1], f[i + 2]).applyQuaternion(q); f[i] = v.x; f[i + 1] = v.y; f[i + 2] = v.z; }
+    const p = new THREE.Quaternion(f[3], f[4], f[5], f[6]).premultiply(q); f[3] = p.x; f[4] = p.y; f[5] = p.z; f[6] = p.w;
+  });
 }
 
 const r = (v, d) => { const x = Math.round(v * 10 ** d) / 10 ** d; return Object.is(x, -0) ? 0 : x; };
@@ -215,6 +240,22 @@ export const CLIPS: Record<ClipId, ClipData> = {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  for (const f of new Set(SPECS.filter((x) => x.file.endsWith('.glb')).map((x) => x.file))) GLB.set(f, await GlbClip.load(path.join(ROOT, f)));
+  const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
+  if (only) {
+    // Add or replace ONE clip in the existing clip-data.ts without needing every other source file (the FBX inputs are git-excluded).
+    const spec = SPECS.find((x) => x.id === only);
+    if (!spec) { console.error(`no spec '${only}'`); process.exit(1); }
+    const entry = emit(bake(spec));
+    let cur = fs.readFileSync(OUT, 'utf8');
+    const start = cur.indexOf(`\n  ${only}: {`);
+    if (start >= 0) { const d = cur.indexOf('data: [', start); let end = cur.indexOf('\n  ', d); if (end < 0) end = cur.lastIndexOf('\n};'); cur = cur.slice(0, start + 1) + entry + cur.slice(end); }
+    else cur = cur.replace(/\n\};\n$/, `\n${entry}\n};\n`);
+    if (!cur.includes(`'${only}'`)) cur = cur.replace(/(export type ClipId = [^;]*);/, `$1 | '${only}';`);
+    fs.writeFileSync(OUT, cur);
+    console.log(`baked ${only} into ${path.relative(ROOT, OUT)}`);
+    process.exit(0);
+  }
   const text = build();
   if (args.includes('--check')) {
     const cur = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8') : '';

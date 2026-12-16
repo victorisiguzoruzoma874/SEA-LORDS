@@ -1022,7 +1022,7 @@ function parry(P: PoseState, c: PoseCtx): void {
  * walks down the list (it wraps after the last), so a long fight never repeats the same swing back to back.
  */
 export const SLASH_COMBO: readonly ClipId[] = [
-  'slashOut', 'slashIn', 'axeC2a', 'axeC2b', 'axeC2c', 'slashGreat', 'axeC3a', 'axeC3b', 'axeBackhand', 'axeC1a', 'axeC1b', 'axeDown', 'axeSpin', 'slashSlam',
+  'slashOut', 'slashIn', 'axeC2a', 'axeC2b', 'axeC2c', 'slashGreat', 'axeC3a', 'axeC3b', 'axeBackhand', 'axeC1a', 'axeC1b', 'axeDown', 'axeSpin', 'axeKick', 'axeLeap', 'slashHeavy', 'slashSlam',
 ];
 function slash(P: PoseState, c: PoseCtx): void {
   const { d } = c; stand(P, d);
@@ -1158,6 +1158,12 @@ function reload(P: PoseState, c: PoseCtx): void {
 }
 function stagger(P: PoseState, c: PoseCtx): void {
   const { d } = c; stand(P, d);
+  if (c.mocapCombat ?? c.mocap) {
+    // A heavy blow staggers the fighter: the captured melee reaction (the body reels and recovers), the blade held across the body as in the guard.
+    applyClip(P, d, 'axeReact', frac(c.T / POSE_LOOP.stagger) * CLIPS.axeReact.duration * 0.95);
+    weaponProp(P, c, 'cutlass'); aimDir(P.propDir, P.propUp, 0.45, 1.15);
+    return;
+  }
   const u = frac(c.T / POSE_LOOP.stagger), f = bump(u, 0, 1, 0.3) * (0.4 + 0.6 * bump(u, 0.05, 0.55, 0.1));
   fightFeet(P, d, -0.3 * f);
   P.legL.target.z = -0.2 - 0.12 * f;

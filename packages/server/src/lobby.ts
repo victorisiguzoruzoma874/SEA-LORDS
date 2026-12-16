@@ -12,6 +12,7 @@ export function handleLobbyMessage(game: Game, player: Player, msg: ClientMessag
   switch (msg.t) {
     case 'choose_faction': chooseFaction(game, player, msg.faction); return true;
     case 'buy_ammo_pack': buyAmmoPacks(game, player, msg.count); return true;
+    case 'buy_npc_crew': buyNpcCrew(game, player, msg.count); return true;
     case 'craft_ship': craftShip(game, player, msg.shipClass); return true;
     case 'launch': launch(game, player, msg.shipClass, msg.npcCrew ?? 0, msg.shipDesign, msg.stage); return true;
     case 'campaign_ending': game.campaign.chooseEnding(player, msg.choice); return true;
@@ -47,6 +48,20 @@ function buyAmmoPacks(game: Game, player: Player, count: number): void {
   game.profileChanged(player);
 }
 
+function buyNpcCrew(game: Game, player: Player, count: number): void {
+  if (!inLobby(game, player)) return;
+  const p = player.profile;
+  const most = Math.max(...Object.values(SHIP_CLASSES).map(c => c.crewCapacity)) - 1;
+  const room = most - p.npcRecruits;
+  if (room <= 0) { game.error(player, `You can have at most ${most} NPC sailors waiting`); return; }
+  const n = Math.min(count, room);
+  const cost = n * NPC_CREW.hireCost;
+  if (p.gold < cost) { game.error(player, `Need ${cost} gold to hire ${n} NPC sailor${n === 1 ? '' : 's'}`); return; }
+  p.gold -= cost;
+  p.npcRecruits += n;
+  game.profileChanged(player);
+}
+
 function craftShip(game: Game, player: Player, shipClass: Parameters<typeof canCraft>[1]): void {
   if (!inLobby(game, player)) return;
   const p = player.profile;
@@ -67,9 +82,14 @@ function launch(game: Game, player: Player, shipClass: Parameters<typeof canCraf
   if (stage !== undefined) { const why = game.campaign.canStart(player, stage); if (why) { game.error(player, why); return; } }
   if (!p.ownedShips.includes(shipClass)) { game.error(player, `You do not own a ${SHIP_CLASSES[shipClass].displayName}`); return; }
   const cls = SHIP_CLASSES[shipClass];
+  // NPC sailors were paid for when hired (buy_npc_crew): the ship takes as many as it has room for, the rest stay banked.
+  // A launch that asks for more than are hired (scripts, old clients) pays for the difference now.
   if (!Number.isInteger(npcCrew) || npcCrew < 0 || npcCrew >= cls.crewCapacity) { game.error(player, 'Invalid NPC crew count'); return; }
-  const hireCost = npcCrew * NPC_CREW.hireCost;
+  const hired = Math.min(Math.max(0, Math.floor(p.npcRecruits)), cls.crewCapacity - 1);
+  const topUp = Math.max(0, npcCrew - hired);
+  const hireCost = topUp * NPC_CREW.hireCost;
   if (p.gold < hireCost) { game.error(player, `Need ${hireCost} gold to hire NPC crew`); return; }
+  npcCrew = hired + topUp;
   const now = game.now();
 
   // Ammo: default magazine + lobby packs (up to maxAmmoPacksPerLaunch). Voyage magazine size grows with packs.
@@ -96,6 +116,7 @@ function launch(game: Game, player: Player, shipClass: Parameters<typeof canCraf
     ammo: maxAmmo, maxAmmo, now, npcCrew, shipDesign,
   });
   p.gold -= hireCost;
+  p.npcRecruits -= hired;
   // Wright Tolliver's hull plating (voyage loop side quest): a permanent bonus on every ship this player launches.
   if (game.land.itemCount(player.id, 'hull_plating') > 0) { ship.maxHull = Math.round(ship.maxHull * (1 + VOYAGE.shipwright.hullBonusFrac)); ship.hull = ship.maxHull; }
   ship.captainId = player.id;

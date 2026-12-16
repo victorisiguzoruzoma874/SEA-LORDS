@@ -41,7 +41,8 @@ function voyage(opts: { shipClass?: ShipClassId; npcCrew?: number; dataDir?: str
   const prof = cap.player().profile;
   if (!prof.ownedShips.includes(shipClass)) prof.ownedShips.push(shipClass);
   prof.gold = 10_000;
-  cap.send({ t: 'launch', shipClass, npcCrew: opts.npcCrew ?? 0 });
+  if (opts.npcCrew) cap.send({ t: 'buy_npc_crew', count: opts.npcCrew });
+  cap.send({ t: 'launch', shipClass });
   const ship = env.game.shipOf(cap.player())!;
   Object.assign(ship, { x: 0, z: 0, heading: 0, sail: 0, speed: 0 });
   ship.npcAssignments = { cannons: 0, repair: 0, bail: 0, fishing: 0 };
