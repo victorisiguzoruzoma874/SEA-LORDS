@@ -1,4 +1,4 @@
-// Player-placed on-land buttons (Settings → On-land buttons → Arrange). Every button of the on-foot kit (Fight, Guard, Sheathe, Swap, Gear, Jump, Run, …)
+// Player-placed on-land buttons (Settings → On-land buttons → Arrange). Every button of the on-foot kit (Fight, Guard, Sheathe, Swap, Gear, Jump, …)
 // can be dragged anywhere on screen. A moved button leaves its toolbar / touch stack and is drawn in this layer at its saved spot (its centre, as fractions of the
 // viewport, so it survives a resize or a rotation); the rest stay where they were. Both renderers (ui/hud.ts for keyboard screens, world/touch.ts for touch controls)
 // call begin() / place() / end() while they build their context buttons, so the same saved layout works with and without touch controls.
@@ -17,7 +17,7 @@ export type ActionLayoutPrefs = Record<string, ActionPos>;
 export const LAND_BUTTONS: readonly { id: string; label: string }[] = [
   { id: 'combat-attack', label: 'Fight' }, { id: 'combat-guard', label: 'Guard' }, { id: 'combat-sheathe', label: 'Sheathe' },
   { id: 'combat-swap', label: 'Swap' }, { id: 'combat-equipment', label: 'Gear' },
-  { id: 'jump', label: 'Jump' }, { id: 'land:run', label: 'Run' },
+  { id: 'jump', label: 'Jump' },
 ];
 const IDS = new Set(LAND_BUTTONS.map((b) => b.id));
 const MARGIN = 0.04;

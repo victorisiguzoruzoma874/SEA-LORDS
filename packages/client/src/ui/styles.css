@@ -293,7 +293,12 @@ html, body {
   width: max-content; max-width: calc(100% - 24px);
 }
 .ahoy-ui .hud-bottom-main { display: flex; align-items: flex-end; gap: 12px; }
-.ahoy-ui .station-wrap { display: flex; flex-direction: column; align-items: center; gap: 4px; }
+.ahoy-ui .station-wrap { position: relative; zoom: var(--zoom, 1); display: flex; flex-direction: column; align-items: center; gap: 4px; }
+/* Resize handle on the station bar's top-right corner (ui/panel-resize.ts attachZoom): a small grip, a 44 px touch target. */
+.ahoy-ui .boarding { position: relative; zoom: var(--zoom, 1); }
+.ahoy-ui .boarding > .zoom-grip { top: 2px; right: 2px; }   /* inside the chamfered corner so the clip does not cut it off */
+.ahoy-ui .zoom-grip { position: absolute; top: -10px; right: -8px; width: 44px; height: 44px; z-index: 3; cursor: nesw-resize; touch-action: none;
+  background: linear-gradient(225deg, var(--accent, #ecc96e) 0 4px, transparent 4px 8px, var(--accent, #ecc96e) 8px 12px, transparent 12px) top right / 20px 20px no-repeat; opacity: .8; }
 .ahoy-ui .station-bar {
   display: flex; gap: 4px; padding: 5px;
   background: var(--panel-bg); border: 1px solid var(--panel-border); border-radius: 10px;

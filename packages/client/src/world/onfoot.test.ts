@@ -76,35 +76,20 @@ describe('OnFootController', () => {
     r.c.setStickRun(true);  expect(r.sent).toEqual([{ t: 'sprint', on: true }]);
     r.c.setStickRun(false); expect(r.sent[r.sent.length - 1]).toEqual({ t: 'sprint', on: false });
   });
-  it('the Run button: holding runs while held; a quick tap keeps running until tapped again; Shift and the stick do not cancel each other', () => {
+  it('running comes from Shift or the stick edge: either one runs, both released walks', () => {
     const p = offshore(0, 1.7, 8);
     const r = rig(p, { swimmer: sw(p.x + 40, p.z) });
     const off = r.c.attach();
-    const btn = () => contextActions().find(a => a.id === 'land:run')!;
-    expect(btn().visible()).toBe(true);
-    expect(btn().label).toBe('Run');
-    // hold (longer than a tap)
-    btn().onPress(); expect(r.c.sprinting).toBe(true);
-    r.tick(0.6); btn().onRelease!(); expect(r.c.sprinting).toBe(false);
-    // quick tap latches
-    btn().onPress(); r.tick(0.1); btn().onRelease!();
-    expect(r.c.sprinting).toBe(true); expect(btn().label).toBe('Walk');
-    // another source on top of the latch: dropping the stick edge keeps the latched run
-    r.c.setStickRun(true); r.c.setStickRun(false); expect(r.c.sprinting).toBe(true);
-    // tap again stops
-    btn().onPress(); btn().onRelease!();
-    expect(r.c.sprinting).toBe(false); expect(btn().label).toBe('Run');
-    // Shift and the stick: either one runs, both released walks
     window.dispatchEvent(keyEv('keydown', 'ShiftLeft')); expect(r.c.sprinting).toBe(true);
     r.c.setStickRun(true); window.dispatchEvent(keyEv('keyup', 'ShiftLeft')); expect(r.c.sprinting).toBe(true);
     r.c.setStickRun(false); expect(r.c.sprinting).toBe(false);
     off();
   });
-  it('the Run button is only offered on foot', () => {
+  it('there is no Run button any more (the stick and Shift run)', () => {
     const p = offshore(0, 1.7, 8);
-    const r = rig(p);
+    const r = rig(p, { swimmer: sw(p.x + 40, p.z) });
     const off = r.c.attach();
-    expect(contextActions().find(a => a.id === 'land:run')!.visible()).toBe(false);
+    expect(contextActions().find(a => a.id === 'land:run')).toBeUndefined();
     off();
   });
   it('registered world interactables compete in the same pool; higher priority wins', () => {

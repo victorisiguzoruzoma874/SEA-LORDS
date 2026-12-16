@@ -1,4 +1,5 @@
 // In-game HUD (GDD §15.2–15.3): ship, crew, cargo/risk panels, station bar, extract/abandon, controls strip.
+import { attachResize, attachZoom } from './panel-resize';
 import {
   AMMO_RACK, CANNON, CARGO_KINDS, EXTRACTION, MAX_SAIL_LEVEL, FISHING, HUNGER, NPC_STATIONS, SHIP_CLASSES, STATIONS,
   extractionPayout, factionMods, hungerPenalty, sinkSplit,
@@ -379,6 +380,13 @@ export class Hud {
         if (!this.compact) this.togglePanel(id); // wide screens: the head collapses / expands; compact: the ✕ closes
       });
     }
+    // The bottom station bar (stations, prompt, hint) scales with a corner handle (ui/panel-resize.ts).
+    const stationWrap = this.el.querySelector<HTMLElement>('.station-wrap');
+    if (stationWrap) attachZoom(stationWrap);
+    // The swimming / boarding panel (IN THE WATER: health, carried, return to your ship) scales the same way, with its own saved size.
+    attachZoom(this.el.querySelector<HTMLElement>('.boarding') ?? extras.boarding, 'ahoy.boardingZoom');
+    // Phones / iPads: the open sheet (health, ship details, repairs, crew, cargo) has a corner grip to resize it (ui/panel-resize.ts).
+    for (const id of PANEL_IDS) if (id !== 'map') attachResize(this.panelEls[id], id, PANEL_IDS);
     this.compactMq?.addEventListener?.('change', () => this.syncMode());
     onContextActionsChange(() => { this.ctxKey = ''; this.renderContextActions(); });
     setHidden(this.ctxWrap, true);
