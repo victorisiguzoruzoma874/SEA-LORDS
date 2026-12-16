@@ -21,6 +21,9 @@ import type { Quality } from '../state/store';
 import { arenaAnchors } from './cave-arena';
 import { DustFx, softTexture } from './hushwater-fx';
 import { PEBBLES, shakeAmp, shakeFalloff } from './hushwater-fight';
+import { BossFx } from './boss-fx';
+import { PALETTES } from './boss-fx-plan';
+import { entranceAt, gritTimes, type Entrance } from './boss-entrance-plan';
 import { BossFollower, HitFlash, tookHit, walkBlend, walkRate } from './boss-motion';
 import { WEREWOLF_BONES, WEREWOLF_CLIPS, WEREWOLF_HEIGHT_M, WEREWOLF_URLS } from './werewolf-boss-data';
 import { BladeTrail, WOLF_FADE, actionClipTime, actionFinished, breathPoints, columnDelay, lanceBeam, lanceSpikes, SIGIL_ATTACKS, wolfClipFor, wolfFxOf, wolfHeat, wolfShake, smooth01, timingOfClip, trailStrength, trailWindow, type ClipTable, type ClipTiming, type WolfAction, type WolfClip } from './moonfang-plan';
@@ -74,7 +77,7 @@ void main(){
 interface Sigil { mesh: THREE.Mesh; mat: THREE.ShaderMaterial; age: number; dur: number; hold: number; on: boolean }
 interface Column { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; age: number; delay: number; h: number; r: number; on: boolean }
 interface Active { attack: string; clip: Exclude<WolfAction, 'none'>; seconds: number; t: number; timing: ClipTiming; radius: number; struck: boolean; lock: number; slideTo: { x: number; z: number } | null }
-interface Roar { t: number; dur: number; timing: ClipTiming; shock: boolean; fired: boolean; kind: 'intro' | 'phase' }
+interface Roar { t: number; dur: number; timing: ClipTiming; shock: boolean; fired: boolean; kind: 'intro' | 'phase'; /** Entrance only: grit still to fall (fractions of the rise) and how many have. */ grit: number[]; gi: number }
 type Pt = { x: number; z: number };
 
 export class MoonfangView {
@@ -89,6 +92,8 @@ export class MoonfangView {
   private idleT = 0; private actionWeight = 0; private lastAction: WolfAction = 'none';
   private mats: THREE.MeshStandardMaterial[] = [];
   private fx: DustFx;
+  /** The shared boss VFX kit (charge-ups, bolts, impacts) and this frame's eased entrance channels (null outside the rise). */
+  private gold: BossFx; private entr: Entrance | null = null;
   private sigils: Sigil[] = []; private columns: Column[] = [];
   private owned: { dispose(): void }[] = [];
   private light: THREE.PointLight | null = null; private flash: THREE.PointLight | null = null; private flashK = 0;
@@ -126,6 +131,7 @@ export class MoonfangView {
     this.group.add(this.root);
     const tier = MOONFANG_TIERS[quality];
     this.fx = new DustFx(tier.dust, 5); this.group.add(this.fx.group);
+    this.gold = new BossFx(quality); this.group.add(this.gold.group);
     const pg = new THREE.PlaneGeometry(2, 2); this.owned.push(pg);
     for (let i = 0; i < tier.sigils; i++) {
       const mat = new THREE.ShaderMaterial({ vertexShader: SIGIL_VERT, fragmentShader: SIGIL_FRAG, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { uK: { value: 0 }, uT: { value: 0 }, uA: { value: 0 } } });
@@ -202,12 +208,16 @@ export class MoonfangView {
     if (this.dying >= 0) return;
     if (ev.t === 'phase') {
       this.phase = ev.phase ?? this.phase; this.act = null;
-      this.roar = { t: 0, dur: 2.8, timing: this.timing('howl'), shock: this.phase >= 2, fired: false, kind: 'phase' };
+      this.roar = { t: 0, dur: 2.8, timing: this.timing('howl'), shock: this.phase >= 2, fired: false, kind: 'phase', grit: [], gi: 0 };
       return;
     }
     const attack = ev.attack ?? '';
     if (ev.t === 'telegraph') {
-      if (attack === 'intro') { this.roar = { t: 0, dur: Math.max(1, ev.seconds ?? 4), timing: this.timing('howl'), shock: false, fired: false, kind: 'intro' }; return; }
+      if (attack === 'intro') {
+        const tm = this.timing('howl'), awaken = Math.min(0.95, Math.max(0.2, tm.impact / Math.max(1e-3, tm.duration)));
+        this.roar = { t: 0, dur: Math.max(1, ev.seconds ?? 4), timing: tm, shock: false, fired: false, kind: 'intro', grit: gritTimes(MOONFANG_TIERS[this.quality].dust > 50 ? 7 : 3, awaken), gi: 0 };
+        return;
+      }
       const clip = wolfClipFor(attack); if (!clip) return;
       this.roar = null;
       const seconds = Math.max(0.2, ev.seconds ?? 1);
@@ -260,7 +270,7 @@ export class MoonfangView {
       this.fx.puff(at.x, y, at.z, { count: 16, spread: 4.5, size: 1.7, life: 1.5 }, seed);
       if (tier.chips) this.fx.chips(at.x, y, at.z, tier.chips, 8, seed);
       if (tier.embers) this.fx.embers(at.x, y + 0.2, at.z, tier.embers * 3, seed);
-      this.pillar(at.x, at.z, 1.6, 7, 0); this.sigil(at.x, at.z, radius * 0.55, 1.6, 0);
+      this.pillar(at.x, at.z, 1.6, 7, 0); this.sigil(at.x, at.z, radius * 0.55, 1.6, 0); this.gold.impact(at.x, y, at.z, this.pal(), 2);
       this.flashK = 1; if (this.flash) this.flash.position.set(at.x, y + 1.8, at.z);
     } else if (kind === 'whirl') {
       this.fx.ring(p.x, y, p.z, 1.5, radius, 0.8, 0x6aa0ff, 0.85, true); this.fx.ring(p.x, y, p.z, 1, radius * 0.8, 0.55, 0xcfe3ff, 0.6, true);
@@ -268,7 +278,7 @@ export class MoonfangView {
       if (tier.embers) this.fx.embers(p.x, y + 0.5, p.z, tier.embers * 3, seed);
       this.flashK = Math.max(this.flashK, 0.8);
     } else if (kind === 'barrage' || kind === 'ring') {
-      marks.forEach((m, i) => this.markBurst(m, ev.rMark ?? ev.radius ?? 2.4, columnDelay(i, marks.length), seed + i, tier));
+      marks.forEach((m, i) => { this.markBurst(m, ev.rMark ?? ev.radius ?? 2.4, columnDelay(i, marks.length), seed + i, tier); this.gold.impact(m.x, y, m.z, this.pal(), 0.8, i < 4); });
       if (marks.length && this.flash) this.flash.position.set(marks[marks.length - 1]!.x, y + 1.6, marks[marks.length - 1]!.z);
     } else if (kind === 'rake') {
       this.rakeFx = { t: 0, dur: 1.1, marks };
@@ -277,6 +287,7 @@ export class MoonfangView {
       // moonlight spikes erupt along the marks from his claws outward; the first at the strike itself
       const o = this.tipPos(this.tmp), origin = { x: o.x, z: o.z }, spikes = lanceSpikes(origin, marks, 0.3), bm = lanceBeam(origin, marks);
       this.lanceFx = { t: 0, dur: 0.4, spikes, i: 0 };
+      const lm = marks[marks.length - 1]; if (lm) this.gold.bolt([o.x, o.y, o.z], [lm.x, y + 0.5, lm.z], { dur: 0.34, arc: 0.5, palette: this.pal(), size: 0.85, noImpact: true });
       this.fx.ring(origin.x, y, origin.z, 0.8, (ev.rMark ?? 1.8) * 2.2, 0.5, 0xbfdcff, 0.8, true);
       if (bm && this.beam && this.beamMat) { this.beam.position.set(bm.x, y + 0.1, bm.z); this.beam.rotation.y = bm.yaw; this.beamLen = bm.len; this.beam.scale.set(1.5, 1, bm.len); this.beam.visible = true; this.beamT = 0; this.beamMat.opacity = 0.55; }
       this.flashK = 1;
@@ -285,6 +296,7 @@ export class MoonfangView {
       marks.forEach((m, i) => this.markBurst(m, ev.rMark ?? ev.radius ?? 2.6, 0.05 * i, seed + i, tier));
       if (L) {
         const lr = (ev as { landing?: { radius?: number } }).landing?.radius ?? 6.5;
+        this.gold.impact(L.x, y, L.z, this.pal(), 2.3);
         this.fx.ring(L.x, y, L.z, 1.5, lr * 1.05, 0.8, 0x6aa0ff, 0.9, true); this.fx.ring(L.x, y, L.z, 1, lr * 0.7, 0.6, 0xb9b6c8, 0.55);
         this.fx.puff(L.x, y, L.z, { count: 18, spread: 5, size: 2, life: 1.7 }, seed);
         if (tier.chips) this.fx.chips(L.x, y, L.z, tier.chips, 9, seed);
@@ -323,6 +335,7 @@ export class MoonfangView {
     }
     // action: dead > roar > swing
     let action: WolfAction = 'none', clipT = 0;
+    this.entr = null;
     if (this.dying >= 0) {
       this.dying += dt; const tm = this.timing('death'); action = 'death'; clipT = Math.min(this.dying, tm.duration);
       this.glow = Math.max(0, 1 - this.dying / 4);
@@ -333,8 +346,11 @@ export class MoonfangView {
       // the intro stretches the roar over the whole rise; a phase roar plays at its own pace
       clipT = r.kind === 'intro' ? Math.min(r.timing.duration, (r.t / r.dur) * r.timing.duration) : Math.min(r.t, r.timing.duration);
       const peakT = r.kind === 'intro' ? (r.timing.impact / r.timing.duration) * r.dur : r.timing.impact;
+      if (r.kind === 'intro') this.entrance(r, peakT, dt);
       if (!r.fired && r.t >= peakT - 1e-3) {
         r.fired = true; const m = this.mouthPos(this.tmp);
+        this.gold.impact(this.pos.x, this.floor, this.pos.z, this.phase >= 3 ? PALETTES.rage : PALETTES.moon, r.kind === 'intro' ? 2.4 : 1.8);
+        if (r.kind === 'intro') { this.gold.impact(m.x, m.y, m.z, PALETTES.moon, 1.2, false); this.fx.ring(this.pos.x, this.floor, this.pos.z, 1.5, 15, 0.9, 0x9cc4ff, 0.85, true); this.fx.ring(this.pos.x, this.floor, this.pos.z, 1, 9, 0.7, 0xe6f1ff, 0.6, true); this.rain(PEBBLES[this.quality]); this.flashK = 1; }
         this.fx.puff(this.pos.x, this.floor, this.pos.z, { count: 12, spread: 5, size: 1.7, life: 1.6 }, 5);
         this.fx.embers(m.x, m.y, m.z, 8, 4);
         if (r.kind === 'phase') { this.fx.ring(this.pos.x, this.floor, this.pos.z, 1.5, 17, 0.9, 0x9cc4ff, 0.85, true); this.fx.ring(this.pos.x, this.floor, this.pos.z, 1, 10, 0.7); this.quake(wolfShake('phase'), 1.6); this.rain(PEBBLES[this.quality]); this.flashK = 1; }
@@ -396,9 +412,21 @@ export class MoonfangView {
     this.lastAction = action;
     this.mixer.update(0);
   }
+  /** The rise (intro roar): the moonlight gathers at his maw and chest, embers rise round him, grit falls from the roof, the eyes ignite and the shake builds. */
+  private entrance(r: Roar, peakT: number, dt: number): void {
+    const e = this.entr = entranceAt(r.t / r.dur, Math.min(0.95, Math.max(0.2, peakT / r.dur))), tier = MOONFANG_TIERS[this.quality];
+    const m = this.mouthPos(this.tmp), rage = this.phase >= 3 ? PALETTES.rage : PALETTES.moon;
+    this.gold.charge(0, m.x, m.y, m.z, e.charge, rage, 3.6);
+    this.gold.charge(1, this.pos.x, this.floor + WEREWOLF_HEIGHT_M * 0.55, this.pos.z, e.charge, PALETTES.lunar, 6.5);
+    if (tier.embers && this.tick(this.clock, dt, 4 + 12 * e.rise)) { const a = this.clock * 7.3, d = 2 + 2 * Math.abs(Math.sin(this.clock * 3.1)); this.fx.embers(this.pos.x + Math.cos(a) * d, this.floor + 0.2, this.pos.z + Math.sin(a) * d, 2, this.clock, 0x9cc4ff); }
+    if (this.tick(this.clock, dt, 3 + 5 * e.rise)) this.fx.puff(this.pos.x + Math.sin(this.clock * 5) * 3, this.floor, this.pos.z + Math.cos(this.clock * 4) * 3, { count: 2, spread: 2.4, size: 1.4, life: 1.4, opacity: 0.3, up: 0.5 }, this.clock);
+    const u = r.t / r.dur;
+    while (r.gi < r.grit.length && u >= r.grit[r.gi]!) { r.gi++; this.rain(Math.max(0, PEBBLES[this.quality] >> 2)); }
+  }
+  private pal(): typeof PALETTES.moon { return this.frenzy > 0.5 ? PALETTES.rage : PALETTES.moon; }
   private applyHeat(): void {
     const casting = this.look.action === 'howl';
-    const k = wolfHeat(this.phase, this.frenzy, casting) * this.glow * (0.5 + 0.5 * Math.min(1, this.look.heat + 0.4));
+    const k = wolfHeat(this.phase, this.frenzy, casting) * this.glow * (this.entr ? this.entr.glow : 1) * (0.5 + 0.5 * Math.min(1, this.look.heat + 0.4));
     const c = this.tmp3.set(0.2 + 0.8 * this.frenzy, 0.34 * (1 - this.frenzy) + 0.05, 0.9 * (1 - this.frenzy) + 0.04).multiplyScalar(k * 0.8);
     const f = this.hitK * 0.9;   // successful hit: a short white pulse over the glow
     for (const m of this.mats) { m.emissive.setRGB(Math.min(1, c.x + f), Math.min(1, c.y + f), Math.min(1, c.z + f)); m.emissiveIntensity = 1 + this.hitK * 0.6; }
@@ -414,9 +442,17 @@ export class MoonfangView {
     // camera shake: the strongest of the queued jolts
     let amp = 0; for (const q of this.shakeQ) { q.age += dt; amp = Math.max(amp, shakeAmp(q.age, q.peak, q.dur)); }
     this.shakeQ = this.shakeQ.filter(q => q.age < q.dur);
+    if (this.entr) amp = Math.max(amp, this.entr.shake * 0.75);
     if (this.ownPos) amp *= Math.max(0.35, shakeFalloff(Math.hypot(this.ownPos.x - this.pos.x, this.ownPos.z - this.pos.z), 10, 50));   // a blow far from the viewer shakes less
     this.look.shakeNow = amp; if (amp > 0.005) this.shake?.(amp);
     this.hitK = this.hitFlash.update(dt); this.look.hit = this.hitK;
+    // gold-white charge-up while a swing / howl / leap is gathering: claws for the lance, rake, maul and leap, the maw for the howls
+    const A = this.act;
+    if (A && !A.struck && !this.roar && A.seconds > 0.2) {
+      const k = Math.min(1, A.t / Math.max(0.2, A.seconds - 0.1));
+      if (A.attack === 'moon_lance' || A.attack === 'rending_rake' || A.attack === 'maul_smash' || A.attack === 'moon_leap') { const c = this.tipPos(this.tmp); this.gold.charge(0, c.x, c.y, c.z, k, this.pal(), A.attack === 'moon_lance' ? 3.4 : 2.6); }
+      else if (A.attack === 'howl_barrage' || A.attack === 'pack_ring') { const m = this.mouthPos(this.tmp); this.gold.charge(0, m.x, m.y, m.z, k, this.pal(), 3); }
+    }
     let heat = 0;
     // sigils
     for (const s of this.sigils) {
@@ -460,6 +496,7 @@ export class MoonfangView {
       const L = this.lanceFx; L.t += dt;
       while (L.i < L.spikes.length && L.spikes[L.i]!.delay <= L.t) {
         const sp = L.spikes[L.i++]!, y = this.floor;
+        this.gold.impact(sp.x, y, sp.z, this.pal(), L.i >= L.spikes.length ? 1.3 : 0.45, L.i >= L.spikes.length);
         this.pillar(sp.x, sp.z, 0.55, 4.6, 0); this.fx.ring(sp.x, y, sp.z, 0.4, 2.2, 0.45, 0xbfdcff, 0.8, true);
         this.fx.puff(sp.x, y, sp.z, { count: 3, spread: 1.4, size: 0.9, life: 0.9, color: 0xcfe3ff, opacity: 0.45 }, t + sp.d);
         if (tier.embers) this.fx.embers(sp.x, y + 0.2, sp.z, tier.embers, t + sp.x);
@@ -480,7 +517,7 @@ export class MoonfangView {
     // rage: eyes, embers from the helm
     const eyeOn = (this.frenzy > 0.05 || this.engaged) && this.asset !== null && this.dying < 0;
     const eyeK = (0.55 + 0.45 * this.frenzy) * this.glow * (this.engaged ? 1 : 0.35);
-    if (this.eyeMat) { this.eyeMat.opacity = eyeK * (0.85 + 0.15 * Math.sin(t * 9)); this.eyeMat.color.copy(FIRE).lerp(RAGE, this.frenzy); }
+    if (this.eyeMat) { this.eyeMat.opacity = eyeK * (0.85 + 0.15 * Math.sin(t * 9)) * (this.entr ? this.entr.eye : 1); this.eyeMat.color.copy(FIRE).lerp(RAGE, this.frenzy); }
     if (eyeOn) {
       const h = this.bone(WEREWOLF_BONES.head, this.tmp, () => this.tmp.set(this.pos.x, this.floor + WEREWOLF_HEIGHT_M * 0.88, this.pos.z)), s = WEREWOLF_HEIGHT_M / 7.4, fx = Math.sin(this.yaw), fz = Math.cos(this.yaw);
       this.eyes.forEach((e, i) => { e.visible = true; e.position.set(h.x + fx * 0.55 * s + fz * (i ? -1 : 1) * 0.22 * s, h.y + 0.12 * s, h.z + fz * 0.55 * s - fx * (i ? -1 : 1) * 0.22 * s); e.scale.setScalar(0.32 * s); });
@@ -493,9 +530,9 @@ export class MoonfangView {
     if (this.light) {
       const h = this.bone(WEREWOLF_BONES.head, this.tmp2, () => this.tmp2.set(this.pos.x, this.floor + WEREWOLF_HEIGHT_M * 0.8, this.pos.z));
       this.light.position.set(h.x, h.y - 1.5, h.z); this.light.color.copy(FIRE).lerp(RAGE, this.frenzy);
-      this.light.intensity = (7 + 8 * this.frenzy + 18 * heat) * this.glow * (this.engaged ? 1 : 0.5);
+      this.light.intensity = (7 + 8 * this.frenzy + 18 * heat) * this.glow * (this.engaged ? 1 : 0.5) * (this.entr ? 0.4 + 0.6 * this.entr.rise : 1);
     }
-    this.fx.update(dt);
+    this.fx.update(dt); this.gold.update(dt);
   }
   private updateTrail(dt: number, action: WolfAction, clipT: number): void {
     if (!this.trailMesh || !this.trailGeo) return;
@@ -526,7 +563,7 @@ export class MoonfangView {
     this.asset = null;
     for (const m of this.mats) m.dispose();
     for (const o of this.owned) o.dispose();
-    this.fx.dispose();
+    this.fx.dispose(); this.gold.dispose();
     this.group.removeFromParent();
   }
 }

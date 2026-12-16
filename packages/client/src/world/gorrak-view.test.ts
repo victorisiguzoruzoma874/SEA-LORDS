@@ -216,6 +216,7 @@ describe.skipIf(!existsSync(FILE))('gorrak with the real model', () => {
   });
   it('stays inside a sensible draw budget', () => {
     const r = mk('high'); let meshes = 0, sprites = 0; r.view.group.traverse(o => { if ((o as THREE.Mesh).isMesh && !(o as THREE.Mesh).isSkinnedMesh) meshes++; if ((o as THREE.Sprite).isSprite) sprites++; });
-    expect(meshes).toBeLessThan(40); expect(sprites).toBeLessThan(200);
+    // (the shared BossFx kit adds pooled rings / scorch discs and ~400 pooled additive sprites at high; all hidden until used)
+    expect(meshes).toBeLessThan(60); expect(sprites).toBeLessThan(700);
   });
 });

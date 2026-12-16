@@ -139,6 +139,10 @@ export class EnemyViews {
   position(id: string): { x: number; y: number; z: number } | null {
     const e = this.entries.get(id); return e ? { x: e.ch.root.position.x, y: e.ch.root.position.y + e.ch.height * e.scale, z: e.ch.root.position.z } : null;
   }
+  /** Chest-height world position of an enemy (where a blow lands), or null. */
+  chestPos(id: string): { x: number; y: number; z: number } | null {
+    const e = this.entries.get(id); return e ? { x: e.ch.root.position.x - e.off.x, y: e.ch.root.position.y + e.ch.height * e.scale * 0.65, z: e.ch.root.position.z - e.off.z } : null;
+  }
   /** The one-shot clip currently playing on an enemy (tests / debugging). */
   playingOf(id: string): Pose | null { return this.entries.get(id)?.ch.playing() ?? null; }
   views(): EnemyView[] { return [...this.entries.values()].map((e) => e.view); }

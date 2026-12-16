@@ -171,3 +171,12 @@ export function spikeEnvelope(age: number, hold = 0.35, sink = 0.3): number { re
 /** Pace of the follow: lean of the body into a walk / hover-glide (rad) and the extra wing-beat share, from ground speed. */
 export const moveLean = (speed: number): number => 0.2 * clamp(speed / 3.5, 0, 1);
 export const moveFlap = (speed: number): number => 0.35 * clamp(speed / 3.5, 0, 1);
+
+/** The moon-shard volley as the kit flies it: bolt i of n lands `stagger` s after the one before and the LAST lands exactly at the strike (`seconds` into the telegraph),
+ *  so the shards leave during the wind-up, never before 0.05 s, and arrive as the server's damage does. */
+export function shardTimeline(seconds: number, n: number, dur = 0.5, stagger = 0.05): { delay: number; dur: number }[] {
+  return Array.from({ length: Math.max(0, n) }, (_, i) => {
+    const land = Math.max(0.12, seconds - (n - 1 - i) * stagger), delay = Math.max(0.05, land - dur);
+    return { delay, dur: Math.max(0.12, land - delay) };
+  });
+}

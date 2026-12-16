@@ -21,7 +21,10 @@ import { caveFloorY, caveRoofY, EMPRESS_ID, type CaveDef, type IslandsRuntimeS2C
 import type { Quality } from '../state/store';
 import { BossFollower, HitFlash, tookHit } from './boss-motion';
 import { arenaAnchors } from './cave-arena';
-import { ARENA_WALL_MARGIN, EMPRESS_HEIGHT, EMPRESS_SCALE, SLAM_REST, approach, empressFloat, featherAt, featherFlights, hoverHeight, orbPosition, planBossEvent, slamRecover, slamWind, smooth01, spikeEnvelope, turnToward, type BossEventLike, type Float, type SlamPose, type V3 } from './empress-motion';
+import { BossFx } from './boss-fx';
+import { PALETTES } from './boss-fx-plan';
+import { entranceAt, gritTimes, type Entrance } from './boss-entrance-plan';
+import { ARENA_WALL_MARGIN, EMPRESS_HEIGHT, EMPRESS_SCALE, SLAM_REST, approach, empressFloat, featherAt, featherFlights, hoverHeight, orbPosition, planBossEvent, shardTimeline, slamRecover, slamWind, smooth01, spikeEnvelope, turnToward, type BossEventLike, type Float, type SlamPose, type V3 } from './empress-motion';
 
 export { EMPRESS_SCALE } from './empress-motion';
 export const EMPRESS_URLS: Record<Quality, string> = { low: '/models/boss/oracle-low.glb', medium: '/models/boss/oracle.glb', high: '/models/boss/oracle.glb' };
@@ -35,6 +38,8 @@ const STAFF_TIP_DEFAULT = new THREE.Vector3(1.17, 0.03, -0.05);
 /** The model's pivot (m above its feet): she leans about her middle, not her feet. */
 const PIVOT_Y = 3.0;
 /** Blows of light shake the camera this hard (0..1 at the viewer): the staff's landing, the wind-up's last fall, her death. */
+/** The fraction of her entrance at which she is fully risen and the awakening bursts. */
+const INTRO_AWAKEN = 0.82;
 const SHAKE_SLAM = 0.95, SHAKE_FALL = 0.3, SHAKE_DEATH = 0.55;
 
 interface Asset { scene: THREE.Object3D; clips: THREE.AnimationClip[] }
@@ -122,6 +127,8 @@ export class EmpressView {
   shake: ((amp: number) => void) | null = null;
   private floor = 0;
   private asset: THREE.Object3D | null = null;
+  /** The static frame (interior metres): every world-space effect lives here. `body` is the part that moves with her (the statue, her aura light, the motes round her). */
+  readonly body = new THREE.Group();
   private pivot = new THREE.Group();
   private mats: THREE.MeshStandardMaterial[] = [];
   private owned: { dispose(): void }[] = [];
@@ -143,7 +150,11 @@ export class EmpressView {
   private slam: Slam | null = null; private pose: SlamPose = { ...SLAM_REST }; private shakeQ: { age: number; peak: number; dur: number }[] = [];
   private unsub: (() => void) | null = null;
   private disposed = false;
-  private tmp = new THREE.Vector3();
+  private tmp = new THREE.Vector3(); private tmp2 = new THREE.Vector3();
+  /** The shared boss VFX kit (charge-ups, bolts, impacts) and the telegraph being played (for its charge-up). */
+  private fx: BossFx; private tele: { attack: string; t: number; seconds: number } | null = null; private volleyAimed = false;
+  /** The entrance being played (her rise): clock, eased channels of this frame, the grit still to fall and whether the awakening has fired. */
+  private intro: { t: number; seconds: number; u: number; awoke: boolean; grit: number[]; gi: number } | null = null; private entr: Entrance | null = null;
   private glow = glowTex();
 
   constructor(readonly cave: CaveDef, private quality: Quality, subscribe?: (cb: (m: unknown) => void) => () => void, shake?: (amp: number) => void) {
@@ -156,10 +167,11 @@ export class EmpressView {
     this.hover = hoverHeight(gap);
     this.anchor.set(cx, this.floor, cz); this.follow.place(cx, cz);
     const tier = EMPRESS_TIERS[quality];
-    this.group.add(this.pivot);
+    this.fx = new BossFx(quality); this.group.add(this.fx.group);
+    this.group.add(this.body); this.body.add(this.pivot);
     // aura, flash and the staff's crescent light; motes
     if (tier.light) {
-      this.light = new THREE.PointLight(AURA, 0, 12 * EMPRESS_SCALE, 1.6); this.light.castShadow = false; this.group.add(this.light);
+      this.light = new THREE.PointLight(AURA, 0, 12 * EMPRESS_SCALE, 1.6); this.light.castShadow = false; this.body.add(this.light);
       this.flash = new THREE.PointLight(MOON, 0, 22, 1.6); this.group.add(this.flash);
       this.crescentLight = new THREE.PointLight(MOON, 0, 9, 1.8); this.pivot.add(this.crescentLight);
     }
@@ -167,7 +179,7 @@ export class EmpressView {
     for (let i = 0; i < this.moteSeed.length; i++) this.moteSeed[i] = ((Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1 + 1) % 1;
     mg.setAttribute('position', new THREE.BufferAttribute(this.moteData, 3));
     const mm = new THREE.PointsMaterial({ size: 0.5 * EMPRESS_SCALE, map: this.glow, color: 0xb9c8ff, transparent: true, opacity: 0.75, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
-    this.motes = new THREE.Points(mg, mm); this.motes.frustumCulled = false; this.group.add(this.motes); this.owned.push(mg, mm);
+    this.motes = new THREE.Points(mg, mm); this.motes.frustumCulled = false; this.body.add(this.motes); this.owned.push(mg, mm);
     // sparks of the staff's landing: a CPU-simulated pool (positions in the group's frame, colours fade to black = invisible in additive blending)
     const ns = tier.sparks; this.sparkPos = new Float32Array(ns * 3).fill(-9999); this.sparkCol = new Float32Array(ns * 3); this.sparkVel = new Float32Array(ns * 3); this.sparkLife = new Float32Array(ns); this.sparkMax = new Float32Array(ns).fill(1);
     const sg0 = new THREE.BufferGeometry(); sg0.setAttribute('position', new THREE.BufferAttribute(this.sparkPos, 3)); sg0.setAttribute('color', new THREE.BufferAttribute(this.sparkCol, 3));
@@ -284,7 +296,7 @@ export class EmpressView {
     if (!r || r.t !== 'isl_boss' || r.boss !== EMPRESS_ID) return;
     const frac = r.maxHp > 0 ? r.hp / r.maxHp : 1;
     this.follow.feed(r);
-    if (this.follow.snapped) this.group.position.set(this.follow.x, this.group.position.y, this.follow.z);
+    if (this.follow.snapped) this.body.position.set(this.follow.x, this.body.position.y, this.follow.z);
     if (this.hpSeen && this.dying < 0 && tookHit(this.hp, frac, r.maxHp)) this.hitFlash.trigger();   // a hit: a white flash, no stagger
     this.hp = frac; this.hpSeen = true;
     if (r.event && (r.event as { t?: string }).t !== 'pos') this.handle(r.event as BossEventLike);
@@ -292,15 +304,39 @@ export class EmpressView {
   handle(ev: BossEventLike): void {
     const plan = planBossEvent(ev);
     this.group.visible = true;
+    if (ev.t === 'telegraph' && ev.attack === 'intro') this.beginIntro(ev.seconds);
+    if (ev.t === 'telegraph' && ev.attack !== 'intro') { this.tele = { attack: ev.attack, t: 0, seconds: Math.max(0.3, ev.seconds) }; if (plan.feathers && plan.marks.length) this.aimShards(plan.marks, ev.seconds); }
+    else if (ev.t === 'strike' || ev.t === 'defeated') this.tele = null;
+    if (ev.t === 'phase') this.fx.impact(this.body.position.x, this.floor + 0.1, this.body.position.z, PALETTES.lunar, 1.8, false);
     if (plan.flapBoost > 0) this.boost = Math.max(this.boost, plan.flapBoost);
     if (plan.cast) this.castTarget = 1;
     for (const s of plan.sigils) this.addSigil(s.x, s.z, s.r, s.seconds, s.hand, s.orb);
     if (plan.slam) this.beginSlam(plan.slam);
     if (plan.nova && !plan.strike) { this.coreTarget = 1; this.nova = { radius: plan.nova.radius, seconds: plan.nova.seconds, t: 0 }; }
     if (plan.slamStrike || (plan.strike && this.slam && !this.slam.struck && plan.marks.length)) this.slamBlow(plan.slamStrike, plan.marks);
-    else if (plan.strike && plan.feathers) this.featherVolley(plan.marks);
+    else if (plan.strike && plan.feathers) { if (this.volleyAimed) { this.volleyAimed = false; this.flashK = Math.max(this.flashK, 0.6); this.boost = Math.max(this.boost, 1.2); } else this.featherVolley(plan.marks); }
     else if (plan.strike) this.strike(plan.marks, plan.nova?.radius ?? 0);
-    if (plan.defeat && this.dying < 0) { this.dying = 0; this.coreTarget = 0; this.slam = null; this.quake(SHAKE_DEATH, 1.4); }
+    if (plan.defeat && this.dying < 0) { this.dying = 0; this.intro = null; this.entr = null; this.coreTarget = 0; this.slam = null; this.quake(SHAKE_DEATH, 1.4); this.fx.impact(this.body.position.x, this.floor + 0.1, this.body.position.z, PALETTES.lunar, 2.4, false); }
+  }
+  /** Her entrance: she climbs out of the floor while fading in, the moonlight gathers, grit falls from the roof, and at the awakening a gold-white flash and rings. */
+  private beginIntro(seconds: number): void {
+    if (this.dying >= 0) return;
+    const sec = Math.max(1.2, seconds);
+    this.intro = { t: 0, seconds: sec, u: 0, awoke: false, grit: gritTimes(EMPRESS_TIERS[this.quality].sparks > 30 ? 6 : 3, INTRO_AWAKEN), gi: 0 };
+    this.entr = entranceAt(0, INTRO_AWAKEN); this.alpha = 0;
+    for (const m of this.mats) { m.transparent = true; m.opacity = 0; }
+  }
+  /** Pale grit shaken loose from the roof over the arena: falls under the sparks' gravity. */
+  private dropGrit(n: number): void {
+    const len = this.sparkLife.length; if (!len) return;
+    let roof = this.floor + 14; try { const r = caveRoofY(this.cave, this.anchor.x, this.anchor.z); if (Number.isFinite(r)) roof = r - 0.3; } catch { /* default */ }
+    const R = (this.cave.arena?.r ?? 30) * 0.7;
+    for (let k = 0; k < Math.min(n, len); k++) {
+      const i = this.sparkNext++ % len, a = Math.random() * Math.PI * 2, d = Math.sqrt(Math.random()) * R;
+      this.sparkPos[i * 3] = this.anchor.x + Math.cos(a) * d; this.sparkPos[i * 3 + 1] = roof; this.sparkPos[i * 3 + 2] = this.anchor.z + Math.sin(a) * d;
+      this.sparkVel[i * 3] = (Math.random() - 0.5) * 0.6; this.sparkVel[i * 3 + 1] = -1 - Math.random() * 2; this.sparkVel[i * 3 + 2] = (Math.random() - 0.5) * 0.6;
+      this.sparkLife[i] = this.sparkMax[i] = 0.9 + Math.random() * 0.5;
+    }
   }
   private nova: { radius: number; seconds: number; t: number } | null = null;
 
@@ -309,7 +345,7 @@ export class EmpressView {
   private markPos(name: string, out: THREE.Vector3, fb: [number, number, number]): THREE.Vector3 {
     const o = this.marks[name];
     if (o) return o.getWorldPosition(out);
-    return out.set(this.group.position.x + fb[0], this.group.position.y + fb[1], this.group.position.z + fb[2]);
+    return out.set(this.body.position.x + fb[0], this.body.position.y + fb[1], this.body.position.z + fb[2]);
   }
   private handPos(i: 0 | 1, out: THREE.Vector3): THREE.Vector3 { return this.markPos(i ? 'hand_R' : 'hand_L', out, [i ? 1.1 : -1.2, 0.6 * EMPRESS_HEIGHT, 0.7]); }
   private addSigil(x: number, z: number, r: number, seconds: number, hand: 0 | 1, orb = true): void {
@@ -331,7 +367,7 @@ export class EmpressView {
   // ───────── the staff slam ─────────
   /** Telegraph: remember where the staff must land and where she must float to for its tip to be exactly there when it falls. */
   private beginSlam(p: { x: number; z: number; radius: number; seconds: number }): void {
-    const g = this.group.position;
+    const g = this.body.position;
     const yaw = Math.atan2(p.x - g.x, p.z - g.z);
     // the pose at the blow leans forward by this much; the tip (right of her, a hair behind) swings with it
     const pitchC = slamWind(p.seconds, p.seconds).pitch, v = this.tip, vy = v.y - PIVOT_Y;
@@ -352,6 +388,8 @@ export class EmpressView {
     const c = this.cracks.find(q => !q.on) ?? this.cracks[0]; c.on = true; c.t = 0; c.dur = 2.0; c.mesh.position.set(L.x, y + 0.1, L.z); c.mesh.scale.setScalar(L.radius * 1.05); c.mesh.visible = true;
     const p = this.pillars.find(q => !q.on) ?? this.pillars[0]; p.on = true; p.t = 0; p.dur = 0.95; p.mesh.position.set(L.x, y, L.z); p.mesh.visible = true;
     this.emitSparks(L.x, y + 0.2, L.z, L.radius);
+    this.fx.impact(L.x, y, L.z, PALETTES.moon, 2.2);
+    for (const m of marks) this.fx.impact(m.x, this.floorAt(m.x, m.z), m.z, PALETTES.lunar, 0.8);
     this.flashK = 1.6; this.U.uFlash.value = Math.max(this.U.uFlash.value, 0.25);
     if (this.flash) this.flash.position.set(L.x, y + 3, L.z);
     this.quake(SHAKE_SLAM, 1.05);
@@ -381,10 +419,19 @@ export class EmpressView {
 
   /** The volley: moon shards leave her staff, fly along the crack lines and stand as crystals on the marks. */
   private featherVolley(marks: { x: number; z: number }[]): void {
-    const g = this.group.position, launch: V3 = [g.x + Math.sin(this.yaw) * 1.2 * EMPRESS_SCALE, g.y + 0.55 * EMPRESS_HEIGHT, g.z + Math.cos(this.yaw) * 1.2 * EMPRESS_SCALE];
+    const g = this.body.position, launch: V3 = [g.x + Math.sin(this.yaw) * 1.2 * EMPRESS_SCALE, g.y + 0.55 * EMPRESS_HEIGHT, g.z + Math.cos(this.yaw) * 1.2 * EMPRESS_SCALE];
     const flights = featherFlights({ x: g.x, z: g.z }, launch, marks, this.floor);
     flights.forEach((f, i) => { const fe = this.feathers.find(q => !q.on) ?? this.feathers[i % Math.max(1, this.feathers.length)]; if (!fe) return; fe.on = true; fe.f = f; fe.t = -f.delay; fe.mesh.visible = false; });
     this.flashK = Math.max(this.flashK, 0.6); this.boost = Math.max(this.boost, 1.2); this.castTarget = 1;
+  }
+  /** Telegraph of the volley: gold-white moon shards leave the crescent during the wind-up and land on the marks exactly at the strike. */
+  private aimShards(marks: { x: number; z: number }[], seconds: number): void {
+    const c = this.markPos('crescent', this.tmp2, [0, 0.6 * EMPRESS_HEIGHT, 0.8 * EMPRESS_SCALE]), from: V3 = [c.x, c.y, c.z], tl = shardTimeline(seconds, marks.length);
+    marks.forEach((m, i) => {
+      const y = this.floorAt(m.x, m.z);
+      this.fx.bolt(from, [m.x, y + 0.4, m.z], { dur: tl[i].dur, delay: tl[i].delay, arc: 1.4 + 0.5 * (i % 2), palette: PALETTES.moon, size: 0.55, power: 0.7, onLand: (x, _y, z) => this.feathersLand(x, y, z) });
+    });
+    this.volleyAimed = true; this.castTarget = 1;
   }
   private feathersLand(x: number, y: number, z: number): void {
     const sp = this.spikes.find(q => !q.on); if (sp) { sp.on = true; sp.age = 0; sp.mesh.position.set(x, y - 0.1, z); sp.mesh.rotation.set(0, (x * 7.3 + z * 3.1) % 6.28, 0); sp.mesh.visible = true; }
@@ -396,7 +443,7 @@ export class EmpressView {
       if (o) { o.stage = 'fly'; o.t = 0; o.dur = 0.28 + 0.03 * (k % 3); }
       else this.burstAt(m.x, this.floor + 0.1, m.z, 2.2, 0.5);
     });
-    if (novaR > 0) { this.burstAt(this.group.position.x, this.floor + 0.12, this.group.position.z, novaR, 0.9); this.flashK = 1.2; this.coreTarget = 0; this.nova = null; this.quake(0.45, 0.7); }
+    if (novaR > 0) { this.burstAt(this.body.position.x, this.floor + 0.12, this.body.position.z, novaR, 0.9); this.flashK = 1.2; this.coreTarget = 0; this.nova = null; this.quake(0.45, 0.7); this.fx.impact(this.body.position.x, this.floor + 0.1, this.body.position.z, PALETTES.lunar, 2.4); }
     this.castTarget = 0;
   }
   private burstAt(x: number, y: number, z: number, r: number, dur: number): void {
@@ -409,13 +456,20 @@ export class EmpressView {
   update(t: number, dt: number, own: { x: number; z: number } | null, camera: THREE.Camera, daylight = 0): void {
     if (this.disposed || this.dead) return;
     void daylight;
-    const g = this.group;
+    const g = this.body;
     // roaming: glide to the server's position, float over the floor there (hem under the roof there), face the heading
     if (this.dying < 0) this.follow.update(dt, 3.5);
     const fx = this.follow.x, fz = this.follow.z;
     this.floor += (this.floorAt(fx, fz) - this.floor) * Math.min(1, dt * 6);
     this.moveW += ((this.dying < 0 ? Math.min(1, this.follow.speed / 3.5) : 0) - this.moveW) * Math.min(1, dt * 4);
     // the staff slam's pose (telegraph: floating down, rising, leaning back, the fall; after the blow: holding, then floating back)
+    // the entrance: eased rise / fade / eyes / glow / shake of this frame (see boss-entrance-plan.ts)
+    const I = this.intro; let E: Entrance | null = null;
+    if (I) {
+      I.t += dt; I.u = Math.min(1, I.t / I.seconds); E = this.entr = entranceAt(I.u, INTRO_AWAKEN); this.alpha = E.fade;
+      for (const m of this.mats) m.opacity = this.alpha;
+      if (I.u >= 1) { this.intro = null; this.entr = null; this.alpha = 1; for (const m of this.mats) { m.opacity = 1; m.transparent = false; } }
+    }
     const sl = this.slam;
     if (sl) {
       if (!sl.struck) { sl.t += dt; this.pose = slamWind(Math.min(sl.t, sl.seconds), sl.seconds); }
@@ -435,7 +489,7 @@ export class EmpressView {
       lift = (lift / -2.0) * contactLift;
     }
     const sx = sl ? sl.dx * P.slide : 0, sz = sl ? sl.dz * P.slide : 0;
-    g.position.set(fx + this.fl.x * calm + shudder + sx, restY + lift - sink, fz + this.fl.z * calm + shudder * 0.7 + sz);
+    g.position.set(fx + this.fl.x * calm + shudder + sx, restY + lift - sink - (E ? (1 - E.rise) * (this.hover + 0.6 * EMPRESS_HEIGHT) : 0), fz + this.fl.z * calm + shudder * 0.7 + sz);
     if (this.dying < 0 && sl) this.yaw = turnToward(this.yaw, sl.yaw, 4, dt);
     else if (this.dying < 0 && this.follow.wanted !== null) this.yaw = this.follow.yaw;
     else if (own) this.yaw = turnToward(this.yaw, Math.atan2(own.x - g.position.x, own.z - g.position.z), 0.9, dt);
@@ -452,7 +506,7 @@ export class EmpressView {
     // material: glow, ripple, rim, hit flash
     this.U.uTime.value = t;
     const k = this.dying < 0 ? this.hitFlash.update(dt) : 0;
-    const glow = (P.glow + 0.9 * this.castK) * (0.92 + 0.08 * Math.sin(t * 2.3)) * this.alpha;
+    const glow = (P.glow + 0.9 * this.castK) * (0.92 + 0.08 * Math.sin(t * 2.3)) * this.alpha * (E ? E.glow : 1);
     this.U.uGlow.value = glow;
     this.U.uRipple.value = P.ripple + 0.35 * this.moveW + 0.3 * this.castK;
     this.U.uDrag.value = this.moveW;
@@ -465,11 +519,11 @@ export class EmpressView {
       this.alpha = 1 - smooth01((this.dying - 0.9) / 3.0);
       for (const m of this.mats) { m.transparent = true; m.opacity = this.alpha; }
       this.hitFlash.update(dt);
-      if (this.dying > 4.2) { this.dead = true; g.visible = false; if (this.light) this.light.intensity = 0; if (this.crescentLight) this.crescentLight.intensity = 0; return; }
+      if (this.dying > 4.2) { this.dead = true; this.group.visible = false; if (this.light) this.light.intensity = 0; if (this.crescentLight) this.crescentLight.intensity = 0; return; }
     }
     // the eyes burn: a steady pale fire that flares with every attack and flickers a little
     const eyeK = (0.85 + 0.12 * Math.sin(t * 3.1) + 0.05 * Math.sin(t * 11.3)) * (0.8 + 0.5 * this.castK + 0.7 * P.charge + 0.4 * Math.min(1, P.glow - 0.55)) * this.alpha;
-    this.eyeSprites.forEach((s, i) => { const m = s.material as THREE.SpriteMaterial; m.opacity = Math.min(1, eyeK) * (i % 2 ? 1 : 0.85); s.scale.setScalar((i % 2 ? 0.2 : 0.62) * (0.9 + 0.35 * eyeK)); });
+    this.eyeSprites.forEach((s, i) => { const m = s.material as THREE.SpriteMaterial; m.opacity = Math.min(1, eyeK) * (i % 2 ? 1 : 0.85) * (E ? E.eye : 1); s.scale.setScalar((i % 2 ? 0.2 : 0.62) * (0.9 + 0.35 * eyeK)); });
     if (this.moonSprite) { (this.moonSprite.material as THREE.SpriteMaterial).opacity = Math.min(1, (0.35 + 0.3 * P.glow + 0.5 * this.castK + 0.5 * P.charge) * this.alpha); this.moonSprite.scale.setScalar(3.0 + 1.4 * P.charge + 0.5 * this.castK + 0.15 * Math.sin(t * 2.2)); }
     // aura light + the staff's crescent light + motes
     const pulse = 0.85 + 0.15 * Math.sin(t * 1.7);
@@ -480,6 +534,7 @@ export class EmpressView {
     // camera shake: the loudest living quake
     let amp = 0; for (const q of this.shakeQ) { q.age += dt; amp = Math.max(amp, q.age < q.dur ? q.peak * (1 - q.age / q.dur) ** 2 : 0); }
     this.shakeQ = this.shakeQ.filter(q => q.age < q.dur);
+    if (E) amp = Math.max(amp, E.shake * 0.8);
     if (sl && !sl.struck && P.charge < 0.02 && sl.t > sl.seconds * 0.9 && sl.t - dt <= sl.seconds * 0.9) this.quake(SHAKE_FALL, 0.4);   // the rumble of the fall
     if (amp > 0.005) this.shake?.(amp);
   }
@@ -531,7 +586,7 @@ export class EmpressView {
       o.t += dt;
       let u = o.t / o.dur;
       if (o.stage === 'rise') { const h = this.handPos(o.handIdx, this.tmp); o.hand = [h.x, h.y, h.z]; if (u >= 1) { o.stage = 'hold'; o.t = 0; u = 0; } }
-      if (o.stage === 'fly' && u >= 1) { this.burstAt(o.mark[0], o.mark[1] - 0.4, o.mark[2], 2.2, 0.5); o.stage = 'off'; o.sprite.visible = false; continue; }
+      if (o.stage === 'fly' && u >= 1) { this.fx.impact(o.mark[0], this.floorAt(o.mark[0], o.mark[2]), o.mark[2], PALETTES.lunar, 0.9); this.burstAt(o.mark[0], o.mark[1] - 0.4, o.mark[2], 2.2, 0.5); o.stage = 'off'; o.sprite.visible = false; continue; }
       if (o.stage === 'hold' && o.t > 6) { o.stage = 'off'; o.sprite.visible = false; continue; }
       const p = orbPosition(o.stage === 'fly' ? 'fly' : o.stage === 'hold' ? 'hold' : 'rise', o.stage === 'hold' ? 0 : u, o.hand, o.hover, o.mark, o.t);
       o.sprite.position.set(p[0], p[1], p[2]);
@@ -544,7 +599,6 @@ export class EmpressView {
     this.core.visible = this.coreK > 0.01;
     if (this.core.visible) {
       const c = this.markPos('crescent', this.tmp, [0, 0.6 * EMPRESS_HEIGHT, 0.8 * EMPRESS_SCALE]);
-      this.group.worldToLocal(c);
       this.core.position.copy(c); this.core.scale.setScalar((0.8 + 4.5 * this.coreK) * EMPRESS_SCALE * (1 + 0.08 * Math.sin(t * 20)));
       (this.core.material as THREE.SpriteMaterial).opacity = Math.min(1, this.coreK * 1.2);
     }
@@ -572,6 +626,33 @@ export class EmpressView {
       if (sp.age > 1) { sp.on = false; sp.mesh.visible = false; continue; }
       sp.mesh.scale.set(EMPRESS_SCALE * 0.9, Math.max(0.01, e * 2.4 * EMPRESS_SCALE), EMPRESS_SCALE * 0.9);
     }
+    // gold-white charge-ups while she gathers: hands for orbs and rings, the crescent for the volley, the nova and the slam
+    const T = this.tele;
+    if (T) {
+      T.t += dt;
+      const k = Math.min(1, T.t / T.seconds);
+      if (T.attack === 'light_orbs' || T.attack === 'light_volley') { for (const i of [0, 1] as const) { const h = this.handPos(i, this.tmp); this.fx.charge(i, h.x, h.y + 0.3, h.z, k, PALETTES.lunar, 2.4); } }
+      else {
+        const c = this.markPos('crescent', this.tmp, [0, 0.6 * EMPRESS_HEIGHT, 0.8 * EMPRESS_SCALE]);
+        this.fx.charge(0, c.x, c.y, c.z, T.attack === 'staff_slam' ? Math.max(0, (k - 0.35) / 0.65) : k, PALETTES.moon, T.attack === 'radiant_nova' ? 5 : 3.2);
+      }
+      if (T.t > T.seconds + 0.6) this.tele = null;
+    }
+    const IN = this.intro, EN = this.entr;
+    if (IN && EN) {
+      const bp = this.body.position, c = this.markPos('crescent', this.tmp, [0, 0.6 * EMPRESS_HEIGHT, 0.8 * EMPRESS_SCALE]);
+      this.fx.charge(0, c.x, c.y, c.z, EN.charge, PALETTES.moon, 4.4);
+      this.fx.charge(1, bp.x, bp.y + PIVOT_Y, bp.z, EN.charge, PALETTES.lunar, 6);
+      const tierSp = EMPRESS_TIERS[this.quality].sparks;
+      while (IN.gi < IN.grit.length && IN.u >= IN.grit[IN.gi]!) { IN.gi++; this.dropGrit(Math.max(3, Math.min(14, tierSp >> 3))); }
+      if (!IN.awoke && IN.u >= INTRO_AWAKEN) {
+        IN.awoke = true;
+        this.fx.impact(bp.x, this.floor + 0.1, bp.z, PALETTES.lunar, 2.4); this.fx.impact(c.x, c.y, c.z, PALETTES.moon, 1.2, false);
+        this.burstAt(bp.x, this.floor + 0.12, bp.z, 9, 0.9); this.burstAt(bp.x, this.floor + 0.14, bp.z, 5, 0.6);
+        this.flashK = 1.6; this.boost = Math.max(this.boost, 2); this.castTarget = 1; this.quake(0.5, 1.1); this.dropGrit(Math.max(6, Math.min(24, tierSp >> 2)));
+      }
+    }
+    this.fx.update(dt);
     // the shared flash light
     this.flashK = approach(this.flashK, 0, 3, dt);
     if (this.flash) this.flash.intensity = this.flashK * 60;
@@ -579,7 +660,7 @@ export class EmpressView {
   /** The nova's danger zone while it charges: a thin growing ring on the floor round her. */
   private drawNovaWarning(): void {
     const n = this.nova!, b = this.bursts[this.bursts.length - 1];
-    b.on = true; b.dur = 1e9; b.t = 0; b.mesh.visible = true; b.mesh.position.set(this.group.position.x, this.floor + 0.12, this.group.position.z);
+    b.on = true; b.dur = 1e9; b.t = 0; b.mesh.visible = true; b.mesh.position.set(this.body.position.x, this.floor + 0.12, this.body.position.z);
     const k = smooth01(n.t / Math.max(0.1, n.seconds));
     b.mesh.scale.setScalar(n.radius * (0.3 + 0.7 * k)); b.mat.opacity = 0.25 + 0.45 * k; b.mat.color.copy(VIOLET).lerp(MOON, k);
   }
@@ -593,6 +674,7 @@ export class EmpressView {
     this.unsub?.(); this.unsub = null;
     for (const m of this.mats) m.dispose();
     for (const o of this.owned) o.dispose();
+    this.fx.dispose();
     this.glow.dispose();
     this.group.removeFromParent();
   }

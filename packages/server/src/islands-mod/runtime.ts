@@ -111,12 +111,19 @@ export class IslandRuntime {
       return;
     }
     this.emptySec = 0;
-    const r = stepBoss(this.boss, dt);
+    // He stands his ground at the deck's centre, but he sees the players: his ranged skill (the drowned guns) needs their positions to lock its marks on.
+    const arena = this.arena();
+    const r = stepBoss(this.boss, dt, undefined, { centre: { x: arena.x, z: arena.z }, players: inside, rng: () => this.host.rng() });
     this.boss = r.state;
     for (const ev of r.events) {
       if (ev.t === 'strike') {
-        const a = this.arena();
-        for (const p of inside) if (Math.hypot(p.x - a.x, p.z - a.z) <= ev.radius) this.host.damage(p.id, ev.damage, `boss:${ev.attack}`);
+        for (const p of inside) {
+          // a mark attack hurts whoever stands on a mark (rMark); a burst hurts everyone within `radius` of him
+          const hit = ev.marks ? ev.marks.some(m => Math.hypot(p.x - m.x, p.z - m.z) <= (ev.rMark ?? ev.radius)) : Math.hypot(p.x - arena.x, p.z - arena.z) <= ev.radius;
+          const land = !!ev.landing && Math.hypot(p.x - ev.landing.x, p.z - ev.landing.z) <= ev.landing.radius;
+          const dmg = Math.max(hit ? ev.damage : 0, land ? ev.landing!.damage : 0);
+          if (dmg > 0) this.host.damage(p.id, dmg, `boss:${ev.attack}`);
+        }
       }
       this.broadcast(inside, ev);
     }

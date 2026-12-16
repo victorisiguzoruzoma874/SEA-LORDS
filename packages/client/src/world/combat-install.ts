@@ -17,6 +17,9 @@ import { getOnFoot } from './onfoot';
 import { stanceCanFight, stanceNote, type CombatStance } from './combat-context';
 import { fightView, fightLabelWithKey } from './fight-button';
 import { SlashFx } from './slash-fx';
+import { impactKind } from './impact-plan';
+import { isHeavy } from './hit-fx-plan';
+import { ENEMIES } from '@ahoy/shared';
 import { createSlashAudio } from './slash-audio';
 import { registerContextAction } from '../ui/context-actions';
 
@@ -80,7 +83,17 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
     const t = setTimeout(() => { timers.delete(t); sfx.swish(w.comboLength > 1 ? combo / (w.comboLength - 1) : 0.5, me ? 1 : 0.45); }, wait * 1000);
     timers.add(t);
   };
-  client.onMeleeHit = (ev, w, mine) => sfx.impact(ev.crit || ev.killed ? 1 : Math.min(0.8, ev.damage / 40), mine ? 1 : 0.5);
+  client.onMeleeHit = (ev, w, mine) => {
+    sfx.impact(ev.crit || ev.killed ? 1 : Math.min(0.8, ev.damage / 40), mine ? 1 : 0.5);
+    // The flash, glint, spark fan and shock ring at the point of contact, flying the way the blow travelled (attacker -> victim).
+    try {
+      const at = client.enemies.chestPos(ev.targetId), from = client.enemies.attackerPos?.(ev.attackerId);
+      if (!at || ev.targetKind !== 'enemy') return;
+      let dx = from ? at.x - from.x : 0, dz = from ? at.z - from.z : 1; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+      const view = client.enemies.views().find((v) => v.id === ev.targetId), heavy = !!view && isHeavy(view.archetype, ENEMIES[view.archetype]?.kit.scale ?? 1);
+      slash.impacts.hit(at.x - dx * 0.25, at.y, at.z - dz * 0.25, dx, dz, impactKind(ev), w.tier, heavy);
+    } catch { /* visuals only: never let an effect break the fight */ }
+  };
   client.controller.setToggleEquipment(() => o.toggleEquipment?.());
   const c = client.controller;
   const weapon = () => (c.weapon ? weaponDef(c.weapon) ?? null : null);

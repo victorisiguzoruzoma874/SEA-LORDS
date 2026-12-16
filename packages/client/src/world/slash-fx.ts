@@ -8,6 +8,9 @@ import type { WeaponDef } from '@ahoy/shared';
 import type { Character } from './characters';
 import type { Quality } from '../state/store';
 import { bladeAnchors } from './characters/swords';
+import { ImpactFx } from './impact-fx';
+import { gatherK } from './impact-plan';
+import { softTexture } from './hushwater-fx';
 import { columnFade, columnRows, fanAnchors, isSlashPose, slashStyle, strikeWindow, type SlashPose, type SlashStyle, type V3 } from './slash-plan';
 
 const ROWS = 3;
@@ -16,6 +19,8 @@ interface Session {
   on: boolean; mesh: THREE.Mesh; geo: THREE.BufferGeometry; pos: Float32Array; col: Float32Array;
   ch: Character | null; blade: THREE.Mesh | null; pose: SlashPose; style: SlashStyle; reach: number;
   clock: number; start: number; end: number; samples: Sample[]; sparked: boolean; edge: THREE.Color; core: THREE.Color;
+  /** Softer, wider afterimage of the same cut (absent on low quality) and the windup glow on the blade of a heavy finisher. */
+  halo: { mesh: THREE.Mesh; geo: THREE.BufferGeometry; pos: Float32Array; col: Float32Array } | null; glow: THREE.Sprite;
 }
 
 const _a = new THREE.Vector3(), _b = new THREE.Vector3(), _c = new THREE.Color();
@@ -29,7 +34,9 @@ export function findBlade(ch: Character): THREE.Mesh | null {
 export class SlashFx {
   readonly group = new THREE.Group();
   private sessions: Session[] = [];
-  private mat: THREE.MeshBasicMaterial;
+  private mat: THREE.MeshBasicMaterial; private haloMat: THREE.MeshBasicMaterial; private glowMat: THREE.SpriteMaterial;
+  /** Hit flashes, glints, spark fans, rings and dust of the blows that land (see impact-fx.ts). */
+  readonly impacts: ImpactFx;
   private maxCols: number;
   private sparkGeo: THREE.BufferGeometry; private sparkMat: THREE.PointsMaterial; private sparkPts: THREE.Points;
   private sp: { x: number; y: number; z: number; vx: number; vy: number; vz: number; age: number; life: number; r: number; g: number; b: number; on: boolean }[] = [];
@@ -41,7 +48,9 @@ export class SlashFx {
     const low = quality === 'low';
     this.maxCols = low ? 12 : 22;
     this.mat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
-    for (let i = 0; i < (low ? 2 : 4); i++) {
+    this.haloMat = new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false });
+    this.glowMat = new THREE.SpriteMaterial({ map: softTexture(), color: 0xffe9a8, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, fog: false, toneMapped: false });
+    const layer = (): { mesh: THREE.Mesh; geo: THREE.BufferGeometry; pos: Float32Array; col: Float32Array } => {
       const n = this.maxCols * ROWS, pos = new Float32Array(n * 3), col = new Float32Array(n * 4), idx: number[] = [];
       for (let c = 0; c < this.maxCols - 1; c++) for (let r = 0; r < ROWS - 1; r++) { const a = c * ROWS + r, b = a + 1, d = a + ROWS, e = d + 1; idx.push(a, b, e, a, e, d); }
       const geo = new THREE.BufferGeometry();
@@ -49,8 +58,15 @@ export class SlashFx {
       geo.setAttribute('color', new THREE.BufferAttribute(col, 4).setUsage(THREE.DynamicDrawUsage));
       geo.setIndex(idx); geo.setDrawRange(0, 0);
       const mesh = new THREE.Mesh(geo, this.mat); mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false; this.group.add(mesh);
-      this.sessions.push({ on: false, mesh, geo, pos, col, ch: null, blade: null, pose: 'slash', style: slashStyle(0, 1, 1), reach: 1.4, clock: 0, start: 0, end: 0, samples: [], sparked: false, edge: new THREE.Color(), core: new THREE.Color() });
+      return { mesh, geo, pos, col };
+    };
+    for (let i = 0; i < (low ? 2 : 4); i++) {
+      const main = layer(), halo = low ? null : layer();
+      if (halo) { halo.mesh.material = this.haloMat; halo.mesh.renderOrder = 5; }
+      const glow = new THREE.Sprite(this.glowMat.clone()); glow.visible = false; glow.frustumCulled = false; glow.renderOrder = 8; this.group.add(glow);
+      this.sessions.push({ on: false, mesh: main.mesh, geo: main.geo, pos: main.pos, col: main.col, ch: null, blade: null, pose: 'slash', style: slashStyle(0, 1, 1), reach: 1.4, clock: 0, start: 0, end: 0, samples: [], sparked: false, edge: new THREE.Color(), core: new THREE.Color(), halo, glow });
     }
+    this.impacts = new ImpactFx(quality); this.group.add(this.impacts.group);
     const ns = low ? 0 : 48;
     this.sparkGeo = new THREE.BufferGeometry();
     this.sparkGeo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(ns * 3), 3).setUsage(THREE.DynamicDrawUsage));
@@ -68,7 +84,7 @@ export class SlashFx {
     const win = strikeWindow(clip.pose, clip.sec);
     s.on = true; s.ch = ch; s.blade = null; s.pose = clip.pose; s.style = slashStyle(comboIndex, w.comboLength, w.tier); s.reach = w.reach;
     s.clock = 0; s.start = win.start; s.end = win.end; s.samples.length = 0; s.sparked = false;
-    s.edge.setHex(s.style.edge); s.core.setHex(s.style.core); s.mesh.visible = true;
+    s.edge.setHex(s.style.edge); s.core.setHex(s.style.core); s.mesh.visible = true; if (s.halo) s.halo.mesh.visible = true;
   }
 
   /** Active trails (tests / budget). */
@@ -78,6 +94,7 @@ export class SlashFx {
     if (this.disposed) return;
     for (const s of this.sessions) if (s.on) this.step(s, dt);
     this.stepSparks(dt);
+    this.impacts.update(dt);
   }
 
   private sample(s: Session): Sample | null {
@@ -97,6 +114,11 @@ export class SlashFx {
 
   private step(s: Session, dt: number): void {
     s.clock += dt;
+    // The heavy finisher gathers light on the blade just before the cut.
+    if (s.style.step === 2 && s.clock < s.start) {
+      const k = gatherK(s.clock, s.start), sm = k > 0 ? this.sample(s) : null;
+      if (sm) { s.glow.visible = true; s.glow.position.set(sm.t[0], sm.t[1], sm.t[2]); s.glow.scale.setScalar(0.25 + 0.9 * k); (s.glow.material as THREE.SpriteMaterial).opacity = 0.35 + 0.65 * k; } else s.glow.visible = false;
+    } else if (s.glow.visible) s.glow.visible = false;
     if (s.clock >= s.start && s.clock <= s.end + dt) {
       const sm = this.sample(s);
       if (sm) {
@@ -109,31 +131,40 @@ export class SlashFx {
     // Spark burst where the cut ended.
     if (!s.sparked && s.clock > s.end && s.samples.length) { s.sparked = true; this.burst(s); }
     while (s.samples.length && s.clock - s.samples[s.samples.length - 1].at > s.style.life) s.samples.pop();
-    if (!s.samples.length && s.clock > s.end) { s.on = false; s.mesh.visible = false; s.ch = null; s.blade = null; s.geo.setDrawRange(0, 0); return; }
+    if (!s.samples.length && s.clock > s.end) { s.on = false; s.mesh.visible = false; s.ch = null; s.blade = null; s.geo.setDrawRange(0, 0); s.glow.visible = false; if (s.halo) { s.halo.mesh.visible = false; s.halo.geo.setDrawRange(0, 0); } return; }
     this.build(s);
   }
 
   private build(s: Session): void {
+    this.layer(s, s.geo, s.pos, s.col, 1, 1, 1);
+    // The afterimage: wider and softer, a lot wider (a smear of light) on the finisher; edge-coloured with only a hint of the core.
+    if (s.halo) this.layer(s, s.halo.geo, s.halo.pos, s.halo.col, s.style.step === 2 ? 2.4 : 1.7, s.style.step === 2 ? 0.5 : 0.32, 0.25);
+  }
+
+  private layer(s: Session, geo: THREE.BufferGeometry, pos: Float32Array, col: Float32Array, wMul: number, aMul: number, hotMul: number): void {
     const n = s.samples.length;
-    if (n < 2) { s.geo.setDrawRange(0, 0); return; }
-    const { pos, col } = s;
+    if (n < 2) { geo.setDrawRange(0, 0); return; }
     for (let i = 0; i < n; i++) {
-      const sm = s.samples[i], age = s.clock - sm.at, f = columnFade(age, s.style.life) * s.style.alpha;
-      const rows = columnRows(s.pose, sm.b, sm.t, Math.min(1, age / s.style.life), s.style.width);
+      const sm = s.samples[i], age = s.clock - sm.at, f = columnFade(age, s.style.life) * s.style.alpha * aMul;
+      const rows = columnRows(s.pose, sm.b, sm.t, Math.min(1, age / s.style.life), s.style.width * wMul);
       for (let r = 0; r < ROWS; r++) {
         const v = (i * ROWS + r), p = rows.pts[r];
         pos[v * 3] = p[0]; pos[v * 3 + 1] = p[1]; pos[v * 3 + 2] = p[2];
-        // Outer row white-hot, inner rows the combo colour.
-        const hot = r === 1 && s.pose !== 'slash' ? 1 : r === 2 && s.pose === 'slash' ? 1 : r === 1 ? 0.25 : 0;
+        // Outer row white-hot (gold-white core), inner rows the combo colour.
+        const hot = (r === 1 && s.pose !== 'slash' ? 1 : r === 2 && s.pose === 'slash' ? 1 : r === 1 ? 0.25 : 0) * hotMul;
         _c.copy(s.edge).lerp(s.core, hot);
         col[v * 4] = _c.r; col[v * 4 + 1] = _c.g; col[v * 4 + 2] = _c.b; col[v * 4 + 3] = rows.alpha[r] * f;
       }
     }
-    s.geo.getAttribute('position').needsUpdate = true; s.geo.getAttribute('color').needsUpdate = true;
-    s.geo.setDrawRange(0, (n - 1) * (ROWS - 1) * 6);
+    geo.getAttribute('position').needsUpdate = true; geo.getAttribute('color').needsUpdate = true;
+    geo.setDrawRange(0, (n - 1) * (ROWS - 1) * 6);
   }
 
   private burst(s: Session): void {
+    if ((s.style.step === 2 || s.pose === 'lunge') && s.ch) {   // a finisher or lunge bites the ground: a low dust kick ahead of the fighter
+      const r = s.ch.root.position, yaw = s.ch.root.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
+      this.impacts.dust(r.x + fx * s.reach * 0.7, r.y, r.z + fz * s.reach * 0.7, fx, fz, s.style.step === 2 ? 8 : 5);
+    }
     const n = Math.min(s.style.sparks, this.sp.length); if (!n) return;
     const tip = s.samples[0].t, e = s.samples[Math.min(2, s.samples.length - 1)].t;
     const dx = tip[0] - e[0], dy = tip[1] - e[1], dz = tip[2] - e[2], dl = Math.hypot(dx, dy, dz) || 1;
@@ -163,7 +194,8 @@ export class SlashFx {
 
   dispose(): void {
     this.disposed = true;
-    for (const s of this.sessions) { s.geo.dispose(); this.group.remove(s.mesh); s.ch = null; s.blade = null; }
+    for (const s of this.sessions) { s.geo.dispose(); this.group.remove(s.mesh); if (s.halo) { s.halo.geo.dispose(); this.group.remove(s.halo.mesh); } (s.glow.material as THREE.Material).dispose(); this.group.remove(s.glow); s.ch = null; s.blade = null; }
+    this.impacts.dispose(); this.haloMat.dispose(); this.glowMat.dispose();
     this.mat.dispose(); this.sparkGeo.dispose(); this.sparkMat.dispose(); this.group.remove(this.sparkPts);
   }
 }

@@ -1,4 +1,5 @@
 // Pure mapping from combat data/events to animation, look and feedback. No THREE, no DOM: unit-testable.
+import { impactFeel, impactKind, HITSTOP_CAP } from './impact-plan';
 import { APPEARANCE_OPTIONS, enemyTiming, weaponTiming, BEARD_STYLES, COAT_STYLES, HAT_STYLES, encodeAppearance, hashSeed, type EnemyAttack, type EnemyDef, type EnemyView, type HitEvent, type WeaponDef } from '@ahoy/shared';
 import type { CombatProp, Pose } from './characters';
 
@@ -56,16 +57,17 @@ export interface FxState { texts: FloatText[]; shake: number; hitStop: number; f
 export const newFx = (): FxState => ({ texts: [], shake: 0, hitStop: 0, flash: new Map() });
 let nextText = 1;
 /** Registers feedback for one hit. `pos` is the victim's world position; `mine` = the local player is involved. */
-export function addHitFeedback(fx: FxState, e: HitEvent, pos: { x: number; z: number }, mineHit: boolean, mineVictim: boolean): void {
+export function addHitFeedback(fx: FxState, e: HitEvent, pos: { x: number; z: number }, mineHit: boolean, mineVictim: boolean, tier = 1, heavy = false): void {
   const push = (text: string, kind: FloatText['kind'], ttl = 0.9) => fx.texts.push({ id: nextText++, x: pos.x, z: pos.z, text, kind, age: 0, ttl });
-  if (e.parried) { push('PARRY', 'parry'); fx.hitStop = Math.max(fx.hitStop, 0.09); fx.shake = Math.max(fx.shake, 0.25); }
-  else if (e.blocked) { push('BLOCK', 'block'); fx.shake = Math.max(fx.shake, mineHit ? 0.2 : 0.1); }
+  const feel = impactFeel(impactKind(e), tier, heavy), jolt = (shake: number, stop: number): void => { fx.shake = Math.max(fx.shake, shake); fx.hitStop = Math.max(fx.hitStop, Math.min(HITSTOP_CAP, stop)); };
+  if (e.parried) { push('PARRY', 'parry'); jolt(feel.shake, feel.hitStop); }
+  else if (e.blocked) { push(e.guardBroken ? 'GUARD BREAK' : 'BLOCK', 'block'); if (e.guardBroken) jolt(feel.shake, mineHit ? feel.hitStop : 0); else fx.shake = Math.max(fx.shake, mineHit ? feel.shake : 0.1); }
   else if (e.damage > 0) {
     push(String(Math.round(e.damage)), mineVictim ? 'hurt' : e.crit ? 'crit' : 'dmg');
     fx.flash.set(e.targetId, 0.12);
     if (mineVictim) fx.shake = Math.max(fx.shake, Math.min(0.6, 0.15 + e.damage / 30));
-    // Every blow that lands jolts the camera (a little more for a heavy hit, a crit or the kill) so a combo reads as a string of impacts.
-    else if (mineHit) { fx.shake = Math.max(fx.shake, e.killed ? 0.46 : e.crit ? 0.42 : 0.26 + Math.min(0.1, e.damage / 150)); fx.hitStop = Math.max(fx.hitStop, e.crit || e.killed ? 0.08 : 0.04); }
+    // Every blow that lands jolts the camera (more for a heavy hit, a crit or the kill, a higher weapon tier or a big target) so a combo reads as a string of impacts.
+    else if (mineHit) jolt(e.killed || e.crit ? feel.shake : feel.shake + Math.min(0.1, e.damage / 150), feel.hitStop);
   }
   if (fx.texts.length > 24) fx.texts.splice(0, fx.texts.length - 24);
 }

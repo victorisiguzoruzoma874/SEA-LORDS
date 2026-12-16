@@ -162,3 +162,18 @@ describe('the staff slam (staff_slam)', () => {
     expect(slamRecover(3).glow).toBeCloseTo(SLAM_REST.glow, 1);
   });
 });
+
+import { shardTimeline as _shardTimeline } from './empress-motion';
+describe('shardTimeline', () => {
+  it('the last shard lands exactly at the strike, earlier ones just before, none leaves before 0.05 s', () => {
+    const tl = _shardTimeline(1.4, 5);
+    expect(tl).toHaveLength(5);
+    const land = tl.map(b => b.delay + b.dur);
+    expect(land[4]).toBeCloseTo(1.4, 6); expect(land[0]).toBeCloseTo(1.4 - 4 * 0.05, 6);
+    for (const b of tl) { expect(b.delay).toBeGreaterThanOrEqual(0.05); expect(b.dur).toBeGreaterThan(0.1); }
+  });
+  it('a very short telegraph still gives every shard a legal flight', () => {
+    for (const b of _shardTimeline(0.3, 3)) { expect(b.delay).toBeGreaterThanOrEqual(0.05); expect(b.dur).toBeGreaterThanOrEqual(0.12); }
+    expect(_shardTimeline(1, 0)).toEqual([]);
+  });
+});
