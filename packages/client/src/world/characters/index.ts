@@ -21,7 +21,7 @@ export const CHARACTER_HEIGHT = HUMAN_HEIGHT * READABILITY_SCALE;
 /** Station/activity poses (deck), plus water/boarding poses (swimmers). */
 export type Pose =
   | 'idle' | 'helm' | 'cannons' | 'repair' | 'bail' | 'fishing'   // on deck
-  | 'tread' | 'swim' | 'climb' | 'board' | 'work'                  // overboard / boarding
+  | 'tread' | 'swim' | 'swimFast' | 'climb' | 'board' | 'work'                  // overboard / boarding
   | 'trade' | 'wave'                                                // merchants, lobby
   | 'walk'                                                          // deck crew moving between stations (walk-in-place; caller moves root)
   | 'run'                                                           // running on deck (in place; caller moves root at RUN_SPEED)

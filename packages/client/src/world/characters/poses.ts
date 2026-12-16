@@ -169,7 +169,7 @@ function weaponOf(ref: string | undefined): Weapon {
 /** Loop length (T units) of every clip. All periodic terms of a pose complete whole cycles in it. */
 export const POSE_LOOP: Record<Pose, number> = {
   idle: 12, helm: CLIPS.boxIdle.duration, cannons: 6.5, repair: 4, bail: 3.3, fishing: 11, trade: 12, wave: 4,
-  tread: 12, swim: CLIPS.swim.duration, climb: 2.4, board: 12, work: 5, walk: 1.1,
+  tread: 12, swim: CLIPS.swim.duration, swimFast: CLIPS.swimSprint.duration, climb: 2.4, board: 12, work: 5, walk: 1.1,
   run: 0.68, attack: 3, hurt: 2.4, defeated: 6, cheer: 3, haul: 2.4,
   // Combat clips: 1 T unit = 1 s. A one-shot is driven with u = elapsed / duration, so these only set the loop used by
   // guard holds; every clip starts and ends in the fight stance.
@@ -634,6 +634,14 @@ function tread(P: PoseState, c: PoseCtx): void {
   }
 }
 
+/** The fast crawl: the sprint-swim clip (tiffany_cox_swim_sprint.glb), a quick six-stroke cycle, held at the same surface height as the swim. */
+function swimFast(P: PoseState, c: PoseCtx): void {
+  const { d, T } = c;
+  stand(P, d);
+  if (c.mocap) { applyClip(P, d, 'swimSprint', T % CLIPS.swimSprint.duration, { anchorY: -0.12, anchorZ: -0.5 }); for (const [l] of P.legs) l.pitch = null; return; }
+  swim(P, { ...c, T: (c.T * POSE_LOOP.swim) / POSE_LOOP.swimFast + 0.0625 * POSE_LOOP.swim });   // no clips: the hand-made stroke, run through its whole cycle in the fast clip's time
+}
+
 function swim(P: PoseState, c: PoseCtx): void {
   const { d, T } = c;
   stand(P, d);
@@ -650,7 +658,7 @@ function swim(P: PoseState, c: PoseCtx): void {
     const phi = Math.PI + a + ph;
     const m = ((phi % TAU) + TAU) % TAU;
     am.upper.set(m, 0, s * 0.18);   // wrapped (same rotation) so the state itself is periodic
-    am.elbow = m < Math.PI ? -1.1 * Math.sin(m) : -0.15;
+    am.elbow = m < Math.PI ? -1.1 * Math.sin(m) : -0.15 * Math.sin(m - Math.PI);   // the recovery eases out of and back into the pull (no 0.15 rad jump at the stroke's turning points)
   }
   for (const [l, s] of P.legs) {
     const ph = s > 0 ? 0 : Math.PI;
@@ -1120,14 +1128,14 @@ function fall(P: PoseState, c: PoseCtx): void {
 
 export const POSES: Record<Pose, (P: PoseState, c: PoseCtx) => void> = {
   walk,
-  idle, helm, cannons, repair, bail, fishing, trade, wave, tread, swim, climb, board, work,
+  idle, helm, cannons, repair, bail, fishing, trade, wave, tread, swim, swimFast, climb, board, work,
   run, attack, hurt, defeated, cheer, haul,
   guard: guardPose, parry, slash, stab, lunge, stagger, fall,
   draw, sheathe, jump,
 };
 
 /** Poses whose root y = 0 is the water surface (not the deck). */
-export const WATER_POSES: readonly Pose[] = ['tread', 'swim', 'defeated'];
+export const WATER_POSES: readonly Pose[] = ['tread', 'swim', 'swimFast', 'defeated'];
 
 /** Arm & leg segment lengths for the IK solver. */
 export const LIMBS = { upper: LEN.upperArm, fore: LEN.foreArm, thigh: LEN.thigh, shin: LEN.shin };

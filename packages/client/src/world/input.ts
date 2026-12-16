@@ -402,6 +402,8 @@ export class SailingInput {
   /** Touch: stick vector (x = right, y = forward/up on screen), each -1..1. Steers aboard, swims overboard. */
   /** The thumb is out of the circle far enough to run (stick-drive.ts; has hysteresis, so it lives here). */
   stickIsRunning = false;
+  /** The stick is dragged well past its rim while swimming (the fast crawl); only changes are passed on. */
+  private swimStickRun = false;
   private ashoreOnFoot(): boolean { return !!this.swimmer() && this.onFoot?.state === 'on_foot'; }
 
   /**
@@ -422,7 +424,7 @@ export class SailingInput {
     this.stickIsRunning = false;
     if (m > 1) { x /= m; y /= m; }
     this.touchMove = { x: Math.abs(x) < 0.12 ? 0 : q2(x), y: Math.abs(y) < 0.12 ? 0 : q2(y) };
-    if (this.swimmer()) { if (this.swimming()) this.sendSwimIfChanged(); }
+    if (this.swimmer()) { if (this.swimming()) { const run = m > 1.25; if (run !== this.swimStickRun) { this.swimStickRun = run; this.onFoot?.setStickRun?.(run); } this.sendSwimIfChanged(); } }   // dragged well past the rim = the fast crawl
     else if (this.walking()) this.onboard!.setStick(this.touchMove.x, this.touchMove.y);
     else this.setTouchSteer(x);
   }

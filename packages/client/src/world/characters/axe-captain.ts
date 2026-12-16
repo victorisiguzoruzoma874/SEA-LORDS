@@ -70,7 +70,7 @@ export function loadAxeCaptain(): Promise<Prepared | null> {
 function standIn(pose: Pose, h: number): { pitch: number; y: number; z: number; clip: AxeClipId } {
   switch (pose) {
     case 'tread': return { pitch: 0, y: -1.65, z: 0, clip: 'tread' };
-    case 'swim': return { pitch: 0, y: -0.95, z: 0, clip: 'swim' };
+    case 'swim': case 'swimFast': return { pitch: 0, y: -0.95, z: 0, clip: 'swim' };
     case 'climb': return { pitch: -0.15, y: -h * 0.3, z: 0, clip: 'walk' };
     case 'defeated': return { pitch: -Math.PI / 2, y: -0.12, z: h * 0.5, clip: 'idle' };
     case 'fall': return { pitch: -Math.PI / 2, y: 0.22, z: h * 0.5, clip: 'idle' };
@@ -273,9 +273,9 @@ export class AxeCaptain implements Character {
     // The player's gait switches walk <-> run on speed (the same thresholds as locomotion.ts, so legs and ground agree), whatever pose the game names: ashore it only ever says 'walk'.
     if (loco && moving && !loco.walkOnly) this.running = this.running ? loco.speed >= RUN_EXIT : loco.speed > RUN_ENTER; else if (!moving) this.running = false;
     if (this.pose === 'guard') base = 'crouch';
-    else if (this.pose === 'run' || (this.running && this.pose !== 'swim' && this.pose !== 'climb')) { base = 'run'; if (loco) ts = clamp(loco.speed / (AXE_CLIPS.run.travel / AXE_CLIPS.run.duration), 0.4, 2.2); }
+    else if (this.pose === 'run' || (this.running && this.pose !== 'swim' && this.pose !== 'swimFast' && this.pose !== 'climb')) { base = 'run'; if (loco) ts = clamp(loco.speed / (AXE_CLIPS.run.travel / AXE_CLIPS.run.duration), 0.4, 2.2); }
     else if (this.pose === 'walk' || moving) { base = so.clip === 'idle' && this.pose !== 'walk' && !moving ? 'idle' : 'walk'; if (loco && moving) ts = clamp(loco.speed / (AXE_CLIPS.walk.travel / AXE_CLIPS.walk.duration), 0.5, 2.4); }
-    else if (this.pose === 'swim') { base = 'swim'; ts = 1.15; }
+    else if (this.pose === 'swim' || this.pose === 'swimFast') { base = 'swim'; ts = this.pose === 'swimFast' ? 1.85 : 1.15; }
     else if (this.pose === 'climb') { base = 'walk'; ts = 1.1; }
     if (base !== this.baseId || (base === 'walk' || base === 'run')) this.setBase(base, ts);
     // ── weights ──
@@ -303,7 +303,7 @@ export class AxeCaptain implements Character {
     // the draw / sheathe over the shoulder runs over the base layer as a full-body clip of its own
     this.stepDrawing(rig, dt);
     // ── body placement: the water and fallen poses tilt and sink the whole model ──
-    const lift = this.pose === 'tread' || this.pose === 'swim' ? 0.05 * Math.sin(this.clock * 2.4) : 0;
+    const lift = this.pose === 'tread' || this.pose === 'swim' || this.pose === 'swimFast' ? 0.05 * Math.sin(this.clock * 2.4) : 0;
     const fallen = this.shot?.pose === 'fall' || this.shot?.pose === 'defeated' ? standIn(this.shot.pose, this.height) : so;
     rig.scene.rotation.x = fallen.pitch; rig.scene.position.set(0, fallen.y + lift, fallen.z);
     // ── move, then seat things that follow the hands ──

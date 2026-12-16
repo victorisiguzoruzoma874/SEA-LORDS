@@ -90,6 +90,15 @@ describe('clip poses (players)', () => {
     expect(Math.max(...ys) - Math.min(...ys)).toBeGreaterThan(0.2);
     expect(Math.max(...zs) - Math.min(...zs)).toBeGreaterThan(0.1);
   });
+  it('swimFast: the sprint-swim clip loops seamlessly, lies at the same surface height and strokes faster than the swim', () => {
+    const c = CLIPS.swimSprint, a = Array.from(sampleClip('swimSprint', 0)), b = Array.from(sampleClip('swimSprint', c.duration));
+    for (let i = 0; i < CLIP_STRIDE; i++) expect(b[i]).toBeCloseTo(a[i]!, 4);
+    expect(POSE_LOOP.swimFast).toBeLessThan(POSE_LOOP.swim / 2);
+    let hy = 0, pitch = 0, lo = 9, hi = -9; const N = 24;
+    for (let i = 0; i < N; i++) { const P = at('swimFast', (i / N) * POSE_LOOP.swimFast); hy += P.hipsPos.y / N; pitch += P.hips.x / N; lo = Math.min(lo, P.armL.target.y); hi = Math.max(hi, P.armL.target.y); }
+    expect(hy).toBeCloseTo(-0.12, 1); expect(pitch).toBeGreaterThan(0.9);   // face-down along the surface
+    expect(hi - lo).toBeGreaterThan(0.2);                                    // the arms really cycle
+  });
   it('slash: the hand is fast through the blow, with the blade out in front; consecutive cuts alternate', () => {
     const speed = (u: number, combo: number) => { const a = at('slash', (u - 0.01) * POSE_LOOP.slash, { combo }), b = at('slash', (u + 0.01) * POSE_LOOP.slash, { combo }); return a.armR.target.distanceTo(b.armR.target) / 0.02; };
     for (const combo of [0, 1, 2, 3]) {
