@@ -3,7 +3,7 @@
 // lower-left of the screen and the middle stays clear. Mouse / drag turns the view (the movement frame follows it); holding Left Alt free-looks
 // around the body without turning it. A spring arm shortens the boom the moment something is in the way and restores it slowly.
 // No allocations per frame: every vector is a field. Pure maths (no DOM, no three.js), pose out through `pos` / `look`.
-import { type OtsConfig, FreeLook, makeOtsConfig, damp, wrapPi } from './camera-config';
+import { type OtsConfig, type OtsView, OTS_VIEWS, FreeLook, makeOtsConfig, damp, wrapPi } from './camera-config';
 
 export interface OtsEnv {
   /** Ground height under (x, z). */
@@ -27,6 +27,9 @@ export class OtsCameraRig {
   /** +1 right shoulder, -1 left (animated through `side`). */
   shoulder: 1 | -1 = 1;
   private side = 1;
+  /** Index into OTS_VIEWS (0 Close, 1 Medium, 2 Far) and the smoothed extra camera height that follows the chosen view. */
+  viewIndex = 0;
+  private extra: number;
   private dist: number;
   private distGoal: number;
   /** Current spring-arm fraction (0..1) of the boom. */
@@ -37,7 +40,7 @@ export class OtsCameraRig {
 
   constructor(over: Partial<OtsConfig> = {}) {
     this.cfg = makeOtsConfig(over);
-    this.pitch = this.cfg.pitch; this.dist = this.distGoal = this.cfg.distance; this.fovNow = this.cfg.fov;
+    this.pitch = this.cfg.pitch; this.dist = this.distGoal = this.cfg.distance; this.fovNow = this.cfg.fov; this.extra = this.cfg.extraHeight;
   }
 
   get fov(): number { return this.fovNow; }
@@ -55,10 +58,19 @@ export class OtsCameraRig {
     return true;
   }
   zoomBy(factor: number): boolean { this.distGoal = Math.max(this.cfg.minDistance, Math.min(this.cfg.maxDistance, this.distGoal * factor)); return true; }
+  get view(): OtsView { return OTS_VIEWS[this.viewIndex]; }
+  /** Close → Medium → Far → Close. The boom, look-down angle and height glide to the new preset. */
+  cycleView(): OtsView { return this.setView((this.viewIndex + 1) % OTS_VIEWS.length); }
+  setView(i: number): OtsView {
+    this.viewIndex = Math.max(0, Math.min(OTS_VIEWS.length - 1, i));
+    const v = this.view;
+    this.distGoal = v.distance; this.pitch = v.pitch;
+    return v;
+  }
   switchShoulder(): void { this.shoulder = this.shoulder === 1 ? -1 : 1; }
   setFreeLook(on: boolean): void { this.free.set(on); }
   /** Start (or restart) behind the player looking along `yaw` (entering foot mode, respawn, reconnect). Next update snaps the pivot. */
-  enter(yaw: number): void { this.yaw = yaw; this.pitch = this.cfg.pitch; this.free.reset(); this.seeded = false; this.arm = 1; this.dist = this.distGoal; }
+  enter(yaw: number): void { this.yaw = yaw; this.pitch = this.view.pitch; this.extra = this.view.extraHeight; this.free.reset(); this.seeded = false; this.arm = 1; this.dist = this.distGoal; }
 
   private tmpDir: V3 = { x: 0, y: 0, z: 0 };
 
@@ -69,6 +81,7 @@ export class OtsCameraRig {
     else { const k = damp(dt, c.followTau); pv.x += (player.x - pv.x) * k; pv.z += (player.z - pv.z) * k; pv.y += (py - pv.y) * damp(dt, 0.12); }
     this.side += (this.shoulder - this.side) * damp(dt, c.shoulderTau);
     this.dist += (this.distGoal - this.dist) * damp(dt, 0.15);
+    this.extra += (this.view.extraHeight - this.extra) * damp(dt, 0.2);
     this.free.update(dt, c.returnTau);
 
     // Looking direction (unit): base yaw/pitch plus the free-look offsets.
@@ -80,14 +93,14 @@ export class OtsCameraRig {
     // Free-look orbits around the body: the shoulder offset fades as the view turns away from straight behind (looking back at the front of the player).
     const off = c.shoulderOffset * this.side * (this.free.active ? Math.max(0.25, Math.cos(this.free.yaw)) : 1);
     // Anchor: the pivot nudged toward the shoulder; the boom runs back from it. Spring arm marches along the boom to find the first obstacle.
-    const ax = pv.x + rx * off, ay = pv.y + c.extraHeight, az = pv.z + rz * off;
+    const ax = pv.x + rx * off, ay = pv.y + this.extra, az = pv.z + rz * off;
     const full = this.dist;
     let clear = 1;
     for (let i = 1; i <= SAMPLES; i++) {
       const f = i / SAMPLES, x = ax - d.x * full * f, y = ay - d.y * full * f, z = az - d.z * full * f;
       if (y < env.groundY(x, z) + c.radius + 0.1 || env.blocked(x, y, z)) { clear = (i - 1) / SAMPLES; break; }
     }
-    const goal = Math.max(Math.min(1, 0.35 / full), clear);   // never closer than ~0.35 m
+    const goal = Math.max(Math.min(1, this.view.minBoom / full), clear);   // never closer than ~0.35 m (Close); Medium / Far keep a wide minimum so buildings and trees can't collapse them
     this.arm += (goal - this.arm) * damp(dt, goal < this.arm ? c.collideInTau : c.collideOutTau);
     const len = full * this.arm;
     this.pos.x = ax - d.x * len; this.pos.y = ay - d.y * len; this.pos.z = az - d.z * len;
