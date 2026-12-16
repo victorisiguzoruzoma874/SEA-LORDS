@@ -112,6 +112,9 @@ export function swimmerDrag(world: World, ship: ServerShip): number {
   return 1;
 }
 
+/** Holding sprint (Shift / the stick's far edge) in open water swims the fast crawl: faster, never while auto-returning to the ship or hanging on a hull. */
+function sprintMult(sw: Swimmer): number { return sw.sprint && !sw.ashore && !sw.returning && sw.state.phase === 'swimming' ? BOARDING.swimSprintMult : 1; }
+
 /** Swim-speed multiplier: swimming toward an enemy hull that is close enough to chase gives a burst of speed. */
 function chaseMult(world: World, sw: Swimmer, dir: Vec2): number {
   const len = Math.hypot(dir.x, dir.z);
@@ -138,7 +141,7 @@ export function swimSpeedOf(world: World, sw: Swimmer): number {
   }
   const len = Math.min(1, Math.hypot(dir.x, dir.z));
   if (len < 1e-6) return 0;
-  return BOARDING.swimSpeed * len * (sw.returning ? 1 : chaseMult(world, sw, dir));
+  return BOARDING.swimSpeed * len * (sw.returning ? 1 : chaseMult(world, sw, dir) * sprintMult(sw));
 }
 
 /** NPC behaviour: a smuggler crew that spotted this climber / boarder throws them back into the sea (with a beating).
@@ -474,7 +477,7 @@ export function stepSwimmers(world: World, dt: number): void {
       }
       if (dir.x !== 0 || dir.z !== 0) {
         // Walking ashore is stepped below by the shared runner (stamina, acceleration, momentum); everything else swims at a constant speed.
-        if (!(sw.ashore && !sw.returning)) command = { kind: 'swim', direction: dir, ...(sw.returning ? {} : (() => { const m = chaseMult(world, sw, dir); return m === 1 ? {} : { speedMult: m }; })()) };
+        if (!(sw.ashore && !sw.returning)) command = { kind: 'swim', direction: dir, ...(sw.returning ? {} : (() => { const m = chaseMult(world, sw, dir) * sprintMult(sw); return m === 1 ? {} : { speedMult: m }; })()) };
       }
     }
     // Hanging on to a hull: ride along with it while climbing, so a moving ship cannot shake the climber off.

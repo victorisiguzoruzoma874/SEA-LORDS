@@ -12,7 +12,7 @@ import { emptyCargo, type Cargo, type CargoKind, type FactionId, type FireSide, 
 import { cargoUsed, pointInHull } from './index.js';
 
 export const BOARDING = {
-  captureSec: 12, maxHp: 30, swimSpeed: 5, exposureDamagePerSec: 0.25, reach: 2, climbSec: 3,
+  captureSec: 12, maxHp: 30, swimSpeed: 5, swimSprintMult: 1.7, exposureDamagePerSec: 0.25, reach: 2, climbSec: 3,
   carryCapacity: 5, stealPerSec: 1, damageSec: 4, plantSec: 5, inspectSec: 1,
   effectSec: 20, clearSec: 3, slowStrength: 0.25, floodPerSec: 0.01,
   reaverRate: 1.25, stormStrength: 1.25, stormDuration: 1.25,

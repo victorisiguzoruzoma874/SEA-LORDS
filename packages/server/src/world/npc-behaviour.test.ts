@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { NPC_AI, NPC_SHIPS, SINK, type GameEvent, type ShipClassId } from '@ahoy/shared';
 import { createShip, toPublic, type ServerShip } from './ship.js';
 import { stepNpc, type NpcSwimmerView } from './npc.js';
-import { climb, jumpOverboard, setBoardAction, setSwim } from './swimmers.js';
+import { climb, jumpOverboard, setBoardAction, setSprint, setSwim, swimSpeedOf } from './swimmers.js';
 import { World } from './world.js';
 
 const lcg = (seed: number) => { let s = seed >>> 0; return () => { s = (1664525 * s + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -267,6 +267,22 @@ describe('B. swimmers and boarders', () => {
     const d0 = Math.hypot(n.x - sw.state.x, n.z - sw.state.z);
     step(6);
     expect(Math.hypot(n.x - sw.state.x, n.z - sw.state.z)).toBeGreaterThan(d0 + 10);
+  });
+
+  it('holding sprint in open water swims faster (the fast crawl); letting go is a normal stroke again', () => {
+    const { world, step } = fixture(23);
+    const home = playerShip(world, 'home', 'light_skiff', 0, -400);
+    expect(jumpOverboard(world, home, home.crew[0])).toBeNull();
+    const sw = world.swimmers.get('p_home')!;
+    setSwim(world, 'p_home', 0, 1);
+    const normal = swimSpeedOf(world, sw);
+    setSprint(world, 'p_home', true);
+    const fast = swimSpeedOf(world, sw);
+    expect(fast).toBeGreaterThan(normal * 1.4);
+    const z0 = sw.state.z; step(1); const dz = sw.state.z - z0;
+    expect(dz).toBeGreaterThan(normal * 1.2);   // really moves faster, not just reported faster
+    setSprint(world, 'p_home', false);
+    expect(swimSpeedOf(world, sw)).toBeCloseTo(normal, 5);
   });
 
   it('an undetected boarder gets real time on deck; once spotted the crew throws them overboard', () => {

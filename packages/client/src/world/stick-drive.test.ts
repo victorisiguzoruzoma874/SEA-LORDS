@@ -89,7 +89,11 @@ describe('SailingInput: stick ashore, and the Sprint Lock', () => {
     foot.state = 'swimming';
     input.setTouchStick(0, 0.3);
     expect(calls).toEqual([]);
-    input.setTouchStick(0, 3);
-    expect(calls).toEqual([]);
+    input.setTouchStick(0, 1.1);
+    expect(calls).toEqual([]);   // up to the rim is a plain (full-speed) swim
+    input.setTouchStick(0, 3);   // dragged well past it: the fast crawl
+    expect(calls.length).toBe(1);
+    input.setTouchStick(0, 3.2);
+    expect(calls.length).toBe(1);   // only changes are reported
   });
 });

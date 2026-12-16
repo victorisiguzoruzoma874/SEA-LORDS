@@ -28,7 +28,7 @@ const CLIMB_FEET_BELOW_DECK = 2.0;
 /** The kit's climb pose expects the hull face ~0.3 m ahead of the root. */
 const CLIMB_STANDOFF = 0.3;
 
-type SwimPose = 'tread' | 'swim' | 'climb' | 'board' | 'work' | 'walk' | 'run' | 'idle';
+type SwimPose = 'tread' | 'swim' | 'swimFast' | 'climb' | 'board' | 'work' | 'walk' | 'run' | 'idle';
 
 function hashId(id: string): number { let h = 0; for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0; return Math.abs(h); }
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
@@ -101,7 +101,7 @@ export class SwimmerFigure {
     this.char.setPose(pose);
     this.char.update(dt, t);
     let ringY = 0.1;
-    if (pose === 'swim') this.labelY = 1.15;
+    if (pose === 'swim' || pose === 'swimFast') this.labelY = 1.15;
     else if (pose === 'tread') this.labelY = 1.5;
     else { this.labelY = CHARACTER_HEIGHT + 0.55; ringY = 0.06; }
     if (this.ring && this.ringMat) {
@@ -144,6 +144,8 @@ interface Entry {
   cell: { x: number; z: number; f: number; y: number };
   prevFacing: number;
   moving: boolean;
+  /** Swimming the fast crawl (speed well above a normal stroke, with hysteresis so the pose never flickers at the edge). */
+  fast?: boolean;
   /** Cached ground normal under the figure and where it was sampled. */
   nrm: { x: number; y: number; z: number; sx: number; sz: number };
 }
@@ -355,7 +357,8 @@ export class SwimmerLayer {
       // Hysteresis: starts moving above 0.7 m/s, stops below 0.4, so a creeping speed doesn't flicker the pose.
       e.moving = swimming && (e.moving ? e.speed > (s.ashore ? 0.4 : 0.6) : e.speed > (s.ashore ? 0.7 : 0.6));
       const moving = e.moving;
-      let pose: SwimPose = s.ashore ? (moving ? 'walk' : 'idle') : moving ? 'swim' : 'tread';
+      e.fast = swimming && !s.ashore && moving && e.speed > (e.fast ? BOARDING.swimSpeed * 1.36 : BOARDING.swimSpeed * 1.52);   // 6.8 / 7.6 m/s: the chase burst (7 m/s) stays a normal stroke
+      let pose: SwimPose = s.ashore ? (moving ? 'walk' : 'idle') : moving ? (e.fast ? 'swimFast' : 'swim') : 'tread';
       if (s.ashore && swimming) {
         pose = this.walkAshore(e, x, z, moving, c);
       } else {

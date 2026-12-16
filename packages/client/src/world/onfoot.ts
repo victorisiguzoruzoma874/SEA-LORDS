@@ -112,8 +112,9 @@ export class OnFootController implements OnFootApi {
     if (next !== this.state) {
       const was = this.state;
       this.state = next;
-      if (was === 'on_foot' && this.sprinting) this.setSprint(false);
+      if ((was === 'on_foot' || was === 'swimming') && this.sprinting) { this.sprinting = false; this.net.send({ t: 'sprint', on: false }); }
       this.stickRun = false; this.stickFull = false;
+      this.applySprint();   // Shift still held across a walk <-> swim change keeps sprinting
     }
     if (this.store.mode !== 'sea') this.overlay.reset();
     this.overlay.update(this.now(), this.state);
@@ -146,9 +147,10 @@ export class OnFootController implements OnFootApi {
 
   /** Running = Shift or the stick at its edge. Otherwise the character walks. */
   private applySprint(): void { this.setSprint(this.shiftHeld || this.stickRun); }
+  /** Entering the water (or the shore) with Shift already held starts the sprint: no need to let go and press again. */
 
   setSprint(on: boolean): void {
-    const want = on && this.state === 'on_foot' && !this.overlay.modalOpen;
+    const want = on && (this.state === 'on_foot' || this.state === 'swimming') && !this.overlay.modalOpen;
     if (want === this.sprinting) return;
     this.sprinting = want;
     this.net.send({ t: 'sprint', on: want });

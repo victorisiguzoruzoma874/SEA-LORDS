@@ -46,7 +46,7 @@ export function poseStandIn(pose: Pose, h: number): PoseStandIn {
       return { act: 'look', ...UP };
     // Water: y = 0 is the surface. Treading keeps head and shoulders out; swimming lies forward along the surface.
     case 'tread': return { act: 'idle', pitch: 0.12, y: -h * 0.74, z: 0 };
-    case 'swim': return { act: 'walk', pitch: 1.15, y: -0.62, z: -h * 0.45 };
+    case 'swim': case 'swimFast': return { act: 'walk', pitch: 1.15, y: -0.62, z: -h * 0.45 };
     case 'climb': return { act: 'walk', pitch: -0.15, y: -h * 0.3, z: 0 };
     // Knocked out: on the back, floating at the surface (defeated) or lying on the deck (fall).
     case 'defeated': return { act: 'idle', pitch: -Math.PI / 2, y: -0.12, z: h * 0.5 };
@@ -125,7 +125,7 @@ class ModelCharacter implements Character {
     if (figureShows) { this.inner.update(dt, t); return; }
     if (pose !== this.shown) { this.shown = pose; this.stand = poseStandIn(pose, fig.height); fig.setAct(this.stand.act); }
     // Tilt and sink ease to the pose (fast for a fall, a little slower otherwise); treading water bobs on top; everything else is the clip's own motion.
-    const s = this.stand, bob = pose === 'tread' || pose === 'swim' ? 0.05 * Math.sin(t * 2.4) : 0;
+    const s = this.stand, bob = pose === 'tread' || pose === 'swim' || pose === 'swimFast' ? 0.05 * Math.sin(t * 2.4) : 0;
     if (!this.eased) { this.eased = true; this.ep.snap(s.pitch); this.ey.snap(s.y + bob); this.ez.snap(s.z); }
     const w = pose === 'fall' || pose === 'defeated' ? 15 : 9;
     fig.root.rotation.x = this.ep.update(s.pitch, w, dt);

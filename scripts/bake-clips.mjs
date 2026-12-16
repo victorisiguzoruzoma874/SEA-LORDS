@@ -47,6 +47,8 @@ export const SPECS = [
   { id: 'idleCalm', file: 'Standing Idle.fbx', t0: 0, t1: 6, fps: 10, loop: true },           // the calm stand every idle starts with
   { id: 'tread', file: 'Treading Water.fbx', t0: 0, t1: 3.0, fps: 12, loop: true },
   { id: 'swim', file: 'Swimming.fbx', t0: 0, t1: 4.5333, fps: 20, loop: true, drift: true },
+  // The fast crawl (tiffany_cox_swim_sprint.glb, Unreal-style rig with numbered bone names, 1.3 s): played above the swim speed (poses.ts sprintSwim).
+  { id: 'swimSprint', file: 'tiffany_cox_swim_sprint.glb', t0: 0, t1: 1.3, fps: 30, loop: true, drift: true, restTilt: -Math.PI / 2 },
   { id: 'slashOut', file: 'Stable Sword Outward Slash.fbx', t0: 0.35, t1: 1.75, fps: 30, loop: false, impact: 0.9, prop: 'blade' },
   { id: 'slashIn', file: 'Stable Sword Inward Slash.fbx', t0: 0.7, t1: 1.9, fps: 30, loop: false, impact: 1.15, prop: 'blade' },
   // Great Sword Slash.fbx holds three cuts in a row (blows near 0.8 s, 1.7 s and 2.6 s) and travels forward; the middle one is the third step of the combo.
@@ -88,7 +90,7 @@ export const STRIDE = 51;
 // Bone names of the two skeletons the baker reads: Mixamo (FBX) and the Unreal-style rig of the .glb animations (bone_l / bone_r).
 const UE = { Hips: 'pelvis', Spine1: 'spine_02', Spine2: 'spine_03', Head: 'Head', LeftArm: 'upperarm_l', LeftForeArm: 'lowerarm_l', LeftHand: 'hand_l', RightArm: 'upperarm_r', RightForeArm: 'lowerarm_r', RightHand: 'hand_r',
   LeftUpLeg: 'thigh_l', LeftLeg: 'calf_l', LeftFoot: 'foot_l', LeftToeBase: 'ball_l', RightUpLeg: 'thigh_r', RightLeg: 'calf_r', RightFoot: 'foot_r', RightToeBase: 'ball_r' };
-const J = (c, n) => c.find(c instanceof GlbClip ? new RegExp(`^${UE[n]}$`) : new RegExp(`^mixamorig${n}$`));
+const J = (c, n) => c.find(c instanceof GlbClip ? new RegExp(`^${UE[n]}(_\\d+)?$`, 'i') : new RegExp(`^mixamorig${n}$`));
 /** .glb sources are parsed asynchronously: loaded up front, then read like an FBX. */
 const GLB = new Map();
 const M4 = (a) => new THREE.Matrix4().fromArray(a);
@@ -101,7 +103,9 @@ function bake(spec0) {
   const c = spec0.file.endsWith('.glb') ? GLB.get(spec0.file) : new FbxClip(path.join(ROOT, spec0.file));
   const spec = { ...spec0 };
   const id = Object.fromEntries(['Hips', 'Spine1', 'Spine2', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm', 'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'].map((n) => [n, J(c, n)]));
-  const R = c.rest;
+  // `restTilt`: the file's default pose is not an upright T-pose (tiffany_cox_swim_sprint.glb is saved lying in its first swim frame): read the rest pose as turned by this angle about X, so the
+  // joint deltas, the leg unit and the arm unit are measured against an upright body (-PI/2 turns a prone, head-forward body back up).
+  const R = spec.restTilt ? c.rest.map((a) => Array.from(new THREE.Matrix4().makeRotationX(spec.restTilt).multiply(M4(a)).elements)) : c.rest;
   if (spec.gripNear) {
     let best = Infinity;
     for (let t = spec.t0; t <= spec.t1 + 1e-9; t += 1 / 60) { const W = c.world(Math.min(t, c.duration - 1e-3)), d = posOf(W[id.RightHand]).distanceTo(posOf(W[id[spec.gripNear]])); if (d < best) { best = d; spec.impact = t; } }
