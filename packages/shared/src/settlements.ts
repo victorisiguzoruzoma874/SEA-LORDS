@@ -737,6 +737,77 @@ export function lowRockAhead(x: number, z: number, dx: number, dz: number, ahead
   return best;
 }
 
+// ───────── Fast "is anything in the way" test (line of sight) ─────────
+// pushOutOfStructures scans every tree and rock of an island for every point, which a sight line samples every 0.75 m (0.3-0.9 ms a call on Lone Palm). Whether a point is
+// blocked is only "does any obstacle overlap it" (a push happens only after an overlap), so this answers exactly that, with trees and rocks found through a coarse grid built
+// once per island layout. Buildings, the palisade, the pit and the landmarks (few) are tested as before. Equivalence with pushOutOfStructures(...).blocked is tested.
+const LOS_CELL = 8, LOS_PAD = 2;
+interface SolidGrid { trees: Map<number, number[]>; rocks: Map<number, number[]> }
+const gridCache = new WeakMap<object, SolidGrid>();
+const cellKey = (ix: number, iz: number): number => (ix + 32768) * 65536 + (iz + 32768);
+function gridAdd(m: Map<number, number[]>, i: number, x: number, z: number, reach: number): void {
+  const x0 = Math.floor((x - reach) / LOS_CELL), x1 = Math.floor((x + reach) / LOS_CELL), z0 = Math.floor((z - reach) / LOS_CELL), z1 = Math.floor((z + reach) / LOS_CELL);
+  for (let ix = x0; ix <= x1; ix++) for (let iz = z0; iz <= z1; iz++) { const k = cellKey(ix, iz); const a = m.get(k); if (a) a.push(i); else m.set(k, [i]); }
+}
+function solidGrid(lay: IslandLayout): SolidGrid {
+  let g = gridCache.get(lay);
+  if (!g) {
+    g = { trees: new Map(), rocks: new Map() };
+    lay.trees.forEach((t, i) => gridAdd(g!.trees, i, t.x, t.z, t.r + LOS_PAD));
+    lay.rocks.forEach((k, i) => { if (k.solid && k.h > HOP_MAX_H) gridAdd(g!.rocks, i, k.x, k.z, rockSolidR(k) + LOS_PAD); });
+    gridCache.set(lay, g);
+  }
+  return g;
+}
+const NONE: number[] = [];
+/** True when a walker of this body radius at (x, z) would overlap a building, the palisade, a landmark, a solid rock or a trunk: exactly pushOutOfStructures(x, z, radius).blocked. */
+export function blockedAt(x: number, z: number, radius = 0.5): boolean {
+  for (const def of ISLANDS) {
+    if (Math.abs(x - def.x) > def.radius * 1.3 || Math.abs(z - def.z) > def.radius * 1.3) continue;
+    const lay = islandLayout(def);
+    const hollow = !!recessProbe && recessProbe(x, z);
+    for (const s of lay.settlements) {
+      if (Math.hypot(x - s.x, z - s.z) > s.radius + 14) continue;
+      if (s.fence) for (const f of s.fence.runs) {
+        const fx = f.x2 - f.x1, fz = f.z2 - f.z1, l2 = fx * fx + fz * fz || 1;
+        const t = Math.max(0, Math.min(1, ((x - f.x1) * fx + (z - f.z1) * fz) / l2));
+        if (Math.hypot(x - (f.x1 + fx * t), z - (f.z1 + fz * t)) < FENCE_HALF + radius) return true;
+      }
+      for (const b of s.buildings) {
+        if (!SOLID.has(b.kind)) continue;
+        const dx = x - b.x, dz = z - b.z;
+        if (Math.abs(dx) > Math.max(b.w, b.d) + radius || Math.abs(dz) > Math.max(b.w, b.d) + radius) continue;
+        const sin = Math.sin(b.yaw), cos = Math.cos(b.yaw);
+        const u = dx * cos - dz * sin, v = dx * sin + dz * cos;
+        if (Math.abs(u) < b.w / 2 + radius && Math.abs(v) < b.d / 2 + radius) return true;
+      }
+    }
+    if (pushOutOfPit(def.id, x, z, radius).blocked) return true;
+    for (const poi of lay.pois) {
+      if (Math.hypot(x - poi.x, z - poi.z) > poi.radius + 6) continue;
+      for (const o of poi.solids) if (Math.hypot(x - o.x, z - o.z) < o.r + radius) return true;
+    }
+    if (hollow) continue;
+    if (radius > LOS_PAD) { if (blockedByScan(lay, x, z, radius)) return true; continue; }
+    const g = solidGrid(lay), key = cellKey(Math.floor(x / LOS_CELL), Math.floor(z / LOS_CELL));
+    for (const i of g.rocks.get(key) ?? NONE) { const k = lay.rocks[i]!, dx = x - k.x, dz = z - k.z; if (Math.abs(dx) > k.r + radius + 0.5 || Math.abs(dz) > k.r + radius + 0.5) continue; if (Math.hypot(dx, dz) < rockSolidR(k) + radius) return true; }
+    for (const i of g.trees.get(key) ?? NONE) { const t = lay.trees[i]!, dx = x - t.x, dz = z - t.z; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; if (Math.hypot(dx, dz) < t.r + radius) return true; }
+  }
+  return false;
+}
+/** Fallback for a body wider than the grid's padding: the plain scan. */
+function blockedByScan(lay: IslandLayout, x: number, z: number, radius: number): boolean {
+  for (const k of lay.rocks) { if (!k.solid || k.h <= HOP_MAX_H) continue; const dx = x - k.x, dz = z - k.z; if (Math.abs(dx) > k.r + radius + 0.5 || Math.abs(dz) > k.r + radius + 0.5) continue; if (Math.hypot(dx, dz) < rockSolidR(k) + radius) return true; }
+  for (const t of lay.trees) { const dx = x - t.x, dz = z - t.z; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; if (Math.hypot(dx, dz) < t.r + radius) return true; }
+  return false;
+}
+/** True when any sample along a-b (every `step` m, the ends excluded) is blocked: the sight-line test. */
+export function segmentBlocked(ax: number, az: number, bx: number, bz: number, radius = 0.05, step = 0.75): boolean {
+  const d = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(d / step));
+  for (let i = 1; i < n; i++) { const t = i / n; if (blockedAt(ax + (bx - ax) * t, az + (bz - az) * t, radius)) return true; }
+  return false;
+}
+
 /**
  * Push a walker of the given body radius out of any building footprint or tree trunk. Returns the corrected position and
  * whether anything was in the way. Buildings are oriented rectangles; trees are circles.

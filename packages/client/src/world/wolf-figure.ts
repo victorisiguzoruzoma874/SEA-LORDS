@@ -50,6 +50,7 @@ export class WolfFigure {
   private attack: { id: string; windup: number; t: number; shaken: boolean; shot: boolean } | null = null;
   private dying = -1; private flinch = 0; private flash = 0; private clock = 0; private disposed = false;
   private readonly mats: THREE.MeshStandardMaterial[] = [];
+  private lit = 0; private litI = 0;
   /** Readouts for tests and debugging. */
   readonly look = { pitch: 0, forward: 0, up: 0, crouch: 0, roll: 0, phase: 'none' as string };
 
@@ -120,8 +121,11 @@ export class WolfFigure {
     this.look.pitch = pitch; this.look.forward = fwd; this.look.up = up; this.look.crouch = crouch; this.look.roll = roll; this.look.phase = phase;
     if (this.rig) {
       this.rig.apply({ x: 0, y: (up - crouch * 0.22) * sz, z: fwd * sz * 1.4, yaw: 0, pitch: pitch - crouch * 0.18, roll, speed: speed / sz, howl, act: guard ? 'guard' : undefined }, dt);
-      const f = this.flash > 0 ? 1 : 0;
-      for (const m of this.mats) { m.emissive.setRGB(this.flash * 6 * f, this.flash * 6 * f, this.flash * 6 * f); m.emissiveIntensity = f; }
+      const f = this.flash > 0 ? 1 : 0, lit = this.flash * 6 * f;
+      if (lit !== this.lit || f !== this.litI) {   // written only when the flash changes: every frame of a quiet wolf used to rewrite its materials
+        this.lit = lit; this.litI = f;
+        for (const m of this.mats) { m.emissive.setRGB(lit, lit, lit); m.emissiveIntensity = f; }
+      }
     }
   }
   dispose(): void { this.disposed = true; this.rig?.dispose(); this.rig = null; this.root.removeFromParent(); }

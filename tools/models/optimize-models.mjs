@@ -80,6 +80,8 @@ const MODELS = {
     meat_rail: { src: 'props/butcher_meat_hook_rail_cured_ham_sausages.glb', tris: 3000, colors: true },
     // The ship's gun (client world/ship-cannons.ts instances it once per gun): a whole carriage, barrel, wheels and tackle in one vertex-coloured mesh. Barrel along X, muzzle toward -X (breech dome and handle at +X), wheels on the lowest y.
     cannon: { src: 'props/old_cannon.glb', tris: 3800, colors: true },
+    // Mid-range LOD of the same gun (client world/ship-cannons.ts swaps to it beyond ~100 m): same source, same vertex colours, 500 triangles (the pipeline's floor).
+    cannon_mid: { src: 'props/old_cannon.glb', tris: 500, colors: true },
   },
   ships: {
     pirate_galleon: { src: 'ships/pirate_ship.glb', tris: 42000, tex: 512, bake: true, error: 0.004 },

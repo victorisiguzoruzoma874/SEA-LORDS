@@ -9,7 +9,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { ISLANDS, groundY, noise2, shoreRadius, islandRel, landDetail, islandLayout, gravelField, type IslandDef, type Rock } from '@ahoy/shared';
 import type { Quality } from '../state/store';
-import { buildForest, type ForestView } from './forest';
+import { buildForest, inView, type ForestView, type ViewCone } from './forest';
 import { buildSettlementView, type SettlementView } from './settlements';
 import { buildPoiView, type PoiView } from './poi-props';
 import { buildIslandExtras, type IslandExtra } from './island-extras';
@@ -207,6 +207,14 @@ export function buildTerrain(def: IslandDef, step: number): THREE.BufferGeometry
 export const FOREST_FAR = 320;
 /** Beyond this distance (m from the shore) an island's forest is drawn as one tiny stand-in per tree kind (tree-silhouette.ts). */
 export const FOREST_SIL = 650;
+/** An island is hidden beyond ISLAND_HIDE metres of the camera focus and shown again inside ISLAND_SHOW (dead band). */
+export const ISLAND_HIDE = 2600, ISLAND_SHOW = 2500;
+/** Seconds between updates of an island nobody can see (it catches up with the time it missed). */
+export const IDLE_TICK = 0.1;
+/** Whether an island is drawn: hidden beyond ISLAND_HIDE, shown again only inside ISLAND_SHOW (a dead band, so sailing along the edge never blinks it). */
+export const islandShown = (wasShown: boolean, focusDist: number): boolean => wasShown ? focusDist < ISLAND_HIDE : focusDist < ISLAND_SHOW;
+/** Whether a drawn island needs its full update this frame: its focus is close, the camera is by its shore, or any of it can be in view. Otherwise it ticks at IDLE_TICK. */
+export const islandRelevant = (radius: number, focusDist: number, camDist: number, inCone: boolean): boolean => focusDist < radius * 3.2 || camDist < radius * 1.3 + 250 || inCone;
 
 /** Ground cover channels kept per terrain vertex (GroundMasks order: sand, dry, lush, soil, mud, rocky, gravel). */
 export const GROUND_CHANNELS = 7;
@@ -293,6 +301,8 @@ interface IslandView {
   def: IslandDef;
   /** Forest distance step last applied (0 full tiers, 1 low-detail models, 2 stand-ins). */
   forestLevel?: 0 | 1 | 2;
+  /** Seconds since this island's decorative systems last ticked while it was out of sight (see IslandLayer.update). */
+  idleDt?: number;
   group: THREE.Group;
   terrain: THREE.Mesh;
   /** Short grass in clusters around the camera (world/grass.ts). */
@@ -370,6 +380,8 @@ export function applyIslandModel(v: Pick<IslandView, 'terrain' | 'extras' | 'gro
 
 export class IslandLayer {
   private views = new Map<string, IslandView>();
+  /** Per-frame cost of update() and how many island ticks ran / were skipped (harness: window.__ahoyIslands). */
+  readonly stats = { frames: 0, ms: 0, msMax: 0, updated: 0, skipped: 0 };
   private quality: Quality = 'medium';
   private built = false;
   /** Three angular, slightly lumpy rock shapes shared by every island (unit radius; instances scale them). */
@@ -393,7 +405,7 @@ export class IslandLayer {
   private generation = 0;
   private lastT = 0;
 
-  constructor(private scene: THREE.Scene) {}
+  constructor(private scene: THREE.Scene) { try { if (typeof window !== 'undefined') (window as unknown as { __ahoyIslands?: unknown }).__ahoyIslands = this.stats; } catch { /* no window */ } }
 
   /** The shared pool of real lamp lights (a few, moved to the lamps nearest the camera). */
   get lightPool(): LightPool | null { return this.lights; }
@@ -558,15 +570,26 @@ export class IslandLayer {
    * skipped), `cam` the camera position (grass density by distance; defaults to the focus) and `walker` your figure's
    * position while on foot (grass parts around it), or null.
    */
-  update(t: number, focus: THREE.Vector3, cam: THREE.Vector3 = focus, walker: THREE.Vector3 | null = null): void {
+  update(t: number, focus: THREE.Vector3, cam: THREE.Vector3 = focus, walker: THREE.Vector3 | null = null, view: ViewCone | null = null): void {
     const dt = this.lastT ? Math.min(0.1, Math.max(0, t - this.lastT)) : 0;
     this.lastT = t;
     const sky = currentSky(), flash = currentFlash();
     const spots: PooledSpot[] = [];
+    const t0 = performance.now();
     for (const v of this.views.values()) {
-      const near = Math.hypot(v.def.x - focus.x, v.def.z - focus.z) < 2600;
+      const fd = Math.hypot(v.def.x - focus.x, v.def.z - focus.z);
+      // Beyond 2600 m an island is hidden; it comes back inside 2500 m (a 100 m dead band, so a ship sailing along the edge never makes it blink).
+      const near = islandShown(v.group.visible, fd);
       v.group.visible = near;
       if (!near) continue;
+      // An island that is off to the side or behind the camera, not close, and whose shore is not near the camera cannot be seen: its decorative
+      // systems (foam, grass cells, weather, night life, props) tick at 10 Hz with the time they missed instead of every frame. Anything close,
+      // in view or near the camera keeps the full rate. Islands re-enter full rate the same frame they come into view (the cone carries a margin).
+      const cd = Math.hypot(v.def.x - cam.x, v.def.z - cam.z);
+      const relevant = islandRelevant(v.def.radius, fd, cd, inView(view, v.def.x - cam.x, v.def.z - cam.z, v.def.radius * 1.3));
+      v.idleDt = (v.idleDt ?? 0) + dt;
+      if (!relevant && v.idleDt < IDLE_TICK) { this.stats.skipped++; continue; }
+      const step = relevant ? dt : Math.min(0.5, v.idleDt); v.idleDt = 0; this.stats.updated++;
       v.grass.update(cam, walker);
       const mat = v.foam.material as THREE.MeshBasicMaterial;
       mat.opacity = 0.55 + 0.35 * Math.sin(t * 1.3 + v.def.seed);
@@ -586,7 +609,7 @@ export class IslandLayer {
       if (next === 1 && off > FOREST_SIL + 40) next = 2;
       if (lvl === 2 && next === 2 && off < FOREST_SIL - 40) next = 1;
       if (next !== lvl) { v.forestLevel = next; v.forest.setDistance(next); }
-      v.forest.setViewer(cam.x, cam.z);
+      v.forest.setViewer(cam.x, cam.z, view);
       // Rocks follow the same switch: pebbles and stones vanish (sub-pixel there), the rest take simple shapes.
       if (off > FOREST_FAR + 30 && !v.rocks.userData.far) {
         if (!v.rocksFar) { v.rocksFar = this.rockInstances(v.def, v.rockMat, true); v.rocks.parent?.add(v.rocksFar); }
@@ -594,14 +617,15 @@ export class IslandLayer {
       } else if (off < FOREST_FAR - 30 && v.rocks.userData.far) {
         v.rocks.visible = true; if (v.rocksFar) v.rocksFar.visible = false; v.rocks.userData.far = false;
       }
-      const w = v.fx.update(t, dt, focus, sky, flash, close);
+      const w = v.fx.update(t, step, focus, sky, flash, close);
       const wv = windVector(w.windDirection);
-      v.settle.update(t, dt, focus, sky.daylight, { sky, wind: { x: wv.x, z: wv.z, strength: w.wind } });
-      v.night.update(t, dt, close, sky.daylight, w.rain, w.wind);
-      for (const x of v.themed) x.update?.({ t, dt, focus, cam, daylight: sky.daylight, rain: w.rain, wind: w.wind, windDir: w.windDirection, close });
+      v.settle.update(t, step, focus, sky.daylight, { sky, wind: { x: wv.x, z: wv.z, strength: w.wind } });
+      v.night.update(t, step, close, sky.daylight, w.rain, w.wind);
+      for (const x of v.themed) x.update?.({ t, dt: step, focus, cam, daylight: sky.daylight, rain: w.rain, wind: w.wind, windDir: w.windDirection, close });
       if (close && v.night.lampGlow > 0.02) spots.push(...v.night.lightSpots());
     }
     this.lights?.update(spots, focus.x, focus.z, lampLevel(sky.daylight), t);
+    const ms = performance.now() - t0; this.stats.frames++; this.stats.ms += ms; this.stats.msMax = Math.max(this.stats.msMax, ms);
   }
 
   dispose(): void {

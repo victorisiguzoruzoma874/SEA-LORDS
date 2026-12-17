@@ -174,6 +174,8 @@ export class BoardFightLayer {
   /** The live fight's target ship (for the enemies' floor). */
   private ground: { ref: ShipRef; cls: ShipClassId } | null = null;
   private scratch = new THREE.Vector3();
+  /** Ships with a fight this frame (reused: cleared at the start of update()). */
+  private readonly seenIds = new Set<string>();
 
   constructor(private scene: THREE.Scene) {
     // Boarding enemies ('bf:*') stand on the pinned enemy deck: its height at the world point. (Another module owns enemies-view.)
@@ -222,7 +224,7 @@ export class BoardFightLayer {
   update(ships: readonly ShipPublic[], f: BoardFrame): void {
     // The enemies' floor is set by draw() below and must still be there when EnemyViews asks for it later in the frame (and until the next update): reset it FIRST, never after.
     this.ground = null;
-    const seen = new Set<string>();
+    const seen = this.seenIds; seen.clear();
     let mine: { s: ShipPublic; e: Entry } | null = null;
     for (const s of ships) {
       const bf = s.boardFight;

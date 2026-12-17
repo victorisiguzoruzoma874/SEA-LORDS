@@ -113,9 +113,39 @@ export interface ForestView {
    * Where the camera is (world metres): the realistic trees near it are drawn in full detail, farther ones lighter (cheap to
    * call every frame; the sets are rebuilt only after the viewer has moved a few metres). No effect on the other tree sets.
    */
-  setViewer(x: number, z: number): void;
+  setViewer(x: number, z: number, view?: ViewCone | null): void;
   dispose(): void;
 }
+
+/**
+ * Which way the camera looks, as a horizontal cone (unit forward `dx,dz`, `cosHalf` = cosine of the half angle). Trees outside the cone cannot be on screen, so the
+ * level-0 forest does not draw them (its instanced meshes cannot be frustum-culled per tree, they are one draw each). `null` = look everywhere (steep or wide views).
+ */
+export interface ViewCone { dx: number; dz: number; cosHalf: number }
+/** Metres around a tree that still count as inside the cone (its crown), and the extra angle that absorbs camera turns between updates. */
+export const TREE_RADIUS = 14, VIEW_MARGIN = 16 * Math.PI / 180;
+/** Trees closer than this to the viewer are always drawn (a tree beside or behind the camera can still fill a corner of the view, and orbit cameras swing round fast). */
+export const VIEW_KEEP_RADIUS = 40;
+/**
+ * The cone for a perspective camera (vertical field of view `fov` degrees, `aspect`, forward direction `dir`): the widest horizontal bearing any ray of the frustum
+ * has from the horizontal forward direction, plus VIEW_MARGIN. Looking steeply up or down, or an already very wide cone, returns null (no culling).
+ */
+export function forestViewOf(fovDeg: number, aspect: number, dirX: number, dirY: number, dirZ: number, out: ViewCone = { dx: 0, dz: 0, cosHalf: 0 }): ViewCone | null {
+  const h = Math.hypot(dirX, dirZ), pitch = Math.abs(Math.asin(Math.max(-1, Math.min(1, dirY))));
+  const vh = fovDeg * Math.PI / 360, hh = Math.atan(Math.tan(vh) * aspect);
+  if (h < 1e-3 || pitch + vh > 1.2) return null;
+  const half = Math.atan(Math.tan(hh) * Math.cos(vh) / Math.cos(pitch + vh)) + VIEW_MARGIN;
+  if (half > 2.4) return null;
+  out.dx = dirX / h; out.dz = dirZ / h; out.cosHalf = Math.cos(half);
+  return out;
+}
+/** True when a tree at offset (ox, oz) from the viewer may be on screen. */
+export const inView = (v: ViewCone | null | undefined, ox: number, oz: number, radius = TREE_RADIUS): boolean => {
+  if (!v) return true;
+  const d2 = ox * ox + oz * oz;
+  if (d2 < VIEW_KEEP_RADIUS * VIEW_KEEP_RADIUS) return true;
+  return ox * v.dx + oz * v.dz + 2 * radius >= v.cosHalf * Math.sqrt(d2);
+};
 
 /** Which model variant a tree uses: stable per tree, spread evenly over the variants. */
 export function treeVariant(t: Pick<Tree, 'x' | 'z'>, variants: number): number {
@@ -203,9 +233,10 @@ export function buildForest(def: IslandDef, quality: Quality, wind?: WindUniform
   group.name = `forest:${def.id}`;
   const { fm, mats, owned } = makeForestMaterials(quality, wind);
 
-  type TreeSet = { dispose(): void; readonly triangles: number; update?(vx: number, vz: number): void };
+  type TreeSet = { dispose(): void; readonly triangles: number; update?(vx: number, vz: number, view?: ViewCone | null): void };
   let current: TreeSet | null = null;
   let viewer: { x: number; z: number } | null = null, viewerAt: { x: number; z: number } | null = null;
+  let viewNow: ViewCone | null = null, viewAt: ViewCone | null = null;
   let farSet: { dispose(): void; triangles: number } | null = null;
   let loaded: TreeModels | null = null;
   let usesModels = false, disposed = false, far = false, level: 0 | 1 | 2 = 0;
@@ -226,7 +257,7 @@ export function buildForest(def: IslandDef, quality: Quality, wind?: WindUniform
     configureLeaves(fm, useModels, useModels && isRealistic(m), useModels ? packKinds(m) : undefined);
     current = useModels ? (isRealistic(m) ? populateLod(near, def, trees, fm, m, quality) : populateModels(near, def, trees, tier, fm, m!)) : populateShapes(near, def, trees, quality, fm);
     usesModels = useModels; loaded = useModels ? m : null;
-    if (viewer && current.update) { current.update(viewer.x, viewer.z); viewerAt = { ...viewer }; }
+    if (viewer && current.update) { current.update(viewer.x, viewer.z, viewNow); viewerAt = { ...viewer }; viewAt = viewNow && { ...viewNow }; }
     apply();
   };
   const farUsable = () => !!loaded && (tier !== 'low' || isRealistic(loaded)) && (Object.keys(counts) as TreeKind[]).every(k => counts[k] === 0 || loaded!.low[k].length > 0);
@@ -265,11 +296,14 @@ export function buildForest(def: IslandDef, quality: Quality, wind?: WindUniform
     get triangles() { return (silSet?.group.visible ? silSet.triangles : distant.visible ? farSet?.triangles : current?.triangles) ?? 0; },
     setFar(v: boolean) { if (v === far) return; far = v; if (!v) level = 0; else if (level === 0) level = 1; apply(); },
     setDistance(l: 0 | 1 | 2) { if (l === level) return; level = l; far = l > 0; apply(); },
-    setViewer(x: number, z: number) {
-      viewer = { x, z };
+    setViewer(x: number, z: number, view: ViewCone | null = null) {
+      viewer = { x, z }; viewNow = view && { ...view };
       if (!current?.update || far) return;
-      if (viewerAt && Math.hypot(x - viewerAt.x, z - viewerAt.z) < 3) return;
-      viewerAt = { x, z }; current.update(x, z);
+      // Re-assign the instances after the viewer moved a few metres, or the view turned by more than the margin the cone carries beyond the frustum (cheap otherwise).
+      const moved = !viewerAt || Math.hypot(x - viewerAt.x, z - viewerAt.z) >= 3;
+      const turned = (view === null) !== (viewAt === null) || (!!view && !!viewAt && (view.dx * viewAt.dx + view.dz * viewAt.dz < Math.cos(VIEW_MARGIN / 2) || Math.abs(view.cosHalf - viewAt.cosHalf) > 0.02));
+      if (!moved && !turned) return;
+      viewerAt = { x, z }; viewAt = view && { ...view }; current.update(x, z, view);
     },
     dispose() { disposed = true; current?.dispose(); current = null; farSet?.dispose(); farSet = null; silSet?.dispose(); silSet = null; for (const d of owned) d.dispose(); group.removeFromParent(); },
   };
@@ -355,7 +389,7 @@ const treeMatrix = (def: IslandDef, kind: TreeKind, t: Tree, q = new THREE.Quate
  * matches its distance to the viewer, so the few trees you stand among are rich (branches, leaves, fruit) while the forest
  * as a whole stays inside the triangle budget. `update(x, z)` reassigns the instances; nothing is rebuilt.
  */
-function populateLod(group: THREE.Group, def: IslandDef, trees: readonly Tree[], fm: ForestMaterials, models: TreeModels, quality: Quality): { dispose(): void; readonly triangles: number; update(vx: number, vz: number): void } {
+function populateLod(group: THREE.Group, def: IslandDef, trees: readonly Tree[], fm: ForestMaterials, models: TreeModels, quality: Quality): { dispose(): void; readonly triangles: number; update(vx: number, vz: number, view?: ViewCone | null): void } {
   const made: THREE.InstancedMesh[] = [];
   const [rFull, rMid] = LOD_RADII[quality], tiers = ['full', 'mid', 'low'] as const;
   interface Group {
@@ -385,12 +419,14 @@ function populateLod(group: THREE.Group, def: IslandDef, trees: readonly Tree[],
   }
   let triangles = 0;
   const r0 = rFull * rFull, r1 = rMid * rMid;
-  const update = (vx: number, vz: number): void => {
+  const update = (vx: number, vz: number, view?: ViewCone | null): void => {
     triangles = 0;
     for (const g of groups) {
       const n = [0, 0, 0], nf = [0, 0, 0];
       for (let i = 0; i < g.xs.length; i++) {
-        const dx = g.xs[i]! - vx, dz = g.zs[i]! - vz, d2 = dx * dx + dz * dz, t = d2 < r0 ? 0 : d2 < r1 ? 1 : 2, k = n[t]!++;
+        const dx = g.xs[i]! - vx, dz = g.zs[i]! - vz;
+        if (view && !inView(view, dx, dz)) continue;   // behind or beside the camera: cannot be on screen
+        const d2 = dx * dx + dz * dz, t = d2 < r0 ? 0 : d2 < r1 ? 1 : 2, k = n[t]!++;
         g.trunk[t]!.setMatrixAt(k, g.mats[i]!); g.leaves[t]!.setMatrixAt(k, g.mats[i]!); g.leaves[t]!.setColorAt(k, g.tints[i]!);
         const fr = g.fruit[t];
         if (fr && g.bears[i]) fr.setMatrixAt(nf[t]!++, g.mats[i]!);

@@ -19,6 +19,8 @@ export interface WarmupStats {
   programs: number;
   /** Main-thread ms spent submitting compiles. */
   ms: number;
+  /** Queued units dropped because they had left the scene before their turn. */
+  skipped: number;
 }
 
 const BUDGET_MS = 3;       // submit work for at most this long per frame (at least one unit)
@@ -27,12 +29,13 @@ const SCAN_EVERY = 20;     // frames between looks for new or changed units
 const CONTAINER_MIN = 3;   // a group with more children than this is split into its children
 
 export class ShaderWarmup {
-  private seen = new Map<THREE.Object3D, string>();
+  /** Signature last compiled per unit. Weak: a unit that leaves the scene (a ship, a crew, an island chunk) is not kept alive by this table. */
+  private seen = new WeakMap<THREE.Object3D, string>();
   private queue: THREE.Object3D[] = [];
   private frame = 0;
   private context = '';
   private inFlight = 0;
-  readonly stats: WarmupStats = { done: 0, total: 0, inFlight: 0, failed: 0, programs: 0, ms: 0 };
+  readonly stats: WarmupStats = { done: 0, total: 0, inFlight: 0, failed: 0, programs: 0, ms: 0, skipped: 0 };
   enabled = true;
 
   constructor(private renderer: THREE.WebGLRenderer, private scene: THREE.Scene, private camera: () => THREE.Camera) {}
@@ -49,6 +52,9 @@ export class ShaderWarmup {
     return out;
   }
 
+  /** True while `o` is still part of the scene. */
+  private attached(o: THREE.Object3D): boolean { for (let p: THREE.Object3D | null = o; p; p = p.parent) if (p === this.scene) return true; return false; }
+
   private signature(o: THREE.Object3D): string { return `${o.children.length}:${(o as THREE.Mesh).material ? 1 : 0}`; }
 
   /** Call right before the scene is rendered (so the render target and tone mapping are the ones the draw will use). */
@@ -57,7 +63,7 @@ export class ShaderWarmup {
     this.frame++;
     // What the programs depend on besides the materials: when it changes (quality switch, post mode) everything is rebuilt once.
     const ctx = `${this.renderer.toneMapping}:${this.renderer.getRenderTarget() ? 'rt' : 'screen'}`;
-    if (ctx !== this.context) { this.context = ctx; this.seen.clear(); this.queue.length = 0; this.frame = SCAN_EVERY; }
+    if (ctx !== this.context) { this.context = ctx; this.seen = new WeakMap(); this.queue.length = 0; this.frame = SCAN_EVERY; }
     if (this.frame % SCAN_EVERY === 0 && this.queue.length === 0) {
       const all = this.units();
       this.stats.total = all.length;
@@ -69,6 +75,7 @@ export class ShaderWarmup {
     const cam = this.camera();
     while (this.queue.length && this.inFlight < MAX_IN_FLIGHT && (performance.now() - t0 < BUDGET_MS || this.inFlight === 0)) {
       const u = this.queue.shift()!;
+      if (!this.attached(u)) { this.stats.skipped++; continue; }   // removed from the scene while it waited: nothing to compile
       this.seen.set(u, this.signature(u));
       this.compile(u, cam);
       if (performance.now() - t0 >= BUDGET_MS) break;

@@ -809,15 +809,17 @@ export class ShipVisual {
   private attachCannons(tpl: CannonTemplate): void {
     if (this.battery) return;
     this.battery = new CannonBattery(tpl, this.mounts);
-    this.battery.mesh.position.y = this.deckLift;
+    this.battery.root.position.y = this.deckLift;
     for (const o of this.gunMeshes) o.visible = false;
-    this.body.add(this.battery.mesh);
+    this.body.add(this.battery.root);
     const a = this.fader.alpha;
     if (a < 1) { this.fader.set(1); this.fader.set(a); }
   }
 
   /** A broadside (or the bow guns) went off: the guns of that side recoil. */
   fireGuns(side: 'port' | 'starboard' | 'bow'): void { this.battery?.fire(side); }
+  /** Distance (m) from the camera focus: the guns drop to a cheaper model when this ship is far (ship-cannons.ts LOD). */
+  setCannonDistance(d: number): void { this.battery?.setDistance(d); }
 
   /** True once a Blender model replaced the procedural meshes. */
   get hasModel(): boolean { return this.model !== null; }
@@ -839,7 +841,7 @@ export class ShipVisual {
     // Crew stand on the model's main deck (midships): lift the crew layer by the difference to the procedural deck.
     const modelDeck = def.deckY * scale + def.transform.lift;
     this.deckLift = modelDeck - this.deckAt(0);
-    if (this.battery) this.battery.mesh.position.y = this.deckLift;
+    if (this.battery) this.battery.root.position.y = this.deckLift;
     // Hole decals: a procedural-profile hull with the model's beam and freeboard (model hulls are slimmer).
     const beam = def.hullBeam * scale * beamK;
     const freeboard = modelDeck + HULL_SHAPE.gunwaleAboveDeck;

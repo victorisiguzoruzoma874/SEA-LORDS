@@ -59,6 +59,8 @@ export interface CanineMotion {
   act?: string;
 }
 
+/** How much the culling sphere exceeds the bind-pose bounds (clips like the jump and the roar move the body off its rest pose). */
+export const CULL_MARGIN = 1.8;
 export class ClipCanineRig {
   readonly root = new THREE.Group();
   private readonly tilt = new THREE.Group();
@@ -88,8 +90,16 @@ export class ClipCanineRig {
     this.model.traverse(o => {
       const m = o as THREE.SkinnedMesh;
       if (!m.isMesh) return;
-      m.frustumCulled = false; m.castShadow = shadows; m.receiveShadow = true;
-      if (m.isSkinnedMesh) this.skinned.push(m);
+      m.castShadow = shadows; m.receiveShadow = true;
+      if (m.isSkinnedMesh) {
+        this.skinned.push(m);
+        // Culled by a fixed, generous sphere around the bind pose (the animated pose never strays far from it): three's own skinned bounds are recomputed from the
+        // skeleton, which is why these were left unculled. A wolf off-screen now costs no draw call.
+        const g = m.geometry; g.boundingSphere ?? g.computeBoundingSphere();
+        const bs = g.boundingSphere!;
+        m.boundingSphere = new THREE.Sphere(bs.center.clone(), Math.max(bs.radius * CULL_MARGIN, 0.5));
+        m.frustumCulled = true;
+      } else m.frustumCulled = true;
       if (tint !== 1) {
         const own = (m.material as THREE.MeshStandardMaterial).clone();
         if (own.color) own.color.multiplyScalar(tint);

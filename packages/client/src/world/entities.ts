@@ -53,6 +53,8 @@ function interp<T extends { x: number; z: number; heading: number }>(prev: T | u
 }
 
 interface ShipEntity {
+  /** Far-ship animation stride: banked time since vis.animate last ran, and this ship's frame slot. */
+  accDt: number; slot: number;
   vis: ShipVisual; key: string; sinkStart: number | null; pose: Pose & { speed: number }; data: ShipPublic; fade: FadeState;
   crew: DeckCrew; crewFor: ShipPublic | null; dmg: HullDamage;
   /** The hull HullDamage was built for (vis.damageHost changes once when a Blender model attaches). */
@@ -101,6 +103,10 @@ class IndexCache {
 
 const NO_SABOTAGE: SabotagePublic[] = [];
 
+/** Ship wake emission by distance from the focus (m): thinned beyond WAKE_THIN, off beyond WAKE_OFF. */
+const WAKE_THIN = 380, WAKE_OFF = 800;
+/** Beyond this distance (m) from the focus another ship's sail/flag/wave animation runs every other frame. */
+const SHIP_ANIM_FAR = 450;
 export class EntityManager implements EffectsLookup {
   private ships = new Map<string, ShipEntity>();
   private merchants = new Map<string, MerchantEntity>();
@@ -128,6 +134,7 @@ export class EntityManager implements EffectsLookup {
   /** First update after a reset: everything already in range appears without fading in. */
   private fresh = true;
   private focus = new THREE.Vector3();
+  private shipSlots = 0; private animFrame = 0;
   /** Interpolation factor between prevSnapshot (0) and snapshot (1). */
   alpha = 1;
   ownShipId: string | null = null;
@@ -152,6 +159,11 @@ export class EntityManager implements EffectsLookup {
   ownOnboard = false;
   private walkInterp = new Map<string, WalkInterp>();
   private walkSeen = new Set<string>();
+  /** Reused every frame by the sync passes below (cleared on entry, never kept past the call; the passes are sequential, never nested). */
+  private seenShips = new Set<string>();
+  private seenMerchants = new Set<string>();
+  private seenProps = new Set<string>();
+  private seenBalls = new Set<number>();
 
   constructor(private scene: THREE.Scene, private labels: Labels, private fx: () => Effects) {
     const g = new THREE.SphereGeometry(0.42, 8, 6);
@@ -314,7 +326,7 @@ export class EntityManager implements EffectsLookup {
   }
 
   private syncShips(list: ShipPublic[], pIdx: IndexCache, a: number, now: number, t: number, dt: number, myFaction: string | null, fx: Effects): void {
-    const seen = new Set<string>();
+    const seen = this.seenShips; seen.clear();
     const intervalSec = this.interval / 1000;
     for (const s of list) {
       seen.add(s.id);
@@ -331,7 +343,7 @@ export class EntityManager implements EffectsLookup {
         const crew = new DeckCrew(vis, SHIP_CLASSES[s.shipClass]?.crewCapacity ?? 3, STATION_SPOTS[s.shipClass]);
         // Deck props follow the class (a class change re-creates the entity: `key` includes the class).
         const props = s.isNpc ? null : new DeckProps(s.shipClass, vis.deck);
-        e = { vis, key, sinkStart: null, pose: { ...pose, speed: s.speed }, data: s, fade: new FadeState(instant), crew, crewFor: null, dmg: new HullDamage(vis.damageHost), dmgHost: vis.damageHost, turnHeel: 0, list: 0, heelSm: 0, props };
+        e = { vis, key, sinkStart: null, pose: { ...pose, speed: s.speed }, data: s, fade: new FadeState(instant), crew, crewFor: null, dmg: new HullDamage(vis.damageHost), dmgHost: vis.damageHost, turnHeel: 0, list: 0, heelSm: 0, props, accDt: 0, slot: this.shipSlots++ };
         this.ships.set(s.id, e);
       }
       e.fade.dir = 1;
@@ -360,6 +372,7 @@ export class EntityManager implements EffectsLookup {
       this.animateShip(e, now, t, dt, 0, myFaction, fx);
       if (e.fade.gone) this.removeShip(id);
     }
+    this.animFrame++;
     this.mooring.sync(this.ships.values(), t, dt);
   }
 
@@ -386,7 +399,13 @@ export class EntityManager implements EffectsLookup {
     // v4: list toward the flooded side, inside animate()'s roll so body and deck crew stay in sync (outside the turn clamp).
     e.turnHeel = heel;
     e.list = listRoll(s);
-    vis.animate(t, dt, s.waterLevel, sinkP, heel + e.list);
+    // A ship far from the camera (and not yours) needs its sails, flags and wave ride only every other frame: the banked time keeps them from running slow, and its position
+    // and heading above still move every frame.
+    e.accDt += dt;
+    if (own || s.sinking || e.fade.dir < 0 || Math.hypot(pose.x - this.focus.x, pose.z - this.focus.z) < SHIP_ANIM_FAR || ((this.animFrame + e.slot) & 1) === 0) {
+      vis.animate(t, e.accDt, s.waterLevel, sinkP, heel + e.list); e.accDt = 0;
+    }
+    vis.setCannonDistance(Math.hypot(pose.x - this.focus.x, pose.z - this.focus.z));
     vis.setFade(eased);
     vis.setSailTatter(sailTatter(s));
     if (e.props) {
@@ -403,7 +422,11 @@ export class EntityManager implements EffectsLookup {
       e.dmgHost = vis.damageHost;
     }
     e.dmg.update(t, dt, s, fx, { fade: eased, fx: !leaving && Math.hypot(pose.x - this.focus.x, pose.z - this.focus.z) < SABOTAGE_FX_DIST });
-    if (!s.sinking && !leaving) fx.wake(pose.x, pose.z, pose.heading, pose.speed, vis.length, vis.beam, dt);
+    if (!s.sinking && !leaving) {
+      // A wake is a few metres of foam: past WAKE_THIN m it is a speck (half the particles), past WAKE_OFF m it is not visible at all.
+      const wd = Math.hypot(pose.x - this.focus.x, pose.z - this.focus.z);
+      if (wd < WAKE_OFF) fx.wake(pose.x, pose.z, pose.heading, pose.speed, vis.length, vis.beam, wd < WAKE_THIN ? dt : dt * 0.5);
+    }
     else if (s.sinking && sinkP < 0.95 && Math.random() < dt * 30 * fx.emitScale) fx.bubbles(pose.x, pose.z, vis.length * 0.3);
 
     const sab = s.sinking || leaving ? NO_SABOTAGE : s.sabotage ?? NO_SABOTAGE;
@@ -566,7 +589,7 @@ export class EntityManager implements EffectsLookup {
   }
 
   private syncMerchants(list: MerchantPublic[], pIdx: IndexCache, a: number, t: number, dt: number): void {
-    const seen = new Set<string>();
+    const seen = this.seenMerchants; seen.clear();
     for (const m of list) {
       seen.add(m.id);
       let e = this.merchants.get(m.id);
@@ -596,6 +619,7 @@ export class EntityManager implements EffectsLookup {
     e.vis.root.position.set(e.pose.x, -(1 - eased) * 4, e.pose.z);
     e.vis.root.rotation.y = e.pose.heading;
     e.vis.animate(t, dt, 0, 0, 0);
+    e.vis.setCannonDistance(Math.hypot(e.pose.x - this.focus.x, e.pose.z - this.focus.z));
     e.vis.setFade(eased);
     this.v3.set(e.pose.x, e.vis.mastTop + 9, e.pose.z);
     if (eased > 0.05) this.labels.upsert(`m:${id}`, this.v3, { text: 'Merchant', hp: null, kind: 'merchant', maxDist: 900, alpha: eased });
@@ -606,7 +630,7 @@ export class EntityManager implements EffectsLookup {
   private syncProps<V extends { root: THREE.Object3D; setFade(a: number): void; dispose(): void }, D extends { id: string; x: number; z: number }>(
     map: Map<string, PropEntity<V, D>>, list: D[], make: (d: D) => V, step: (e: PropEntity<V, D>, eased: number) => void, dt: number, onRemove?: (id: string) => void,
   ): void {
-    const seen = new Set<string>();
+    const seen = this.seenProps; seen.clear();
     for (const d of list) {
       seen.add(d.id);
       let e = map.get(d.id);
@@ -666,7 +690,7 @@ export class EntityManager implements EffectsLookup {
       this.balls.setMatrixAt(n++, this.m4);
       if (Math.random() < trailP) fx.trail(x, y, z);
     };
-    const curIds = new Set<number>();
+    const curIds = this.seenBalls; curIds.clear();
     for (const p of cur) {
       curIds.add(p.id);
       // Newly fired this interval: hide until roughly its spawn moment so it doesn't appear behind the muzzle.

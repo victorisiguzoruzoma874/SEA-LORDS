@@ -59,7 +59,7 @@ interface Entry { loco?: NpcLoco; id: string; ch: Character; target: THREE.Vecto
   /** An attack's wind-up as the viewer saw it: seconds in total and since the telegraph, whether the server's countdown has been seen, whether the blow has landed, and time since. */
   wind: { total: number; t: number; seen: boolean; struck: boolean; age: number } | null;
   /** Animation level of detail: humanoids only, a stable frame slot, and the time banked while a far figure skipped frames. */
-  lod: boolean; slot: number; acc: number;
+  lod: boolean; animal: boolean; slot: number; acc: number;
   /** Boarding fight: when this enemy was first seen (view clock), whether it is the boss still in its entrance, and its boss ring. */
   seenAt: number; boss: boolean; intro: boolean; ring: THREE.Mesh | null }
 
@@ -126,7 +126,7 @@ export class EnemyViews {
     ch.root.scale.setScalar(selfScaled ? 1 : def.kit.scale);
     ch.root.position.set(v.x, this.gy(v.id, v.x, v.z), v.z); ch.root.rotation.y = v.heading;
     this.group.add(ch.root);
-    const e: Entry = { id: v.id, ch, target: new THREE.Vector3(v.x, ch.root.position.y, v.z), heading: v.heading, view: v, scale: selfScaled ? 1 : def.kit.scale, flash: 0, dying: false, vel: 0, gait: new GaitFilter(), wind: null, lod: !def.kit.animal, slot: slotOf(v.id), acc: 0, knock: null, off: { x: 0, z: 0 }, matFlash: null, heavy: isHeavy(v.archetype, def.kit.scale), seenAt: this.clock, boss: v.archetype === 'ship_captain', intro: false, ring: null };
+    const e: Entry = { id: v.id, ch, target: new THREE.Vector3(v.x, ch.root.position.y, v.z), heading: v.heading, view: v, scale: selfScaled ? 1 : def.kit.scale, flash: 0, dying: false, vel: 0, gait: new GaitFilter(), wind: null, lod: true, animal: !!def.kit.animal, slot: slotOf(v.id), acc: 0, knock: null, off: { x: 0, z: 0 }, matFlash: null, heavy: isHeavy(v.archetype, def.kit.scale), seenAt: this.clock, boss: v.archetype === 'ship_captain', intro: false, ring: null };
     ch.root.rotation.order = 'YXZ';   // a lean back (rotation.x) turns about the body's own left-right axis, whatever its heading
     this.entries.set(v.id, e);
     if (e.boss && v.state !== 'dead') this.startEntrance(e);
@@ -168,7 +168,7 @@ export class EnemyViews {
       const a = ENEMIES[e.view.archetype].attacks.find((x) => x.id === ev.attackId);
       const clip = a ? enemyAttackClipFor(e.view.archetype, a) : { pose: 'slash' as Pose, sec: ev.windupSec / 0.4 };
       (e.ch as unknown as Partial<Driven>).telegraph?.(ev.attackId, ev.windupSec);
-      if (e.lod) e.wind = { total: Math.max(0.2, ev.windupSec), t: 0, seen: false, struck: false, age: 0 };
+      if (e.lod && !e.animal) e.wind = { total: Math.max(0.2, ev.windupSec), t: 0, seen: false, struck: false, age: 0 };
       e.ch.play(...clipArgs(clip));
     } else if (ev.t === 'combat_hit') this.onHit(ev);
     else if (ev.t === 'combat_enemy_died') { const e = this.entries.get(ev.enemyId); if (e && !e.dying) { e.dying = true; e.ch.play('fall', 1.1, true); } }
@@ -214,7 +214,9 @@ export class EnemyViews {
   }
   /** The one-shot clip currently playing on an enemy (tests / debugging). */
   playingOf(id: string): Pose | null { return this.entries.get(id)?.ch.playing() ?? null; }
-  views(): EnemyView[] { return [...this.entries.values()].map((e) => e.view); }
+  /** The live views. The list is reused between calls (refilled each time): read it right away, do not keep it. */
+  views(): readonly EnemyView[] { const b = this.viewBuf; b.length = 0; for (const e of this.entries.values()) b.push(e.view); return b; }
+  private readonly viewBuf: EnemyView[] = [];
 
   update(dt: number, t: number): void {
     this.clock += dt;

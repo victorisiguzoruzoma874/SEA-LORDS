@@ -10,7 +10,7 @@ import {
 } from '@ahoy/shared';
 import { isFoundWeapon, type EnemyArchetypeId, type ItemId, type WeaponId } from '../../shared/src/mod/contract.js';
 import type { Vec2 } from '../../shared/src/types.js';
-import { landAt, pushOutOfStructures } from '@ahoy/shared';
+import { landAt, segmentBlocked, blockedAt } from '@ahoy/shared';
 
 /** Enemy damage is balanced against ~100 HP; boarders have BOARDING.maxHp (30). Tuned here, not scattered. */
 export const COMBAT_SERVER = {
@@ -21,6 +21,10 @@ export const COMBAT_SERVER = {
   corpseSec: 8,
   /** Players farther than this from an enemy are never considered (interest radius). */
   interestRadius: 60,
+  /** Update scheduling: an idle enemy with nobody ashore within `wakeRadius` of it (nor a noise it can hear) is stepped only every `reducedEvery`th tick, with the time it skipped;
+   *  it returns to every tick the moment somebody comes within `wakeRadius`, and leaves full rate only beyond `sleepRadius` (the gap is the hysteresis). Both are well outside
+   *  `interestRadius` (60 m: the farthest an enemy ever notices a player), so an enemy always runs at full rate before it could detect anyone. */
+  wakeRadius: 100, sleepRadius: 130, reducedEvery: 4, reducedMaxDt: 1,
   /** Ranged-enemy tolerance: target radius for shots. */
   hitRadius: 0.45,
   riposteSec: 1.5,
@@ -69,7 +73,7 @@ export interface CombatHooks {
   /** The last living enemy of an encounter died. */
   onEncounterCleared?(participants: string[], encounterId: string, flag: string | undefined): void;
 }
-interface Enemy { roam: { to: Vec2 | null; wait: number }; participants: Set<string>; id: string; def: EnemyDef; ai: EnemyAi; self: Defender; spawn: EnemySpawn; deadFor: number; lastAttacker: string | null; windupLeft: number; target: string | null; /** Seconds left of a spawn hold: inert and unhittable (a boss entrance). */ hold?: number }
+interface Enemy { roam: { to: Vec2 | null; wait: number }; participants: Set<string>; id: string; def: EnemyDef; ai: EnemyAi; self: Defender; spawn: EnemySpawn; deadFor: number; lastAttacker: string | null; windupLeft: number; target: string | null; /** Seconds left of a spawn hold: inert and unhittable (a boss entrance). */ hold?: number; /** Update scheduling (see CombatSystem.fullRate). */ sched?: { acc: number; reduced: boolean; phase: number } }
 
 const freshState = (w: WeaponDef): WeaponState => newWeaponState(w);
 const deny = (seq: number, reason: DenyReason): CombatResult => ({ t: 'combat_result', seq, ok: false, reason });
@@ -268,8 +272,35 @@ export class CombatSystem {
     }
     this.flushStrikes();
     const noises = this.noises; this.noises = [];
-    for (const e of [...this.enemies.values()]) this.stepOne(e, dt, all, noises);
+    this.tick++;
+    const st = this.stats; st.ticks++; st.lastFull = 0; st.lastReduced = 0; st.lastSkipped = 0;
+    for (const e of [...this.enemies.values()]) {
+      const s = e.sched ??= { acc: 0, reduced: false, phase: this.nextPhase++ };
+      if (this.fullRate(e, s, all, noises)) { s.acc = 0; st.lastFull++; this.stepOne(e, dt, all, noises); continue; }
+      // Idle and unobserved: step it a quarter as often with the time it missed (its idle drift is the only thing that changes).
+      s.acc += dt;
+      if ((this.tick + s.phase) % COMBAT_SERVER.reducedEvery !== 0) { st.lastSkipped++; continue; }
+      const eff = Math.min(COMBAT_SERVER.reducedMaxDt, s.acc); s.acc = 0; st.lastReduced++;
+      this.stepOne(e, eff, all, noises);
+    }
+    st.full += st.lastFull; st.reduced += st.lastReduced; st.skipped += st.lastSkipped;
     return this.drain();
+  }
+
+  private tick = 0;
+  private nextPhase = 0;
+  /** Enemy updates by simulation tier since start (full-rate steps, reduced-rate steps, skipped ticks) and the same for the last tick. */
+  readonly stats = { ticks: 0, full: 0, reduced: 0, skipped: 0, lastFull: 0, lastReduced: 0, lastSkipped: 0 };
+  /**
+   * True when this enemy must be stepped every tick: anything but a calm idle one, a player ashore (or a noise it could hear) near it. Sets `s.reduced`.
+   * Hysteresis: it wakes inside `wakeRadius` and only sleeps beyond `sleepRadius`.
+   */
+  private fullRate(e: Enemy, s: NonNullable<Enemy['sched']>, all: CombatantView[], noises: { x: number; z: number; r: number }[]): boolean {
+    if (e.self.hp <= 0 || e.hold || e.target || e.ai.state !== 'idle' || e.ai.attack) { s.reduced = false; return true; }
+    const r = s.reduced ? COMBAT_SERVER.wakeRadius : COMBAT_SERVER.sleepRadius, r2 = r * r;
+    for (const c of all) { const dx = c.x - e.ai.pos.x, dz = c.z - e.ai.pos.z; if (dx * dx + dz * dz < r2) { s.reduced = false; return true; } }
+    for (const n of noises) if (Math.hypot(n.x - e.ai.pos.x, n.z - e.ai.pos.z) <= Math.min(n.r, e.def.perception.hearRange * 1.5)) { s.reduced = false; return true; }
+    s.reduced = true; return false;
   }
 
   private stepOne(e: Enemy, dt: number, all: CombatantView[], noises: { x: number; z: number; r: number }[]): void {
@@ -389,12 +420,9 @@ export interface LandLike {
 /** Ashore players are swimmers today; swap this one function if on-foot state moves. */
 /** Default terrain: dry island ground clear of buildings and trunks; sight lines blocked by the same structures. */
 export const islandTerrain = {
-  standable: (x: number, z: number): boolean => !!landAt(x, z) && !pushOutOfStructures(x, z, 0.45).blocked,
-  occluded: (a: Vec2, b: Vec2): boolean => {
-    const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / 0.75));
-    for (let i = 1; i < n; i++) { const t = i / n; if (pushOutOfStructures(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, 0.05).blocked) return true; }
-    return false;
-  },
+  standable: (x: number, z: number): boolean => !!landAt(x, z) && !blockedAt(x, z, 0.45),
+  /** Same samples as before (every 0.75 m, radius 0.05), answered through the island's obstacle grid (shared settlements.ts segmentBlocked; equivalence is tested). */
+  occluded: (a: Vec2, b: Vec2): boolean => segmentBlocked(a.x, a.z, b.x, b.z, 0.05, 0.75),
 };
 /** A player who is aboard (not a swimmer): helm, a station post, or walking the deck. World position = ship pose + deck offset. */
 function aboardView(world: World, id: string): CombatantView | null {
