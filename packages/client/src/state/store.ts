@@ -160,13 +160,13 @@ export class Store {
       case 'welcome':
         this.status = 'connected';
         this.playerId = msg.playerId;
-        this.profile = msg.profile;
+        this.profile = sanitizeProfile(msg.profile);
         this.war = msg.war;
         this.harbors = msg.harbors;
         this.worldSize = msg.worldSize;
         this.mode = 'lobby';
         break;
-      case 'profile': this.profile = msg.profile; break;
+      case 'profile': this.profile = sanitizeProfile(msg.profile); break;
       case 'lobby': this.lobby = msg; this.war = msg.war; break;
       case 'voyage_start':
         this.mode = 'sea';
@@ -181,7 +181,7 @@ export class Store {
         this.campaignRun = null;
         this.hails = [];
         if (msg.result.outcome === 'extracted') this.toast(extractionToast(msg.result), 'good');
-        this.profile = msg.profile;
+        this.profile = sanitizeProfile(msg.profile);
         this.clearSnapshots();
         break;
       case 'snapshot': {
@@ -212,7 +212,7 @@ export class Store {
       case 'war_ended':
         this.warEnded = msg;
         this.war = msg.war;
-        this.profile = msg.profile;
+        this.profile = sanitizeProfile(msg.profile);
         break;
       case 'campaign_run': this.campaignRun = msg.run; break;
       case 'story':
@@ -243,4 +243,11 @@ export function extractionToast(r: VoyageResult): string {
   const base = `Voyage complete: +${r.goldBanked} gold banked`;
   if (!r.bonusGold || !r.shipClass || !r.rewardMult || r.rewardMult <= 1) return base;
   return `${base} (incl. +${r.bonusGold} ${SHIP_CLASSES[r.shipClass].displayName} bonus ×${r.rewardMult})`;
+}
+
+/** Older servers may omit counters the shipyard does maths on; a missing one must read as 0, never NaN. */
+function sanitizeProfile(p: PlayerProfile): PlayerProfile {
+  p.npcRecruits = Math.max(0, Math.floor(Number(p.npcRecruits) || 0));
+  p.ammoPacks = Math.max(0, Math.floor(Number(p.ammoPacks) || 0));
+  return p;
 }

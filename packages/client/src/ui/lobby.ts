@@ -405,7 +405,7 @@ export class Lobby {
     this.factionSec.render(`f:${p.faction}`, () => this.buildFaction(p));
     this.profileSec.render(`p:${JSON.stringify(p)}`, () => this.buildProfile(p));
     this.voyageSec.render(`v:${JSON.stringify(s.lastVoyage)}`, () => this.buildVoyage(s.lastVoyage));
-    this.shipyardSec.render(`s:${p.faction}|${p.gold}|${p.materials}|${p.ownedShips.join(',')}|${p.ammoPacks}|${p.npcRecruits}|${[...this.npcHire].join(',')}`, () => this.buildShipyard(p));
+    this.shipyardSec.render(`s:${p.faction}|${p.gold}|${p.materials}|${p.ownedShips.join(',')}|${p.ammoPacks}|${p.npcRecruits ?? 0}|${[...this.npcHire].join(',')}`, () => this.buildShipyard(p));
     this.ammoSec.render(`a:${p.gold}|${p.ammoPacks}|${this.ammoQty}`, () => this.buildAmmo(p));
     this.joinSec.render(`j:${p.faction}|${JSON.stringify(s.lobby?.joinableShips ?? null)}`, () => this.buildJoin(p, s.lobby));
     this.warSec.render(`w:${p.faction}|${JSON.stringify(s.war)}`, () => this.buildWar(s.war, p.faction));
@@ -498,7 +498,7 @@ export class Lobby {
 
   /** Hired NPC sailors that will board this class on launch. */
   private hireCount(p: PlayerProfile, id: ShipClassId): number {
-    return Math.max(0, Math.min(p.npcRecruits, this.hireLimits(p, id).max));
+    return Math.max(0, Math.min(Math.floor(Number(p.npcRecruits) || 0), this.hireLimits(p, id).max));
   }
 
   private launch(id: ShipClassId): void {
@@ -619,9 +619,9 @@ export class Lobby {
       if (!p.faction) actions.push(h('span', 'reason', null, 'Choose a faction first'));
       if (maxNpc > 0) {
         // Hiring works like ammo packs: pick a number, press Buy, and the gold is spent now. The next launch takes them aboard.
-        const held = Math.min(p.npcRecruits, maxNpc);
+        const held = Math.min(Math.floor(Number(p.npcRecruits) || 0), maxNpc);
         const room = Math.max(0, maxNpc - held);
-        const affordable = Math.floor(p.gold / NPC_CREW.hireCost);
+        const affordable = Math.floor((Number(p.gold) || 0) / NPC_CREW.hireCost);
         const maxBuy = Math.max(0, Math.min(room, affordable));
         const n = Math.max(1, Math.min(this.npcHire.get(id) ?? 1, Math.max(1, maxBuy)));
         if (n !== (this.npcHire.get(id) ?? 0)) this.npcHire.set(id, n);
