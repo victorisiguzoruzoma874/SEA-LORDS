@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { ENEMIES, type CombatEvent, type EnemyView, type HitEvent } from '@ahoy/shared';
 import { createCharacter, type Character, type CombatProp, type Pose } from './characters';
 import { createFolkEnemy } from './folk-enemy';
+import { createPaladinCharacter, preloadPaladin } from './characters/model-character';
 import { canLoadWorldModels, loadWorldModels } from './model-library';
 import { NpcLoco } from './characters/npc-loco';
 import { AnimalFigure, type AnimalKind } from './animal-figure';
@@ -86,7 +87,7 @@ export class EnemyViews {
   /** Dust, chips and rings for the guards' blows; created on first use. */
   private dustFx = (): DustFx => { if (!this.dust) { this.dust = new DustFx(this.quality === 'low' ? 32 : 72, 4); this.group.add(this.dust.group); } return this.dust; };
   /** Terrain height under (x, z); islands are not flat. */
-  constructor(private quality: Quality, private groundY: (x: number, z: number) => number = () => 0) { this.group.name = 'enemies'; if (canLoadWorldModels()) void loadWorldModels(['raider_human']).catch(() => { /* the code-built humanoid stays */ }); }
+  constructor(private quality: Quality, private groundY: (x: number, z: number) => number = () => 0) { this.group.name = 'enemies'; if (canLoadWorldModels()) { void loadWorldModels(['raider_human']).catch(() => { /* the code-built humanoid stays */ }); preloadPaladin(); } }
 
   count(): number { return this.entries.size; }
   has(id: string): boolean { return this.entries.has(id); }
@@ -121,7 +122,7 @@ export class EnemyViews {
       : tiger ? new TigerFigure(seed, this.quality) as unknown as Character
       : def.kit.animal ? new AnimalFigure(animal as AnimalKind, seed) as unknown as Character
       : v.archetype === 'ship_captain' ? this.makeCaptain(v, def)
-      : (v.archetype === 'raider' && createFolkEnemy('raider_human', v.id) as unknown as Character | null) || createCharacter({ look: enemyLook(v.id, def.kit, BOARDING_ARCHETYPES.has(v.archetype) ? CREW_ACCENT : undefined), role: 'npc_sailor', owner: 'npc', quality: this.quality, mocapCombat: true });
+      : (v.archetype === 'raider' && createFolkEnemy('raider_human', v.id) as unknown as Character | null) || (BOARDING_ARCHETYPES.has(v.archetype) ? createPaladinCharacter : createCharacter)({ look: enemyLook(v.id, def.kit, BOARDING_ARCHETYPES.has(v.archetype) ? CREW_ACCENT : undefined), role: 'npc_sailor', owner: 'npc', quality: this.quality, mocapCombat: true });
     ch.setWeapon((v.archetype === 'boarder_brute' ? 'rammer' : kitProp(def.kit)) as CombatProp);   // the brute swings the ship's long rammer as his maul
     ch.root.scale.setScalar(selfScaled ? 1 : def.kit.scale);
     ch.root.position.set(v.x, this.gy(v.id, v.x, v.z), v.z); ch.root.rotation.y = v.heading;
@@ -132,9 +133,10 @@ export class EnemyViews {
     if (e.boss && v.state !== 'dead') this.startEntrance(e);
     return e;
   }
-  /** The enemy captain of a boarded ship: the Axe Captain rig (real combo / spin / kick / leap / taunt clips) in a dark-red coat, a tricorn and gold trim. */
+  /** The enemy captain of a boarded ship: the Paladin (real combo / spin / kick / leap clips) under a dark-red tint; where models cannot load, the Axe Captain rig in a dark-red coat, a tricorn and gold trim. */
   private makeCaptain(v: EnemyView, def: (typeof ENEMIES)[string]): Character {
-    const ch = createCharacter({ look: enemyLook(v.id, def.kit, CAPTAIN_ACCENT), role: 'captain', owner: 'tide_reavers', quality: this.quality, mocapCombat: true });
+    const opts = { look: enemyLook(v.id, def.kit, CAPTAIN_ACCENT), role: 'captain' as const, owner: 'tide_reavers' as const, quality: this.quality, mocapCombat: true };
+    const ch = canLoadWorldModels() ? createPaladinCharacter(opts) : createCharacter(opts);
     (ch as unknown as { setTint?(c: number | null, glow?: number): void }).setTint?.(CAPTAIN_TINT, CAPTAIN_GLOW);
     return ch;
   }
@@ -245,6 +247,7 @@ export class EnemyViews {
       const driven = e.ch as unknown as Partial<Driven>;
       driven.drive?.({ state: e.view.state, vel: e.vel, groundY: this.gy(e.id, r.position.x, r.position.z), attackId: e.view.attackId, windup: e.view.windup });
       if (!(e.ch instanceof WraithFigure) && !driven.drive) (e.loco ??= new NpcLoco((x, z) => this.gy(e.id, x, z))).apply(e.ch, r.position.x, r.position.z, r.position.y, r.rotation.y, e.vel, adt, e.scale);
+      e.ch.setGroundSpeed?.(e.vel);
       e.ch.update(adt, t);
     }
     this.dust?.update(dt);

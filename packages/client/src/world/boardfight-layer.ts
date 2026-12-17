@@ -18,7 +18,7 @@ import {
 } from '@ahoy/shared';
 import type { Quality } from '../state/store';
 import type { Character, Pose } from './characters';
-import { createCrewCharacter } from './characters/model-character';
+import { createCrewCharacter, createPaladinCharacter, preloadPaladin } from './characters/model-character';
 import { worldShake } from './camera-shake';
 import { fightKit, type DrivePose } from './crew';
 import type { Effects } from './effects';
@@ -178,6 +178,7 @@ export class BoardFightLayer {
   private readonly seenIds = new Set<string>();
 
   constructor(private scene: THREE.Scene) {
+    preloadPaladin();
     // Boarding enemies ('bf:*') stand on the pinned enemy deck: its height at the world point. (Another module owns enemies-view.)
     this.setGround((x, z, id) => (id.startsWith('bf:') ? this.deckWorldY(x, z) : null));
   }
@@ -292,7 +293,9 @@ export class BoardFightLayer {
     const bf = e.bf;
     const owner: FactionId | 'npc' = kind === 'guard' ? (f.factionOf(e.homeId) ?? 'npc') : 'npc';
     const look = defaultLook(`${bf.byPlayerId}:${bf.seed}:${id}`);
-    const char = createCrewCharacter({ look, role: kind === 'guard' ? 'crew' : 'smuggler', owner, quality: f.quality, mocapCombat: true });
+    // The guards are your own crew; the raiders who leap over to counter-board are the enemy: Paladins.
+    const made = { look, role: kind === 'guard' ? 'crew' as const : 'smuggler' as const, owner, quality: f.quality, mocapCombat: true };
+    const char = kind === 'raider' ? createPaladinCharacter(made) : createCrewCharacter(made);
     const kit = fightKit(`${bf.byPlayerId}:${id}`);
     char.setWeapon(kit.weapon); char.setCarry(kit.weapon); char.setDrawn(true);
     char.setFade(0);

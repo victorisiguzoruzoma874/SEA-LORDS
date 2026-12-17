@@ -183,3 +183,13 @@ Baked by `scripts/bake-clips.mjs` from Mixamo animation downloads kept in the re
 - There is no death clip among the files: defeated defenders use the code-built `fall` pose.
 
 Source and licence terms are not recorded in the files; Mixamo animations are Adobe's, so check their terms of use before shipping.
+
+## The Paladin (world/characters/paladin.glb: every enemy on a ship, and Varkhen at the Whisper Steps summit)
+
+Built by `tools/models/build-paladin.mjs` from user-supplied Mixamo downloads kept in the repository root (git-excluded, never shipped; only the built `paladin.glb` is):
+
+- The body is the Mixamo character "Paladin J Nordstrom" (sword and shield), whose skin, mesh and texture come from `Fast Run.fbx`, `Walking.fbx` and `Sword And Shield Slash.fbx`. It is reduced to about 9,000 triangles and a 1024 px WebP texture.
+- Its 26 clips are cut from those and the other Mixamo files in the root (Box Idle, Looking Through Files Low, Bayonet Stab, Double Dagger Stab, Hit Reaction, the `Standing Melee …` set, `Standing React Large From Right`, the two `Run Jump Attack` files), each with its measured blow time, plus `heavySlash`, retargeted from `Sword_-_heavy_slash_A.glb` (an Unreal mannequin clip).
+- `paladin.zip` and `knight-of-the-blood-order.zip` were looked at and not used: their skeletons are not Mixamo's, so the Mixamo clips cannot drive them.
+
+Source and licence terms are not recorded in the files; Mixamo characters and animations are Adobe's, so check their terms of use before shipping.

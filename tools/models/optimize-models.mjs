@@ -56,7 +56,6 @@ const MODELS = {
     orc_warchief: { src: 'characters-static/orc_warchief_with_iron_crown_and_cleaver.glb', tris: 7000, colors: true },
     guardian_angel: { src: 'characters-static/rhythm_guardian_angel.glb', tris: 7000, tex: 512 },
     orc_brute: { src: 'characters-static/skull_belted_orc_brute.glb', tris: 7000, colors: true },
-    varkhen: { src: 'characters-static/varkhen_the_obsidian_oathbreaker.glb', tris: 7000, tex: 512 },
     raider_human: { src: 'characters-static/raider_human.glb', tris: 5000, tex: 1024 },
     medieval_peasant: { src: 'characters-static/medieval_peasant.glb', tris: 16000, colors: true },
   },

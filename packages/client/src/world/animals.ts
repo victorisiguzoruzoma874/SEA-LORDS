@@ -12,6 +12,7 @@ import { ANIMALS, animalsNear, groundY, type Animal, type AnimalId, type Atmosph
 import type { Quality } from '../state/store';
 import { hashStr } from './mesher';
 import { createFolk, type FolkFigure } from './folk';
+import { GuardianMotion, type GuardianMode } from './guardian-motion';
 import { canLoadWorldModels, loadWorldModels, type WorldModelId } from './model-library';
 import { speciesSpec, SPECIES_IDS, type PartSpec, type Spec } from './animal-species';
 import { DUTY, advanceStride, alertness, easeTo, groundTilt, headBob, idleBehaviour, legCycle, strideLength } from './animal-motion';
@@ -54,7 +55,7 @@ export function selectVisible(animals: readonly Animal[], fx: number, fz: number
 export const WORLD_ANIMALS: Partial<Record<AnimalId, WorldModelId>> = {
   wolf: 'wolf',
   goblin: 'goblin_scavenger', orc_brute: 'orc_brute', orc_warchief: 'orc_warchief', minotaur: 'minotaur',
-  huntress: 'female_spirit', oathbreaker: 'varkhen', guardian: 'guardian_angel',
+  huntress: 'female_spirit', oathbreaker: 'paladin', guardian: 'guardian_angel',
 };
 /** Creatures that square up to you when you walk in close (the others just watch). */
 const HOSTILE: ReadonlySet<AnimalId> = new Set(['orc_brute', 'orc_warchief', 'minotaur', 'oathbreaker']);
@@ -80,6 +81,8 @@ export interface AnimalModel {
   rig: THREE.Group;
   /** The sculpted model standing in for the parts (WORLD_ANIMALS), once loaded. */
   fig?: FolkFigure | null;
+  /** The summit guardian (a Paladin): drives its clips itself instead of through the five base acts. */
+  guardian?: GuardianMotion;
   parts: { mesh: THREE.Mesh; spec: PartSpec; base: THREE.Euler }[];
   spec: Spec;
   /** This model's own skin materials (so each animal can have its own tint and wetness). */
@@ -126,6 +129,8 @@ export function buildAnimalModel(species: AnimalId): AnimalModel {
   return model;
 }
 
+/** Varkhen the Oathbreaker stands a head above the Paladins of the ships (2.1 m): 2.7 m. */
+export const OATHBREAKER_SCALE = 1.3;
 let folkSeq = 1;
 /** Swap an animal's code-built parts for its world model, if it has one and it has loaded. */
 function useWorldModel(model: AnimalModel): boolean {
@@ -137,6 +142,7 @@ function useWorldModel(model: AnimalModel): boolean {
   fig.root.traverse(o => { o.userData.skipAutoShadow = true; });
   model.rig.add(fig.root);
   model.fig = fig;
+  if (model.species === 'oathbreaker') { fig.root.scale.setScalar(OATHBREAKER_SCALE); model.guardian = new GuardianMotion(fig, (folkSeq * 0.37) % 1); }
   return true;
 }
 
@@ -445,7 +451,9 @@ export class AnimalLayer {
         if (m.fig) {
           // A sculpted model: its own clips. Curious when you come close, hostile ones square up.
           const still = e.asleep || e.sheltering || e.state === 'idle';
-          m.fig.setAct(near > 0.3 && !e.asleep && HOSTILE.has(m.species) ? 'attack' : still ? (near > 0.25 && !e.asleep ? 'look' : 'idle') : 'walk');
+          const mode: GuardianMode = near > 0.3 && !e.asleep ? 'fight' : still ? 'idle' : 'walk';
+          if (m.guardian) m.guardian.update(e.asleep ? dt * 0.3 : dt, mode);
+          else m.fig.setAct(near > 0.3 && !e.asleep && HOSTILE.has(m.species) ? 'attack' : still ? (near > 0.25 && !e.asleep ? 'look' : 'idle') : 'walk');
           m.fig.update(e.asleep ? dt * 0.3 : dt, u.t);
         } else animateModel(m, { t: u.t, state: e.asleep || e.sheltering ? 'idle' : e.state, seed: e.seed, near: e.asleep ? 0 : near, look, rest: e.rest, hunch: e.hunch, stride: e.stride, move: e.move, tiltPitch: e.pitch, tiltRoll: e.roll });
         if (fx && !flying && e.fade > 0.5) this.groundEffects(fx, e, x, y, z, yaw, prevStride, Math.sqrt(dFocus2), u.quality, moved, dt);
