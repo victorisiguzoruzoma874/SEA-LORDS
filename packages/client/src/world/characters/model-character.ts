@@ -11,6 +11,7 @@ import * as THREE from 'three';
 import type { CharacterRole, FactionId } from '@ahoy/shared';
 import { createFolk, type FolkAct, type FolkFigure } from '../folk';
 import { canLoadWorldModels, loadWorldModel, worldModelReady, type WorldModelId } from '../model-library';
+import { isAttackPose, isRichModel, locomotionSpeed, loopClip, pickShot, planShot } from './paladin-motion';
 import { Damped } from '../anim-blend';
 import { AxeCaptain } from './axe-captain';
 import { createCharacter, type Character, type CharacterOptions, type CombatProp, type Pose } from './index';
@@ -82,9 +83,25 @@ class ModelCharacter implements Character {
   /** This figure's own copies of the shared model materials, made only while it is faded or highlighted. */
   private mine = new Map<THREE.Material, THREE.MeshStandardMaterial>();
   private shared = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  /** A model with a clip for every move (the Paladin) is driven by clip name instead of through the five base acts, and never hides behind the code-built figure. */
+  private readonly rich: boolean;
+  /** Rich models: the one-shot clip request (Character.play) already handed to the model, the clip it chose, how many shots this fighter has thrown (picks the next cut), the loop on show,
+   *  the chained swings of an attack STATE, and the ground speed the feet keep pace with. */
+  private started: object | null = null;
+  private shotClip: string | null = null;
+  private shotNo: number;
+  private loopName: string | null = 'Idle';
+  private chainPose: Pose | null = null;
+  private chainGap = 0;
+  private groundSpeed = 0;
+  private loopSpeed = 1;
+  private tint: THREE.Color | null = null;
+  private glow = 0;
 
   constructor(private readonly inner: Character, private readonly modelId: WorldModelId, private readonly seed = 0.5) {
     this.height = inner.height;
+    this.rich = isRichModel(modelId);
+    this.shotNo = Math.floor(seed * 997);   // fighters start on different cuts
     this.root.add(inner.root);
     if (worldModelReady(modelId)) this.adopt();
     else void loadWorldModel(modelId).then(ok => { if (ok && !this.disposed) this.adopt(); });
@@ -98,6 +115,7 @@ class ModelCharacter implements Character {
     this.inner.root.visible = this.figureShown;
     this.root.add(fig.root);
     this.fig = fig;
+    if (this.rich) fig.setSpeed(1);   // a fight is timed to the server's clock: no 0.9..1.1 variance
     this.shown = null; this.eased = false;
     this.restyle();
   }
@@ -120,10 +138,11 @@ class ModelCharacter implements Character {
     const fig = this.fig;
     if (!fig) { this.inner.update(dt, t); return; }
     const pose = this.clip?.pose ?? this.pose;
-    const figureShows = FIGURE_POSES.has(pose);
+    const figureShows = !this.rich && FIGURE_POSES.has(pose);
     if (figureShows !== this.figureShown) { this.figureShown = figureShows; this.restyle(); }
     if (figureShows) { this.inner.update(dt, t); return; }
-    if (pose !== this.shown) { this.shown = pose; this.stand = poseStandIn(pose, fig.height); fig.setAct(this.stand.act); }
+    if (pose !== this.shown) { this.shown = pose; this.stand = poseStandIn(pose, fig.height); if (!this.rich) fig.setAct(this.stand.act); }
+    if (this.rich) this.driveClips(fig, dt);
     // Tilt and sink ease to the pose (fast for a fall, a little slower otherwise); treading water bobs on top; everything else is the clip's own motion.
     const s = this.stand, bob = pose === 'tread' || pose === 'swim' || pose === 'swimFast' ? 0.05 * Math.sin(t * 2.4) : 0;
     if (!this.eased) { this.eased = true; this.ep.snap(s.pitch); this.ey.snap(s.y + bob); this.ez.snap(s.z); }
@@ -131,6 +150,57 @@ class ModelCharacter implements Character {
     fig.root.rotation.x = this.ep.update(s.pitch, w, dt);
     fig.root.position.set(0, this.ey.update(s.y + bob, w, dt), this.ez.update(s.z, w, dt));
     fig.update(dt, t);
+  }
+
+  /** The speed (m/s) the body is moving over the ground: a walk or run keeps its feet in step with it. */
+  setGroundSpeed(v: number): void { this.groundSpeed = Number.isFinite(v) ? Math.max(0, v) : 0; }
+
+  /**
+   * A tint over the whole model (multiplies its colours) and a faint glow of that colour (the enemy captain's red coat). null clears it.
+   * Rich models only: the code-built figure and the other models keep their own look.
+   */
+  setTint(color: number | null, glow = 0): void {
+    if (!this.rich) return;
+    this.tint = color === null ? null : new THREE.Color(color);
+    this.glow = glow;
+    this.restyle();
+  }
+
+  /**
+   * Rich models: pick the clip for this frame. A one-shot (Character.play) takes the next cut of its pose, timed so its blow lands when the caller said; an attack
+   * STATE (setPose('slash')) swings cut after cut with a breath between; anything else loops (idle, walk, run, the chores) at a speed that keeps the feet on the ground.
+   */
+  private driveClips(fig: FolkFigure, dt: number): void {
+    const c = this.clip;
+    if (c && c !== this.started) {
+      this.started = c;
+      const clip = pickShot(c.pose, this.shotNo++);
+      if (clip) {
+        const plan = planShot(c.pose, clip, c.dur, fig.clipInfo(clip), c.hold);
+        fig.playClip(clip, { once: true, speed: plan.speed, freezeAt: plan.freezeAt, fade: isAttackPose(c.pose) ? 0.08 : 0.1, restart: true });
+        this.shotClip = clip; this.loopName = null; this.chainPose = null;
+      }
+    }
+    if (!c && this.started) { this.started = null; this.shotClip = null; this.loopName = null; }   // the shot is over: back to the pose
+    if (this.shotClip && c) return;                                                                   // playing (a held one stays on its last pose)
+    // An attack state: swing, breathe, swing again.
+    if (isAttackPose(this.pose)) {
+      if (this.chainPose !== this.pose) { this.chainPose = this.pose; this.shotClip = null; this.chainGap = 0; }
+      if (this.shotClip && !fig.clipFinished()) return;
+      if (this.shotClip) { this.shotClip = null; this.chainGap = 0.25 + 0.5 * ((this.shotNo * 0.618) % 1); this.loopName = null; }
+      if (this.chainGap > 0) { this.chainGap -= dt; this.playLoop(fig, 'Idle'); return; }
+      const clip = pickShot(this.pose, this.shotNo++);
+      if (clip) { fig.playClip(clip, { once: true, speed: 1, fade: 0.12, restart: true }); this.shotClip = clip; this.loopName = null; return; }
+    } else this.chainPose = null;
+    this.playLoop(fig, loopClip(this.pose));
+  }
+
+  private playLoop(fig: FolkFigure, want: string): void {
+    const moving = want === 'Walk' || want === 'Run';
+    const speed = moving ? locomotionSpeed(this.groundSpeed, fig.clipInfo(want)?.speed ?? 0) : 1;
+    if (this.loopName === want && Math.abs(speed - this.loopSpeed) < 0.03) return;
+    fig.playClip(want, { speed, fade: this.loopName === want ? undefined : moving ? 0.2 : 0.3 });
+    this.loopName = want; this.loopSpeed = speed;
   }
 
   setOwn(own: boolean): void { this.inner.setOwn(own); if (own !== this.own) { this.own = own; this.restyle(); } }
@@ -144,7 +214,7 @@ class ModelCharacter implements Character {
   private restyle(): void {
     if (!this.fig) return;
     this.inner.root.visible = this.figureShown && this.fade > 0.01;
-    const styled = this.own || this.fade < 1;
+    const styled = this.own || this.fade < 1 || !!this.tint;
     this.fig.root.visible = this.fade > 0.01 && !this.figureShown;
     for (const [mesh, orig] of this.shared) {
       if (!styled) { mesh.material = orig; continue; }
@@ -153,7 +223,9 @@ class ModelCharacter implements Character {
         let c = this.mine.get(m);
         if (!c) { c = m.clone(); this.mine.set(m, c); }
         c.transparent = this.fade < 1; c.opacity = this.fade; c.depthWrite = this.fade > 0.5;
+        c.color.copy(m.color); if (this.tint) c.color.multiply(this.tint);
         c.emissive.set(this.own ? '#20160a' : '#000000'); c.emissiveIntensity = 1;
+        if (this.tint && this.glow > 0) { c.emissive.copy(this.tint).multiplyScalar(this.glow); }
         return c;
       };
       mesh.material = Array.isArray(orig) ? orig.map(one) : one(orig);
@@ -175,6 +247,20 @@ class ModelCharacter implements Character {
  * otherwise the same figure with its world model taking over as soon as that has loaded. `model` casts a specific model
  * (the harbor folk); without it the model follows crewModel.
  */
+/** Start (or reuse) the load of the Paladin so a hostile never appears as the code-built stand-in. Safe anywhere: a no-op where models cannot load. */
+export function preloadPaladin(): void { if (canLoadWorldModels()) void loadWorldModel('paladin'); }
+
+/**
+ * A hostile on a ship (an NPC ship's hands, the raiders and defenders of a boarding fight, the enemy captain): the Paladin, with all its clips. Where models cannot load
+ * (tests, the server) or until the file has arrived it is the code-built figure, as for every other model. The enemy captain is built as a plain crew figure underneath:
+ * the Axe Captain is a finished model of his own and has no place behind the Paladin.
+ */
+export function createPaladinCharacter(opts: CharacterOptions): Character {
+  const inner = createCharacter(opts.role === 'captain' ? { ...opts, role: 'crew' } : opts);
+  if (!canLoadWorldModels()) return inner;
+  return new ModelCharacter(inner, 'paladin', (Math.imul(opts.look ^ (opts.look >>> 13), 2246822519) >>> 0) / 4294967296);
+}
+
 export function createCrewCharacter(opts: CharacterOptions, model?: WorldModelId): Character {
   const inner = createCharacter(opts);
   if (inner instanceof AxeCaptain || !canLoadWorldModels()) return inner;   // the Axe Captain is a finished model of his own

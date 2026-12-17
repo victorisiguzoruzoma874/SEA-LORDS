@@ -210,7 +210,7 @@ const BUILDERS: Record<AnimalId, () => Spec> = {
   chicken,
   goblin: standInBiped('goblin', 1.4, 0.4), orc_brute: standInBiped('orc_brute', 2.7, 0.36), orc_warchief: standInBiped('orc_warchief', 2.8, 0.36),
   minotaur: standInBiped('minotaur', 2.9, 0.4), huntress: standInBiped('huntress', 2.4),
-  oathbreaker: standInBiped('oathbreaker', 3.0, 0.32), guardian: standInBiped('guardian', 3.6, 0.3),
+  oathbreaker: standInBiped('oathbreaker', 2.7, 0.32), guardian: standInBiped('guardian', 3.6, 0.3),
   wolf: standInQuad('wolf', { h: 0.75, len: 1.15, wid: 0.32, neck: 0.1, head: 0.3 }),
 };
 

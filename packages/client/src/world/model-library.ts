@@ -29,6 +29,8 @@ export interface WorldModelDef {
   gain?: number;
   /** Cut-out foliage: drawn two-sided. */
   foliage?: boolean;
+  /** Bone whose rest position (x / z) is the model's origin instead of the middle of its bounds: a figure holding a sword and shield in a T-pose is lopsided, its hips are not. */
+  anchor?: string;
 }
 
 const C = '/models/world/characters/', K = '/models/world/creatures/', A = '/models/world/animals/', B = '/models/world/buildings/', T = '/models/world/trees/';
@@ -46,6 +48,9 @@ export const WORLD_MODELS = {
   minotaur: { path: C + 'minotaur.glb', size: 2.9, rigged: true },
   mercenary_captain: { path: C + 'mercenary_captain.glb', size: 2.15, rigged: true },
   sellsword: { path: C + 'sellsword.glb', size: 2.05, rigged: true },
+  // The Paladin (Mixamo "Paladin J Nordstrom", sword and shield): every hostile NPC on a ship and the guardian of the Whisper Steps summit. Twenty-six clips
+  // (characters/paladin-motion.ts maps poses to them), made by tools/models/build-paladin.mjs from the Mixamo FBX set.
+  paladin: { path: C + 'paladin.glb', size: 2.1, rigged: true, anchor: 'mixamorigHips' },
   // Creatures without a rig: they stand, sway and turn (world/creatures.ts).
   female_spirit: { path: K + 'female_spirit.glb', size: 2.4 },
   orc_warchief: { path: K + 'orc_warchief.glb', size: 2.8 },
@@ -54,7 +59,6 @@ export const WORLD_MODELS = {
   // Static people: the old man with a staff walks the villages (folk.ts), the raider is the Raider enemy's body (folk-enemy.ts).
   medieval_peasant: { path: K + 'medieval_peasant.glb', size: 2.0 },
   raider_human: { path: K + 'raider_human.glb', size: 2.15 },
-  varkhen: { path: K + 'varkhen.glb', size: 3.0 },
   // Animals (shared fauna.ts species of the same names).
   wolf: { path: A + 'wolf.glb', size: 1.5, fit: 'length', rigged: true },
   // Houses (world/settlements.ts fits them to a building's footprint itself: size is only the viewer's).
@@ -72,12 +76,30 @@ export const WORLD_MODELS = {
 export type WorldModelId = keyof typeof WORLD_MODELS;
 export const WORLD_MODEL_IDS = Object.keys(WORLD_MODELS) as WorldModelId[];
 
+/** Base clip names a model without them answers with another of its clips. */
+const CLIP_ALIAS: Readonly<Record<string, string>> = { Attack: 'slash', WalkLook: 'Walk' };
+
 /** Facing corrections measured in the model viewer (?models=1): the file's front → +Z. */
 const YAW: Partial<Record<WorldModelId, number>> = {};
-const BRIGHTER: ReadonlySet<string> = new Set(['crimson_pirate', 'dwarf_runesmith', 'goblin_scavenger', 'bounty_hunter', 'harbour_cutthroat', 'crimson_warlord', 'minotaur', 'mercenary_captain', 'sellsword', 'varkhen', 'guardian_angel', 'medieval_peasant', 'raider_human']);
+const BRIGHTER: ReadonlySet<string> = new Set(['crimson_pirate', 'dwarf_runesmith', 'goblin_scavenger', 'bounty_hunter', 'harbour_cutthroat', 'crimson_warlord', 'minotaur', 'mercenary_captain', 'sellsword', 'guardian_angel', 'medieval_peasant', 'raider_human', 'paladin']);
 export function worldModelDef(id: WorldModelId): WorldModelDef { return { yaw: YAW[id] ?? 0, gain: BRIGHTER.has(id) ? 1.7 : 1, ...WORLD_MODELS[id] }; }
 
-export type ClipName = 'Idle' | 'Walk' | 'Run' | 'Attack' | 'LookAround' | 'WalkLook';
+export type BaseClipName = 'Idle' | 'Walk' | 'Run' | 'Attack' | 'LookAround' | 'WalkLook';
+/** The six base clips every rigged character has, or any clip name a model carries (the Paladin has twenty-six: see characters/paladin-motion.ts). */
+export type ClipName = BaseClipName | (string & {});
+
+/** What a clip file says about itself (animation extras written by tools/models/build-paladin.mjs); absent on models that carry none. */
+export interface ClipInfo {
+  /** Natural length (s) at speed 1. */
+  duration: number;
+  loop: boolean;
+  /** Ground speed (m/s, at the model's registry size) a locomotion clip was authored for; 0 for clips that stay in place. */
+  speed: number;
+  /** For an attack: seconds into the clip (at speed 1) where the blow lands. */
+  impact?: number;
+}
+/** How a clip is played: `once` plays it through and holds the last pose; `speed` scales time (1 = as authored); `freezeAt` stops it that many seconds in (a corpse stops reeling); `restart` replays a clip that is already playing. */
+export interface PlayOptions { once?: boolean; speed?: number; fade?: number; freezeAt?: number; restart?: boolean }
 
 /** A clone of a world model, ready to add to the scene. */
 export interface WorldModelInstance {
@@ -89,14 +111,18 @@ export interface WorldModelInstance {
   /** Names of the clips it has (empty for a static model). */
   clips: readonly string[];
   /** Cross-fade to a clip (no-op for static models or unknown names). */
-  play(name: ClipName, fade?: number): void;
+  play(name: ClipName, fade?: number, opts?: PlayOptions): void;
+  /** What the clip file says about a clip (length, loop, speed, blow time), or null for an unknown name. */
+  clipInfo(name: ClipName): ClipInfo | null;
+  /** True once a `once` clip has played through (or been frozen). */
+  finished(): boolean;
   /** Advance the animation. */
   update(dt: number): void;
   /** Animation speed (1 = as authored). */
   setSpeed(k: number): void;
 }
 
-interface Template { id: WorldModelId; scene: THREE.Group; size: THREE.Vector3; clips: THREE.AnimationClip[]; rigged: boolean }
+interface Template { id: WorldModelId; scene: THREE.Group; size: THREE.Vector3; clips: THREE.AnimationClip[]; rigged: boolean; info: Map<string, ClipInfo> }
 
 let enabled = true;
 /** Turn the world models off (viewers' models=0, to compare with the code-built world). */
@@ -161,9 +187,18 @@ function prepare(id: WorldModelId, scene: THREE.Group, clips: THREE.AnimationCli
   const holder = new THREE.Group();
   holder.name = `world-model:${id}`;
   turn.scale.setScalar(k);
-  turn.position.set(-(box.min.x + box.max.x) / 2 * k, -box.min.y * k + (def.lift ?? 0), -(box.min.z + box.max.z) / 2 * k);
+  let cx = (box.min.x + box.max.x) / 2, cz = (box.min.z + box.max.z) / 2;
+  const anchor = def.anchor ? turn.getObjectByName(def.anchor) : null;
+  if (anchor) { const p = anchor.getWorldPosition(new THREE.Vector3()); cx = p.x; cz = p.z; }   // `measure` has updated the world matrices
+  turn.position.set(-cx * k, -box.min.y * k + (def.lift ?? 0), -cz * k);
   holder.add(turn);
-  return { id, scene: holder, size: dim.multiplyScalar(k), clips, rigged: !!def.rigged && clips.length > 0 };
+  // What the clip files say about themselves (tools/models/build-paladin.mjs writes loop / speed / impact into each animation's extras). Speeds are in file units per second: k turns them into metres.
+  const info = new Map<string, ClipInfo>();
+  for (const c of clips) {
+    const u = c.userData as { loop?: boolean; speed?: number; impact?: number };
+    info.set(c.name, { duration: c.duration, loop: u.loop ?? true, speed: (u.speed ?? 0) * k, ...(typeof u.impact === 'number' ? { impact: u.impact } : {}) });
+  }
+  return { id, scene: holder, size: dim.multiplyScalar(k), clips, rigged: !!def.rigged && clips.length > 0, info };
 }
 
 /** Start (or reuse) the load of a model. Resolves to null where models cannot load or the file is missing / broken. */
@@ -201,23 +236,38 @@ export function worldModelNow(id: WorldModelId): WorldModelInstance | null {
   if (!t || !enabled) return null;
   const root = (t.rigged ? cloneSkinned(t.scene) : t.scene.clone(true)) as THREE.Group;
   let mixer: THREE.AnimationMixer | null = null, current: THREE.AnimationAction | null = null, currentName: string | null = null;
+  let currentOnce = false, freezeAt: number | null = null, frozen = false;
   const actions = new Map<string, THREE.AnimationAction>();
   if (t.rigged) {
     mixer = new THREE.AnimationMixer(root);
     for (const c of t.clips) actions.set(c.name, mixer.clipAction(c));
+    // A model that carries a better-named clip answers to the base names too (the Paladin's `slash` is its `Attack`, its `Walk` its `WalkLook`).
+    for (const [alias, real] of Object.entries(CLIP_ALIAS)) if (!actions.has(alias) && actions.has(real)) actions.set(alias, actions.get(real)!);
   }
   return {
-    id, root, size: t.size.clone(), clips: t.clips.map(c => c.name),
-    play(name, fade) {
+    id, root, size: t.size.clone(), clips: [...actions.keys()],
+    play(name, fade, opts) {
       const next = actions.get(name);
-      if (!next || next === current) return;
-      next.reset().setEffectiveWeight(1).play();
+      if (!next) return;
+      const once = !!opts?.once, speed = opts?.speed ?? 1;
+      if (next === current && !opts?.restart && once === currentOnce) { next.timeScale = speed; return; }
+      const prev = current;
+      next.reset().setEffectiveWeight(1);
+      next.setLoop(once ? THREE.LoopOnce : THREE.LoopRepeat, once ? 1 : Infinity);
+      next.clampWhenFinished = true;   // a one-shot holds its last pose until something else is played
+      next.timeScale = speed;
+      next.play();
       // Walk <-> run <-> walk-look share a foot cycle: start the new clip at the same phase so the feet do not hop; every pair gets its own fade length.
-      if (current && currentName && LOCOMOTION_CLIPS.has(currentName) && LOCOMOTION_CLIPS.has(name)) next.time = phaseMatchedTime(current.time, current.getClip().duration, next.getClip().duration);
-      if (current) current.crossFadeTo(next, fade ?? fadeFor(currentName, name), false);
-      current = next; currentName = name;
+      if (prev && currentName && !once && !currentOnce && LOCOMOTION_CLIPS.has(currentName) && LOCOMOTION_CLIPS.has(name)) next.time = phaseMatchedTime(prev.time, prev.getClip().duration, next.getClip().duration);
+      if (prev && prev !== next) prev.crossFadeTo(next, fade ?? fadeFor(currentName, name), false);
+      current = next; currentName = name; currentOnce = once; freezeAt = opts?.freezeAt ?? null; frozen = false;
     },
-    update(dt) { mixer?.update(dt); },
+    clipInfo(name) { return t.info.get(CLIP_ALIAS[name] && !t.info.has(name) ? CLIP_ALIAS[name] : name) ?? null; },
+    finished() { return !!current && currentOnce && (frozen || current.time >= current.getClip().duration - 1e-3); },
+    update(dt) {
+      mixer?.update(dt);
+      if (current && freezeAt !== null && !frozen && current.time >= freezeAt) { current.paused = true; frozen = true; }
+    },
     setSpeed(k) { if (mixer) mixer.timeScale = k; },
   };
 }

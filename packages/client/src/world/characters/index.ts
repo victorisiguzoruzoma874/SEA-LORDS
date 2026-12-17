@@ -98,6 +98,8 @@ export interface Character {
    * the idle / walk / run poses only; null restores the in-place animation.
    */
   setLocomotion?(loco: Locomotion | null): void;
+  /** Optional: the speed (m/s) the body is moving over the ground, so a clip-driven model (the Paladin) keeps its feet in step. */
+  setGroundSpeed?(v: number): void;
   /** Optional head tracking: target yaw / pitch relative to the body (rad) and distance (m); null = look ahead. Clamped. */
   setLookTarget?(relYaw: number | null, relPitch?: number, distance?: number): void;
   /** Optional: gesture with the hands while talking (idle pose only). */

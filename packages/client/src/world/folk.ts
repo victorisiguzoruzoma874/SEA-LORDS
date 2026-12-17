@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import type { VillagerRole } from '@ahoy/shared';
 import { hashStr } from './mesher';
-import { loadWorldModels, worldModelNow, type ClipName, type WorldModelId, type WorldModelInstance } from './model-library';
+import { loadWorldModels, worldModelNow, type ClipInfo, type ClipName, type PlayOptions, type WorldModelId, type WorldModelInstance } from './model-library';
 
 /** What a figure is doing. Rigged models map it to a clip; static ones change how they sway. */
 export type FolkAct = 'idle' | 'walk' | 'run' | 'look' | 'attack';
@@ -18,6 +18,15 @@ export interface FolkFigure {
   readonly height: number;
   readonly rigged: boolean;
   setAct(act: FolkAct): void;
+  /** The clips the model carries (empty for a static one). */
+  readonly clips: readonly string[];
+  /** Play a named clip directly (a model with more than the five base ones: the Paladin). Ends whatever `setAct` was playing. */
+  playClip(name: ClipName, opts?: PlayOptions): void;
+  clipInfo(name: ClipName): ClipInfo | null;
+  /** A `once` clip has played through. */
+  clipFinished(): boolean;
+  /** Animation speed (1 = as authored; the default is 0.9..1.1 by seed so neighbours are out of step). */
+  setSpeed(k: number): void;
   /** `t` is any monotonic clock (seconds). */
   update(dt: number, t: number): void;
   dispose(): void;
@@ -37,7 +46,11 @@ export function createFolk(modelId: WorldModelId, seed = 0): FolkFigure | null {
   inst.update(seed * 4);
   inst.setSpeed(0.9 + 0.2 * seed);
   return {
-    modelId, root, height: inst.size.y, rigged,
+    modelId, root, height: inst.size.y, rigged, clips: inst.clips,
+    playClip(name, opts) { inst.play(name, opts?.fade, opts); },
+    clipInfo: (name) => inst.clipInfo(name),
+    clipFinished: () => inst.finished(),
+    setSpeed: (k) => inst.setSpeed(k),
     setAct(next) {
       if (next === act) return;
       act = next;
