@@ -356,12 +356,14 @@ export class SailingInput {
 
   fire(side: FireSide): void {
     if (!this.atSea() || this.swimmer() || !this.store.snapshot?.you) return;
+    if (this.store.snapshot.you.fight) return;   // on the enemy deck the cannons are not yours to fire
     if (this.onboard?.blocksFire()) return;
     this.net.send({ t: 'fire', side });
   }
 
   /** F: jump overboard when aboard; climb when swimming within reach of an enemy hull. On-board view: the prompt. */
   primaryAction(): void {
+    if (this.store.snapshot?.you?.fight) return;   // boarding fight: F is the on-foot attack (combat-input), never jump overboard / claim a station
     const ctx = this.context;
     if (ctx.aboard && this.onboard?.view === 'onboard') { this.onboard.press(true); return; }
     // One winner (spec §19): go ashore / climb aboard / any registered interactable beats the legacy jump and climb.

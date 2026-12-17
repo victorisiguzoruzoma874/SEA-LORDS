@@ -69,7 +69,7 @@ export interface CombatHooks {
   /** The last living enemy of an encounter died. */
   onEncounterCleared?(participants: string[], encounterId: string, flag: string | undefined): void;
 }
-interface Enemy { roam: { to: Vec2 | null; wait: number }; participants: Set<string>; id: string; def: EnemyDef; ai: EnemyAi; self: Defender; spawn: EnemySpawn; deadFor: number; lastAttacker: string | null; windupLeft: number; target: string | null }
+interface Enemy { roam: { to: Vec2 | null; wait: number }; participants: Set<string>; id: string; def: EnemyDef; ai: EnemyAi; self: Defender; spawn: EnemySpawn; deadFor: number; lastAttacker: string | null; windupLeft: number; target: string | null; /** Seconds left of a spawn hold: inert and unhittable (a boss entrance). */ hold?: number }
 
 const freshState = (w: WeaponDef): WeaponState => newWeaponState(w);
 const deny = (seq: number, reason: DenyReason): CombatResult => ({ t: 'combat_result', seq, ok: false, reason });
@@ -108,6 +108,17 @@ export class CombatSystem {
     const self = newDefender({ maxHp: def.hp, armor: def.armor, poise: def.poise, shielded: def.shielded, pos: ai.pos, heading: ai.heading });
     this.enemies.set(s.id, { roam: { to: null, wait: 1 + this.roamRng() * 3 }, participants: new Set(), id: s.id, def, ai, self, spawn: s, deadFor: 0, lastAttacker: null, windupLeft: 0, target: null });
   }
+  /** Remove every enemy whose id starts with `prefix`, now (no corpse, no loot, no respawn): an encounter that ended. */
+  despawn(prefix: string): void { for (const id of [...this.enemies.keys()]) if (id.startsWith(prefix)) this.enemies.delete(id); }
+  /** Enemies by id prefix: alive (hp > 0) and dead (corpses not yet cleared). */
+  count(prefix: string): { alive: number; dead: number } {
+    let alive = 0, dead = 0;
+    for (const [id, e] of this.enemies) if (id.startsWith(prefix)) { if (e.self.hp > 0) alive++; else dead++; }
+    return { alive, dead };
+  }
+  hpOf(id: string): { hp: number; maxHp: number } | null { const e = this.enemies.get(id); return e ? { hp: Math.max(0, e.self.hp), maxHp: e.def.hp } : null; }
+  /** Keep an enemy inert and unhittable for `sec` seconds (an entrance). */
+  hold(id: string, sec: number): void { const e = this.enemies.get(id); if (e) e.hold = Math.max(0, sec); }
   enemyCount(): number { return this.enemies.size; }
   enemy(id: string): Enemy | undefined { return this.enemies.get(id); }
   views(near?: Vec2, radius = COMBAT_SERVER.interestRadius): EnemyView[] {
@@ -224,7 +235,7 @@ export class CombatSystem {
   private meleeStrike(id: string, p: PlayerCombat, from: Vec2, aim: number, hit: HitInput): void {
     let struck = false;
     for (const e of this.enemies.values()) {
-      if (e.self.hp <= 0) continue;
+      if (e.self.hp <= 0 || e.hold) continue;
       if (!this.swingReaches(p.weapon, from, aim, e.ai.pos, e.def.bodyRadius ?? 0.4) || this.host.occluded(from, e.ai.pos)) continue;
       this.hitEnemy(id, e, hit, p.weapon); struck = true;
     }
@@ -233,7 +244,7 @@ export class CombatSystem {
     // Nothing in the cone: a target that is in reach but slipped sideways during the swing still takes it (the nearest one).
     let best: Enemy | null = null, bestD = Infinity;
     for (const e of this.enemies.values()) {
-      if (e.self.hp <= 0) continue;
+      if (e.self.hp <= 0 || e.hold) continue;
       const r = e.def.bodyRadius ?? 0.4, d = Math.hypot(e.ai.pos.x - from.x, e.ai.pos.z - from.z);
       if (d > p.weapon.reach + r + COMBAT_SERVER.meleeReachSlack || d >= bestD) continue;
       if (Math.abs(wrap(bearing(from, e.ai.pos) - aim)) > COMBAT_SERVER.meleeAssistArc || this.host.occluded(from, e.ai.pos)) continue;
@@ -275,6 +286,7 @@ export class CombatSystem {
       }
       return;
     }
+    if (e.hold) { e.hold = Math.max(0, e.hold - dt); if (e.hold <= 0) e.hold = undefined; return; }
     stepDefender(e.self, dt);
     // nearest valid target (alive, ashore, tolerates players vanishing: getCombatant may return null)
     let tgt: CombatantView | null = null, td = Infinity;
@@ -367,6 +379,7 @@ const wrap = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -
 // ───────── adapter onto the existing swimmer state (integration owner wires the call site) ─────────
 import type { World } from './world/world.js';
 import { presencePos } from './world/deck.js';
+import { fightDamage, fightStandable, fightView, fightingPlayers } from './world/boardfight.js';
 /** The slice of LandStore / LandProgress this system needs. */
 export interface LandLike {
   itemCount(playerId: string, item: ItemId): number;
@@ -399,12 +412,12 @@ export function worldCombatHost(world: World, land: LandLike, terrain: { standab
   const view = (id: string): CombatantView | null => {
     const sw = world.swimmers.get(id);
     if (sw) return { id, x: sw.state.x, z: sw.state.z, hp: sw.state.hp, maxHp: 30, alive: sw.state.phase !== 'dead' && sw.state.hp > 0 && sw.respawnIn <= 0, ashore: !!sw.ashore, stance: sw.ashore ? 'island' : 'water' };
-    return aboardView(world, id);
+    return fightView(world, id) ?? aboardView(world, id);   // on an enemy deck in a boarding fight (world/boardfight.ts), else aboard your own ship
   };
   return {
     getCombatant: view,
-    combatants: () => [...world.swimmers.keys()].map(view).filter((v): v is CombatantView => !!v),   // swimmers only: enemies never target the deck
-    damagePlayer: (id, amount) => { const sw = world.swimmers.get(id); if (sw && amount > 0) { sw.pendingDamage += amount; sw.lastHit = 'other'; } },
+    combatants: () => [...world.swimmers.keys(), ...fightingPlayers(world)].map(view).filter((v): v is CombatantView => !!v),   // swimmers, and players fighting on a boarded deck: enemies otherwise never target the deck
+    damagePlayer: (id, amount) => { if (fightDamage(world, id, amount)) return; const sw = world.swimmers.get(id); if (sw && amount > 0) { sw.pendingDamage += amount; sw.lastHit = 'other'; } },
     itemCount: (id, item) => land.itemCount(id, item),
     spendItem: (id, item, qty) => land.spend(id, [{ item, qty }]),
     // Ownership = the recorded tier, or the best `${family}_t${n}` weapon item the player holds (wreck loot grants items).
@@ -416,7 +429,7 @@ export function worldCombatHost(world: World, land: LandLike, terrain: { standab
     ownsFound: (id, w) => (land.progress(id).items?.[w] ?? 0) > 0,
     equipped: (id) => land.progress(id).equipped,
     setEquipped: (id, w) => { land.progress(id).equipped = w; },
-    occluded: terrain.occluded, standable: terrain.standable,
+    occluded: terrain.occluded, standable: (x, z) => terrain.standable(x, z) || fightStandable(world, x, z),
   };
 }
 

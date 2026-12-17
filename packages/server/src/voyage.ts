@@ -15,6 +15,7 @@ import {
 import { climb, disembark, jumpOverboard, reboard, setSprint, removeSwimmer, returnToShip, cancelReturn, setBoardAction, setDive, setSwim } from './world/swimmers.js';
 import { startHeist, stopHeist } from './world/heist.js';
 import { isSeizing } from './world/seize.js';
+import { fightDeckPos, isFighting } from './world/boardfight.js';
 import { GAMEPLAY } from './world/tuning.js';
 import { startHullRepair, type RepairDone } from './world/hull-repair.js';
 import { forgetBorrowed } from './world/crew-gunnery.js';
@@ -112,6 +113,14 @@ export function handleSeaMessage(game: Game, player: Player, msg: ClientMessage)
   }
   const w = game.world;
   const overboard = w.isOverboard(player.id);
+  // Boarding fight (world/boardfight.ts): you walk the ENEMY deck, so deck_pos is validated against it (never against your own ship).
+  if (isFighting(w, player.id)) {
+    if (msg.t === 'deck_pos') { if (player.deckLimiter.take(game.now())) fightDeckPos(w, player.id, msg.x, msg.z, msg.yaw); return true; }
+    if (!WHILE_SEIZING.has(msg.t)) {
+      if (!SILENT_WHEN_ASHORE.has(msg.t)) game.error(player, 'You are boarding the enemy ship: finish the fight');
+      return true;
+    }
+  }
   if (isSeizing(w, player.id) && !WHILE_SEIZING.has(msg.t)) {
     if (!SILENT_WHEN_ASHORE.has(msg.t)) game.error(player, 'Your boarding party is still taking the enemy ship');
     return true;

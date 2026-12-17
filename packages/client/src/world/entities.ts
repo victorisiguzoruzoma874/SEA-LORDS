@@ -28,6 +28,7 @@ import type { Character } from './characters';
 import { SwimmerLayer, type ShipRef } from './swimmers';
 import { SharkAttackLayer, type HullObstacle, type MarineHunters } from './shark-attack';
 import { SeizeLayer } from './seize-layer';
+import { BoardFightLayer, walkShipId } from './boardfight-layer';
 import { bracket } from '../state/snap-clock';
 import { HelmPredictor, modelTurnRate } from './helm-predict';
 
@@ -111,6 +112,10 @@ export class EntityManager implements EffectsLookup {
   private sharks: SharkAttackLayer;
   /** Perfect-centre SABOTAGE: boarding parties taking ships (ShipPublic.seize). */
   private seizes: SeizeLayer;
+  /** Ship-to-ship boarding fight: guards, raiders, your figure on the enemy deck (world/boardfight-layer.ts). */
+  private boardfights: BoardFightLayer;
+  /** The ship your body walks / is shown on this frame: the enemy while you fight on its deck, else your own ship. */
+  walkShipId: string | null = null;
   /** Mooring lines, fenders, gangplanks and lanterns for ships tied up at a pier (world/mooring.ts). */
   private mooring: MooringLayer;
   private balls: THREE.InstancedMesh;
@@ -158,6 +163,7 @@ export class EntityManager implements EffectsLookup {
     this.swimmers = new SwimmerLayer(scene, labels);
     this.sharks = new SharkAttackLayer();
     this.seizes = new SeizeLayer(scene);
+    this.boardfights = new BoardFightLayer(scene);
     this.mooring = new MooringLayer(scene);
   }
 
@@ -180,6 +186,7 @@ export class EntityManager implements EffectsLookup {
     const p = this.swimmers.pos(playerId);
     return p ? { x: p.x, z: p.z } : null;
   }
+  gunFired(shipId: string, side: 'port' | 'starboard' | 'bow'): void { this.ships.get(shipId)?.vis.fireGuns(side); }
   deckY(shipId: string): number | null {
     const e = this.ships.get(shipId);
     return e ? e.vis.body.position.y + e.vis.deckAt(0) : null;
@@ -194,8 +201,9 @@ export class EntityManager implements EffectsLookup {
 
   /** v4 Phase C: the own ship's visual + tilt split for the on-board camera / walker. */
   ownDeck(): { vis: ShipVisual; data: ShipPublic; heading: number; turnHeel: number; list: number } | null {
-    if (!this.ownShipId) return null;
-    const e = this.ships.get(this.ownShipId);
+    const id = this.walkShipId ?? this.ownShipId;
+    if (!id) return null;
+    const e = this.ships.get(id);
     if (!e || e.fade.dir < 0) return null;
     return { vis: e.vis, data: e.data, heading: e.pose.heading, turnHeel: e.turnHeel, list: e.list };
   }
@@ -203,14 +211,18 @@ export class EntityManager implements EffectsLookup {
   /** v4 Phase C: your own deck figure's current ship-local pose (null when not aboard / not built yet). */
   ownFigurePose(): ReturnType<DeckCrew['figurePose']> {
     if (!this.ownShipId || !this.myPlayerId) return null;
+    const id = this.walkShipId ?? this.ownShipId;
+    const fought = this.boardfights.ownPoseOn(id, (sid) => this.shipRef(sid));
+    if (fought) return { ...fought, slot: null };
     return this.ships.get(this.ownShipId)?.crew.figurePose(this.myPlayerId) ?? null;
   }
 
   /** Your own swimmer/walker figure (combat plays clips on it), or null when not shown. */
-  ownCharacter(): Character | null { return this.myPlayerId ? this.characterOf(this.myPlayerId) : null; }
+  ownCharacter(): Character | null { return this.boardfights.ownCharacter() ?? (this.myPlayerId ? this.characterOf(this.myPlayerId) : null); }
 
   /** Any human's figure: their swimmer/walker ashore, else their body on a ship's deck (combat clips play on it). */
   characterOf(playerId: string): Character | null {
+    if (playerId === this.myPlayerId) { const f = this.boardfights.ownCharacter(); if (f) return f; }
     const sw = this.swimmers.ownCharacter(playerId);
     if (sw) return sw;
     for (const e of this.ships.values()) { const c = e.crew.character(playerId); if (c) return c; }
@@ -238,6 +250,7 @@ export class EntityManager implements EffectsLookup {
     const a = prev ? this.alpha : 1;
     const pIdx = this.prevIdx.get(prev);
     this.ownShipId = latest.you?.shipId ?? null;
+    this.walkShipId = walkShipId(latest.you);
     this.helmLatency = (store.rttMs + store.clock.delayMs) / 1000;
     this.myPlayerId = store.playerId;
     const myFaction = store.profile?.faction ?? null;
@@ -272,6 +285,14 @@ export class EntityManager implements EffectsLookup {
       // Ships fading out still count: a taken prize sinks out of view with its fallen crew on deck.
       ship: (id) => { const e = this.ships.get(id); return e ? { vis: e.vis, x: e.pose.x, z: e.pose.z, heading: e.pose.heading } : null; },
       factionOf: (id) => this.ships.get(id)?.data.faction ?? null,
+    });
+    this.boardfights.update(snap.ships ?? [], {
+      t, dt, quality: FIXED_QUALITY, myPlayerId: this.myPlayerId, fight: latest.you?.fight ?? null, fx,
+      ship: (id) => this.shipRef(id),
+      factionOf: (id) => this.ships.get(id)?.data.faction ?? null,
+      drive: this.ownDrive,
+      homeFigure: () => { const p = this.ownShipId && this.myPlayerId ? this.ships.get(this.ownShipId)?.crew.figurePose(this.myPlayerId) : null; return p ? { x: p.x, y: p.y, z: p.z } : null; },
+      hidden: this.ownHidden,
     });
     this.fresh = false;
   }
@@ -483,7 +504,7 @@ export class EntityManager implements EffectsLookup {
     for (const [id, e] of this.ships) {
       this.driveWalkers(id, e, t, ownAboard && you!.shipId === id);
       // A ship being seized: the boarding fight (SeizeLayer) replaces its generated deck crew.
-      const shown = e.data.seize || this.seizes.active(id) ? 0 : allot.get(`s:${id}`) ?? 0;
+      const shown = e.data.seize || this.seizes.active(id) || this.boardfights.replaces(id) ? 0 : allot.get(`s:${id}`) ?? 0;
       e.crew.update({ t, dt, fade: e.fade.eased, shown, quality, talk: heard(e.pose.x, e.pose.z) });
     }
     for (const k of this.walkInterp.keys()) if (!this.walkSeen.has(k)) this.walkInterp.delete(k);
@@ -500,8 +521,9 @@ export class EntityManager implements EffectsLookup {
   private driveWalkers(shipId: string, e: ShipEntity, t: number, ownHere: boolean): void {
     const me = this.myPlayerId;
     if (ownHere && me) {
-      if (this.ownDrive) e.crew.drive(me, { ...this.ownDrive, exact: true });
-      e.crew.setHidden(this.ownHidden ? me : null);
+      const away = this.boardfights.hidesOwn(); // out on an enemy deck: the fighter stands in for this figure
+      if (this.ownDrive && !away) e.crew.drive(me, { ...this.ownDrive, exact: true });
+      e.crew.setHidden(this.ownHidden || away ? me : null);
     } else e.crew.setHidden(null);
     for (const c of e.data.crew ?? []) {
       if (!c.pos || (ownHere && c.id === me && this.ownDrive)) continue;
@@ -670,8 +692,10 @@ export class EntityManager implements EffectsLookup {
     this.swimmers.clear();
     this.sharks.clear();
     this.seizes.clear();
+    this.boardfights.clear();
     this.balls.count = 0;
     this.ownShipId = null;
+    this.walkShipId = null;
     this.helm.reset();
     this.labels.clear();
     this.fresh = true;

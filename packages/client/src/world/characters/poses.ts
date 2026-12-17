@@ -176,6 +176,7 @@ export const POSE_LOOP: Record<Pose, number> = {
   guard: 3, parry: 1, slash: 1, stab: 1, lunge: 1, stagger: 1, fall: 1,
   // One-shots driven with u = elapsed / duration: drawing and putting away a weapon, and the hop.
   draw: 1, sheathe: 1, jump: 1,
+  bayonetStab: 1, daggerStab: 1, hitReact: 1, reactLarge: 1, axeDown: 1, axeBackhand: 1, axeSpin: 1, axeKick: 1, axeLeap: 1, axeTaunt: 1, axeCombo: 1,
 };
 /** Frame (0..1) a held one-shot freezes at. */
 export const HOLD_U: Partial<Record<Pose, number>> = { fall: 0.55 };
@@ -1126,12 +1127,43 @@ function fall(P: PoseState, c: PoseCtx): void {
   P.armL.ik = false; P.armL.upper.set(0.3, 0, 0.1 + 1.1 * down); P.armL.elbow = -0.2; P.armL.hand.set(0, 0, 0);
 }
 
+/**
+ * One-shot poses that play ONE named motion-captured clip (the boarding-fight crews and their captain). The clip is stretched so that its blow (or the hit it reacts to)
+ * lands at the clip's own impact fraction of the shot: `clipImpactU(pose)` is what a caller divides the server's wind-up by to get the shot's duration.
+ * 'reactLarge' is the same motion as the stagger (axeReact: Standing React Large From Right.fbx), kept as its own name so a hit reaction can be asked for directly.
+ */
+export const CLIP_POSES: Readonly<Partial<Record<Pose, ClipId>>> = {
+  bayonetStab: 'bayonetStab', daggerStab: 'daggerStab', hitReact: 'hitReact', reactLarge: 'axeReact',
+  axeDown: 'axeDown', axeBackhand: 'axeBackhand', axeSpin: 'axeSpin', axeKick: 'axeKick', axeLeap: 'axeLeap', axeTaunt: 'axeTaunt', axeCombo: 'axeC1a',
+};
+/** Where in the shot (0..1) a clip pose lands its blow: the baked impact over the baked duration (a natural-speed telegraph). */
+export function clipImpactU(pose: Pose): number {
+  const id = CLIP_POSES[pose]; if (!id) return IMPACT_U.slash;
+  const c = CLIPS[id]; return Math.max(0.05, Math.min(0.9, (c.impact ?? c.duration * 0.4) / c.duration));
+}
+/** The clip a pose plays, and its natural length (s). */
+export const clipOfPose = (pose: Pose): { id: ClipId; duration: number; impact: number } | null => {
+  const id = CLIP_POSES[pose]; if (!id) return null;
+  const c = CLIPS[id]; return { id, duration: c.duration, impact: c.impact ?? c.duration * 0.4 };
+};
+const clipPose = (pose: Pose, fallback: PropId): ((P: PoseState, c: PoseCtx) => void) => (P, c) => {
+  const id = CLIP_POSES[pose]!, clip = CLIPS[id];
+  stand(P, c.d);
+  applyClip(P, c.d, id, oneShotTime(id, frac(c.T / POSE_LOOP[pose]), clipImpactU(pose)), { prop: clip.hasProp });
+  for (const [l] of P.legs) if (l.ik && l.target.y < Y.ankle) l.target.y = Y.ankle;   // a baked foot never sinks into the deck
+  weaponProp(P, c, fallback);
+  if (!clip.hasProp) aimDir(P.propDir, P.propUp, 0.45, 1.15);   // the weapon held across the body, as in the guard
+};
+
 export const POSES: Record<Pose, (P: PoseState, c: PoseCtx) => void> = {
   walk,
   idle, helm, cannons, repair, bail, fishing, trade, wave, tread, swim, swimFast, climb, board, work,
   run, attack, hurt, defeated, cheer, haul,
   guard: guardPose, parry, slash, stab, lunge, stagger, fall,
   draw, sheathe, jump,
+  bayonetStab: clipPose('bayonetStab', 'dagger'), daggerStab: clipPose('daggerStab', 'dagger'), hitReact: clipPose('hitReact', 'cutlass'), reactLarge: clipPose('reactLarge', 'cutlass'),
+  axeDown: clipPose('axeDown', 'cutlass'), axeBackhand: clipPose('axeBackhand', 'cutlass'), axeSpin: clipPose('axeSpin', 'cutlass'), axeKick: clipPose('axeKick', 'cutlass'),
+  axeLeap: clipPose('axeLeap', 'cutlass'), axeTaunt: clipPose('axeTaunt', 'cutlass'), axeCombo: clipPose('axeCombo', 'cutlass'),
 };
 
 /** Poses whose root y = 0 is the water surface (not the deck). */

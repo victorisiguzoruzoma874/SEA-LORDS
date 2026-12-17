@@ -31,3 +31,11 @@ describe('combatStance: when the weapon button may exist', () => {
     expect(combatStance(you('cannons', undefined))).toBe('post');
   });
 });
+
+describe('boarding fight stance', () => {
+  it('fights on the enemy deck during the live phases only', () => {
+    const base = { station: 'helm', swimmer: null, deck: null } as never;
+    for (const phase of ['fight', 'boss_intro', 'boss']) expect(combatStance({ ...(base as object), fight: { phase } } as never)).toBe('deck');
+    for (const phase of ['leap', 'down', 'victory']) expect(combatStance({ ...(base as object), fight: { phase } } as never)).not.toBe('deck');
+  });
+});

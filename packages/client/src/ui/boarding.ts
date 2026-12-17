@@ -1,7 +1,7 @@
 // Boarding panel (GDD §6.2, §15.5): shown while you are overboard — swimming, climbing or aboard an enemy ship.
 // Built once; every snapshot only updates text, widths and classes in place.
 import {
-  BOARDING, CARGO_KINDS, HUNGER, cargoUsed, npcName,
+  BOARD, BOARDING, CARGO_KINDS, HUNGER, cargoUsed, npcName,
   type BoardingAction, type CargoKind, type FactionId, type InspectResult,
 } from '@ahoy/shared';
 import type { Connection } from '../net/connection';
@@ -325,8 +325,10 @@ export class BoardingPanel {
     const age = Math.max(0, Math.round((snap.serverTime - atMs) / 1000));
     setText(this.inspAge, Number.isFinite(age) && age < 36000 ? (age < 2 ? 'just now' : `${age}s ago`) : '');
     const hullFrac = insp.maxHullHealth > 0 ? insp.hullHealth / insp.maxHullHealth : 0;
-    this.inspHull.set(hullFrac, `${fmtInt(insp.hullHealth)} / ${fmtInt(insp.maxHullHealth)}`);
-    this.inspHull.state('low', hullFrac < 0.35);
+    const hullText = `${fmtInt(insp.hullHealth)} / ${fmtInt(insp.maxHullHealth)}`;
+    if (ship?.isNpc) this.inspHull.setSections(hullFrac, hullText, BOARD.thresholdFrac);
+    else this.inspHull.set(hullFrac, hullText);
+    this.inspHull.state('low', hullFrac < 0.35 && !ship?.isNpc);
     this.inspWater.set(insp.waterLevel, `${Math.round(insp.waterLevel * 100)}%`);
     this.inspWater.state('danger', insp.waterLevel > 0.6);
     this.inspHunger.set(insp.hunger / HUNGER.max, `${Math.round(insp.hunger)}`);

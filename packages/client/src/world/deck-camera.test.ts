@@ -31,14 +31,14 @@ describe('DeckCameraRig', () => {
     expect(rig.firstPerson).toBe(false);
   });
 
-  it('at the skiff helm (stern right behind) uses the raised fallback instead of collapsing into the head', () => {
+  it('at the skiff helm (stern close behind) keeps the eye out of the head: an in-hull arm of at least PREFER_IN_HULL, or the raised fallback', () => {
     const lay = deckLayoutFor('light_skiff');
     const helm = lay.helm[0];
     const rig = new DeckCameraRig(null as unknown as HTMLElement, () => false);
     const f = frame('light_skiff', { x: helm.x, z: helm.z });
     rig.enter(0, f.length);
     settle(rig, f);
-    expect(rig.armLength).toBeGreaterThan(1.5);
+    expect(rig.armLength).toBeGreaterThan(1.2);   // (the bigger skiff leaves a little more room behind the helm than the old one: no fallback needed)
     expect(rig.firstPerson).toBe(false);
     // Outside the stern, but well clear of the deck / bulwark.
     expect(rig.position.y).toBeGreaterThan(f.feet.y + 1.0);

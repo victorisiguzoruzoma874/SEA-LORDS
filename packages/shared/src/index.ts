@@ -10,11 +10,13 @@ export * from './atmosphere.js';
 
 export * from './ship-designs.js';
 export * from './ship-models.js';
+export * from './ship-guns.js';
 
 export * from './deck/index.js';
 export * from './rules/shark.js';
 export * from './rules/heist.js';
 export * from './rules/seize.js';
+export * from './rules/boardfight.js';
 export * from './campaign.js';
 export * from './islands.js';
 export * from './settlements.js';

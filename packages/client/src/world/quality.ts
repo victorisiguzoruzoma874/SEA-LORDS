@@ -90,6 +90,14 @@ export function boostCeiling(presetRatio: number, deviceRatio: number, maxRatio:
   return Math.max(1, Math.min(presetRatio, Math.max(1, deviceRatio)) / base);
 }
 
+/**
+ * FIGHT MODE (ship-to-ship boarding fight, rules/boardfight.ts): a lean render profile for as long as you are boarding an enemy ship, so the fight
+ * plays smoothly on any machine. It trades resolution (pixel ratio capped at FIGHT_SCALE of the base), shadows, ocean mesh/detail, particle budgets,
+ * island/prop detail (the `quality` getter reports 'low') and sea life for frame rate; everything returns on its own when the fight ends.
+ */
+export const FIGHT_SCALE = 0.75;
+export const FIGHT_PRESET: Omit<QualityPreset, 'pixelRatio'> = { shadowSize: 0, oceanSegments: 48, oceanDetail: false, particles: 1200, glowParticles: 400, emitScale: 0.6, labelDist: 0.8, maxLabels: 24 };
+
 const SCALE_DOWN_FPS = 42;
 const SCALE_UP_FPS = 56;
 const WINDOW_SEC = 4;
@@ -141,12 +149,24 @@ export class QualityManager {
   // `store` is kept so callers stay unchanged; quality no longer comes from settings.
   constructor(_store?: Store) {}
 
-  get quality(): Quality { return FIXED_QUALITY; }
-  get preset(): QualityPreset { return this.presetValue; }
+  private fight = false;
+  private readonly fightPresetValue: QualityPreset = { ...presetFor('low', this.device), ...FIGHT_PRESET };
+  get quality(): Quality { return this.fight ? 'low' : FIXED_QUALITY; }
+  get preset(): QualityPreset { return this.fight ? this.fightPresetValue : this.presetValue; }
+  /** True while the lean boarding-fight profile is on. */
+  get fightMode(): boolean { return this.fight; }
+  /** Switch the lean profile on or off (cheap to call every frame: it only acts on a change). */
+  setFightMode(on: boolean): void {
+    if (on === this.fight) return;
+    this.fight = on;
+    for (const l of this.listeners) l(this.preset, this.quality);
+    for (const l of this.scaleListeners) l();
+    this.resetMeasure();
+  }
   /** Render-resolution multiplier in [MIN_SCALE, boostCeiling] applied on top of the capped pixel ratio: below 1 trims, above 1 is the headroom boost. */
   get resolutionScale(): number { return this.scale; }
   /** The renderer pixel ratio for this device right now (see pixelRatioFor). */
-  pixelRatio(deviceRatio: number): number { return pixelRatioFor(this.preset.pixelRatio, deviceRatio, this.scale, this.maxPixelRatio); }
+  pixelRatio(deviceRatio: number): number { return pixelRatioFor(this.preset.pixelRatio, deviceRatio, this.fight ? Math.min(this.scale, FIGHT_SCALE) : this.scale, this.maxPixelRatio); }
   /** 0 = the preset's shadow map; 1 = half the resolution per side, used only while the frame rate stays low at the lowest resolution scale. */
   get shadowTier(): number { return this.tier; }
   onShadowTier(fn: (tier: number) => void): void { this.tierListeners.push(fn); }

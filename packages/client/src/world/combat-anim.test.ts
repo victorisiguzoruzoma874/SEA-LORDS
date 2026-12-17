@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, WEAPONS, decodeAppearance, type HitEvent } from '@ahoy/shared';
-import { addHitFeedback, attackClip, enemyAttackClip, enemyLook, newFx, propFor, reactionClip, showHealthBar, stancePose, stepFx, timeScale } from './combat-anim';
+import { clipImpactU } from './characters/poses';
+import { addHitFeedback, attackClip, enemyAttackClip, enemyAttackClipFor, CREW_ACCENT, enemyLook, newFx, propFor, reactionClip, showHealthBar, stancePose, stepFx, timeScale } from './combat-anim';
 
 const hit = (o: Partial<HitEvent> = {}): HitEvent => ({ t: 'combat_hit', attackerId: 'a', targetId: 'b', targetKind: 'enemy', damage: 10, crit: false, blocked: false, parried: false, guardBroken: false, staggered: false, knockback: 0, killed: false, ...o });
 
@@ -67,5 +68,35 @@ describe('hit feedback', () => {
     const v = { id: 'x', archetype: 'raider', x: 0, z: 0, heading: 0, hp: 60, maxHp: 60, state: 'idle' } as const;
     expect(showHealthBar(v)).toBe(false); expect(showHealthBar({ ...v, hp: 30 })).toBe(true);
     expect(showHealthBar({ ...v, state: 'attack' })).toBe(true); expect(showHealthBar({ ...v, state: 'dead' })).toBe(false);
+  });
+});
+
+describe('boarding-fight crews', () => {
+  const want: Record<string, Record<string, string>> = {
+    boarder: { slash: 'slash', lunge: 'stab' }, boarder_stabber: { stab: 'bayonetStab', stab_double: 'daggerStab' }, boarder_brute: { overhead: 'axeDown', sweep: 'axeBackhand' },
+    ship_captain: { cleave: 'axeDown', combo: 'axeCombo', backhand: 'axeBackhand', spin: 'axeSpin', kick: 'axeKick', leap: 'axeLeap' },
+  };
+  it('every attack plays its own clip, stretched so the blow lands at the server strike', () => {
+    for (const [arch, m] of Object.entries(want)) for (const a of ENEMIES[arch]!.attacks) {
+      const c = enemyAttackClipFor(arch, a);
+      expect(c.pose, `${arch}.${a.id}`).toBe(m[a.id]);
+      const imp = c.pose === 'slash' ? 0.4 : c.pose === 'stab' ? 0.34 : clipImpactU(c.pose);
+      expect(c.sec * imp, `${arch}.${a.id}`).toBeCloseTo(Math.max(0.2, a.windupSec), 5);
+    }
+  });
+  it('other enemies keep enemyAttackClip', () => {
+    for (const e of Object.values(ENEMIES)) if (!want[e.id]) for (const a of e.attacks) expect(enemyAttackClipFor(e.id, a)).toEqual(enemyAttackClip(a));
+  });
+  it('boarding defenders flinch on any damage and reel when staggered; island enemies are unchanged', () => {
+    expect(reactionClip(hit(), true)?.pose).toBe('hitReact');
+    expect(reactionClip(hit({ staggered: true }), true)?.pose).toBe('reactLarge');
+    expect(reactionClip(hit({ guardBroken: true }), true)?.pose).toBe('reactLarge');
+    expect(reactionClip(hit({ killed: true }), true)).toMatchObject({ pose: 'fall', hold: true });
+    expect(reactionClip(hit({ damage: 0 }), true)).toBeNull();
+    expect(reactionClip(hit())).toBeNull(); expect(reactionClip(hit({ staggered: true }))?.pose).toBe('stagger');
+  });
+  it('the crew wears one accent, the others are hashed', () => {
+    const k = ENEMIES.boarder!.kit;
+    for (const id of ['bf:1', 'bf:2', 'bf:3']) expect(decodeAppearance(enemyLook(id, k, CREW_ACCENT)).accent).toBe(CREW_ACCENT);
   });
 });

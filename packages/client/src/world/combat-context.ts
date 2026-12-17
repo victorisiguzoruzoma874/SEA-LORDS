@@ -9,8 +9,11 @@ import type { YouState } from '@ahoy/shared';
 
 export type CombatStance = 'island' | 'deck' | 'helm' | 'post' | 'water' | 'none';
 
-export function combatStance(you: Pick<YouState, 'station' | 'swimmer' | 'deck'> | null | undefined): CombatStance {
+export function combatStance(you: (Pick<YouState, 'station' | 'swimmer' | 'deck'> & { fight?: YouState['fight'] }) | null | undefined): CombatStance {
   if (!you) return 'none';
+  // Boarding fight (rules/boardfight.ts): on the enemy deck you fight like walking your own deck.
+  const fp = you.fight?.phase;
+  if (fp === 'fight' || fp === 'boss_intro' || fp === 'boss') return 'deck';
   if (you.swimmer) return you.swimmer.ashore ? 'island' : 'water';
   const d = you.deck;
   // Older servers send no deck data: you hold your station.

@@ -176,6 +176,8 @@ export interface ShipPublic {
   alert?: 'calm' | 'alert' | 'fleeing';
   /** Perfect-centre SABOTAGE: this ship is being seized by a boarding party (rules/seize.ts). Absent otherwise. */
   seize?: SeizePublic;
+  /** Ship-to-ship BOARDING FIGHT (rules/boardfight.ts): this NPC ship was worn down to its boarding section and a player is fighting on its deck. Absent otherwise. */
+  boardFight?: import('./rules/boardfight.js').BoardFightPublic;
   /** Moored (or mooring) alongside an island pier (docking.ts): the island, the side of the pier and whether it has arrived. */
   docked?: { islandId: string; side: 1 | -1; moored: boolean };
 }

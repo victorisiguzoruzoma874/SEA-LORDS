@@ -29,7 +29,9 @@ export type Pose =
   | 'defeated'
   // Land combat (one-shot clips are driven with Character.play; guard also holds as a loop)
   | 'guard' | 'parry' | 'slash' | 'stab' | 'lunge' | 'stagger' | 'fall'
-  | 'draw' | 'sheathe' | 'jump';                                                                  // weapon out / away, the hop                                                     // knocked out, floating face-up (water pose like 'tread')
+  | 'draw' | 'sheathe' | 'jump'
+  // Boarding-fight crews and their captain: one-shot motion-captured clips by name (poses.ts CLIP_POSES). Played with Character.play(pose, sec) like a slash.
+  | 'bayonetStab' | 'daggerStab' | 'hitReact' | 'reactLarge' | 'axeDown' | 'axeBackhand' | 'axeSpin' | 'axeKick' | 'axeLeap' | 'axeTaunt' | 'axeCombo';                                                                  // weapon out / away, the hop                                                     // knocked out, floating face-up (water pose like 'tread')
 
 export type CombatProp = 'cutlass' | 'dagger' | 'pistol' | 'rustySword' | 'harpoon';
 

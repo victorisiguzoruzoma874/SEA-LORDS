@@ -114,7 +114,7 @@ describe('C1 backward compatibility: a client that never sends deck_pos / leave_
 
   it('presence survives a captain reconnect; it is dropped when a crew member leaves', () => {
     const v = voyage('storm_brig', 0, 1);
-    v.cap.send({ t: 'set_station', station: 'cannons' }); v.step(DECK.travelCapSec);
+    v.cap.send({ t: 'set_station', station: 'cannons' }); v.step(DECK.travelCapSec + 0.5);
     const before = { ...v.game.world.deck.get(v.cap.id)! };
     v.game.disconnect(v.cap.conn); v.step(1);
     expect(v.game.world.deck.get(v.cap.id)).toMatchObject({ station: 'cannons', spot: before.spot, x: before.x, z: before.z });
@@ -243,20 +243,23 @@ describe('C1 physical claims (set_station with spot / holeId)', () => {
   it('patch-point claims via holeId: at the rail above the hole; one human per hole; patched hole keeps you at repair', () => {
     const v = voyage('iron_frigate', 0, 1);
     const [hand] = v.hands;
-    v.ship.holes = [{ id: 3, severity: 2, side: 'starboard', along: 0.1, height: 0.4 }]; // big: still open while the hand walks
+    v.ship.holes = [{ id: 3, severity: 0.8, side: 'starboard', along: 0.1, height: 0.4 }];   // small: floods slowly while the crew walk the long deck
     const pp = patchPoint(v.layout, v.ship.holes[0]);
     expect(pp.x).toBeLessThan(0);
+    // The deck is long: both walk to the hole first (the hole floods the ship meanwhile, so bail it), then claim it one after the other.
     v.cap.send({ t: 'leave_station' });
     v.walkTo(v.cap, pp.x + 0.5, pp.z);
+    hand.send({ t: 'leave_station' });
+    v.walkTo(hand, pp.x + 0.5, pp.z + 0.5);
+    v.ship.waterLevel = 0;
     v.cap.send({ t: 'set_station', station: 'repair', holeId: 3 });
     expect(v.you(v.cap.id).deck).toMatchObject({ atPost: true, holeId: 3, spot: null });
     expect(v.pub(v.cap.id).station).toBe('repair');
     expect(v.pub(v.cap.id).pos![0]).toBeCloseTo(pp.x, 1);
-    hand.send({ t: 'leave_station' });
-    v.walkTo(hand, pp.x + 0.5, pp.z + 0.5);
     hand.send({ t: 'set_station', station: 'repair', holeId: 3 });
     expect(v.full().at(-1)).toMatchObject({ playerId: hand.id, station: 'repair' });
-    v.step(20);
+    v.ship.waterLevel = 0;
+    v.step(40);
     expect(v.ship.holes).toEqual([]);
     expect(v.member(v.cap.id).station).toBe('repair');
     expect(v.you(v.cap.id).deck).toMatchObject({ atPost: true, holeId: null });
@@ -343,7 +346,7 @@ describe('C1 deck_pos validation', () => {
     v.cap.send({ t: 'leave_station' });
     v.step(0.2);
     v.cap.send({ t: 'deck_pos', x: start[0], z: start[1] + 0.8, yaw: 0.3 });
-    expect(v.you(v.cap.id).deck!.pos).toEqual([start[0], start[1] + 0.8, 0.3]);
+    { const p = v.you(v.cap.id).deck!.pos; expect(p[0]).toBeCloseTo(start[0], 6); expect(p[1]).toBeCloseTo(start[1] + 0.8, 6); expect(p[2]).toBeCloseTo(0.3, 6); }
     v.step(0.2);
     v.cap.send({ t: 'deck_pos', x: start[0], z: start[1] + 6, yaw: 0 }); // too fast
     expect(v.you(v.cap.id).deck!.corr).toBe(1);

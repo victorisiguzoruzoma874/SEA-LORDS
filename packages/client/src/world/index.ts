@@ -247,7 +247,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
     sky.setShadowQuality(p.shadowSize);
     ocean.setQuality(p.oceanSegments, p.oceanDetail);
     islands.setQuality(quality.quality);
-    fish.setCount(80); // same fish on every quality level (fairness: quality never changes what is in the world)
+    fish.setCount(quality.fightMode ? 0 : 80); // same fish on every normal quality level (fairness); none while the lean boarding-fight profile is on
     fx.normal.setBudget(p.particles);
     fx.glow.setBudget(p.glowParticles);
     fx.emitScale = p.emitScale;
@@ -349,6 +349,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
     last = now;
     const t = (now - start) / 1000;
     quality.sample(raw);
+    quality.setFightMode(!!store.snapshot?.you?.fight); // lean render profile while you board an enemy ship (quality.ts FIGHT_PRESET)
 
     if (store.mode !== lastMode) {
       lastMode = store.mode;

@@ -159,6 +159,13 @@ export type GameEvent =
       cargo?: Partial<Record<CargoKind, number>>; gold?: number; prize?: import('./types.js').PrizeShip }
   /** Spec §3: a failed SABOTAGE attempt alerted this ship's crew. */
   | { e: 'heist_alert'; shipId: string; byPlayerId: string; x: number; z: number }
+  /** Boarding fight (rules/boardfight.ts): an NPC ship was worn down to its boarding section and `playerId` is boarding it. */
+  | { e: 'boardfight_start'; playerId: string; shipId: string; homeShipId: string }
+  /** The fight moved to a new phase (`wave` = the wave that just began, for 'fight'). */
+  | { e: 'boardfight_phase'; shipId: string; phase: import('./rules/boardfight.js').BoardPhase; wave: number; waves: number }
+  /** The boarding fight ended. ok: the captain fell and the ship was taken (see `prize`); !ok: `lost` = your ship was overrun (game over), else called off. */
+  | { e: 'boardfight_done'; playerId: string; shipId: string; homeShipId: string; ok: boolean; lost: boolean; shipClass: ShipClassId; name: string;
+      cargo?: Partial<Record<CargoKind, number>>; gold?: number; prize?: import('./types.js').PrizeShip }
   | { e: 'returned_aboard'; playerId: string; shipId: string }
   | { e: 'level_up'; playerId: string; skill: SkillId | null; level: number }
   /** v4 (spec §5.1): set_station / assign_npc refused or capped because every spot of that station is taken. `playerId` = who asked (the captain for assign_npc). */
@@ -228,6 +235,8 @@ export interface YouState {
     /** Spec §3: your running SABOTAGE attempt: the meter and the server's elapsed time when this snapshot was built. */
     heist?: { shipId: string; periodSec: number; zoneCenter: number; zoneWidth: number; phase0: number; elapsedMs: number; difficulty: string } | null;
   }) | null;
+  /** Boarding fight: you are on an enemy deck (absent otherwise). Walk it like your own deck; `shipId` is the enemy ship. */
+  fight?: import('./rules/boardfight.js').YouFight | null;
   /** Docking: the nearest island pier and whether you can moor (absent when none is near). */
   dock?: import('./docking.js').DockInfo | null;
   /** Docking: the village market you can trade with while moored (same shape as a merchant's public info). */

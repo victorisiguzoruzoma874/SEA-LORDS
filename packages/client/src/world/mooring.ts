@@ -56,7 +56,7 @@ export function planMooring(def: IslandDef, shipClass: ShipPublic['shipClass'], 
   const cleat = (z: number): Vec3 => ({ x: toward * hull.halfBeamAt(z) * 0.96, y: hull.deckAt(z) + 0.1, z });
   const fenders = [-0.3, 0, 0.3].map(f => ({ x: toward * hull.halfBeamAt(L * f) * 0.99, y: hull.deckAt(L * f) - 0.35, z: L * f }));
   const lv = (berth.landing.x - pier.x) * fx + (berth.landing.z - pier.z) * fz;
-  const zl = Math.max(-L * 0.3, Math.min(L * 0.3, lv - along));
+  const zl = Math.max(-L * 0.4, Math.min(L * 0.4, lv - along));   // a flagship is far longer than the pier, so its landing can be well off the hull centre
   return {
     posts: [post(bowZ), post(sternZ)],
     cleats: [cleat(bowZ), cleat(sternZ)],

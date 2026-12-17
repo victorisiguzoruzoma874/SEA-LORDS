@@ -1,7 +1,7 @@
 // Visual effects for game events (muzzle smoke, splashes, hits, sinkings, sparkles) and ambient
 // emitters (wakes, sinking bubbles, cannonball trails), all on top of two pooled particle systems.
 import * as THREE from 'three';
-import { SHIP_CLASSES, forwardVec, portVec, starboardVec, type GameEvent, type ShipClassId } from '@ahoy/shared';
+import { BOW_GUN_Z, GUN_MUZZLE_OUT, SHIP_CLASSES, forwardVec, gunDims, gunSlotT, halfWidth, portVec, starboardVec, type GameEvent, type ShipClassId } from '@ahoy/shared';
 import { ParticleSystem } from './particles';
 
 export interface ShipPose { x: number; z: number; heading: number; shipClass: ShipClassId }
@@ -14,6 +14,8 @@ export interface EffectsLookup {
   swimmerPos?(playerId: string): { x: number; z: number } | null;
   /** World-space deck height of a ship (for boarding effects). */
   deckY?(shipId: string): number | null;
+  /** The guns of a ship went off: its cannon models recoil. */
+  gunFired?(shipId: string, side: 'port' | 'starboard' | 'bow'): void;
 }
 
 const C = {
@@ -178,6 +180,7 @@ export class Effects {
   // ───────── Event effects ─────────
 
   cannonFired(shipId: string, side: 'port' | 'starboard' | 'bow', ex: number, ez: number): void {
+    this.lookup.gunFired?.(shipId, side);
     const pose = this.lookup.shipPose(shipId);
     const x = pose?.x ?? ex, z = pose?.z ?? ez;
     const h = pose?.heading ?? 0;
@@ -185,15 +188,20 @@ export class Effects {
     const f = forwardVec(h);
     const out = side === 'bow' ? f : side === 'port' ? portVec(h) : starboardVec(h);
     const guns = side === 'bow' ? cls.bowGuns : cls.gunsPerSide;
-    const y = 1 + cls.length * 0.03;
+    const y = 1.6 + cls.length * 0.03;
     for (let g = 0; g < guns; g++) {
       let px: number, pz: number;
+      // The flash and smoke start at the muzzle of the gun that fired (the same slots hull.ts / ships.ts mount the cannons on).
+      const gd = gunDims(cls.beam);
       if (side === 'bow') {
-        px = x + f.x * cls.length * 0.5; pz = z + f.z * cls.length * 0.5;
+        const lat = guns === 1 ? 0 : (g / (guns - 1) - 0.5) * cls.beam * 0.35, ahead = cls.length * BOW_GUN_Z + gd.len * 0.5;
+        const sx = starboardVec(h);
+        px = x + f.x * ahead - sx.x * lat; pz = z + f.z * ahead - sx.z * lat;
       } else {
-        const along = guns === 1 ? -0.05 : (g / (guns - 1) - 0.5) * cls.length * 0.5;
-        px = x + out.x * cls.beam * 0.55 + f.x * along;
-        pz = z + out.z * cls.beam * 0.55 + f.z * along;
+        const t = gunSlotT(g, guns);
+        const along = (t - 0.5) * cls.length, lateral = (cls.beam / 2) * halfWidth(t) + GUN_MUZZLE_OUT;
+        px = x + out.x * lateral + f.x * along;
+        pz = z + out.z * lateral + f.z * along;
       }
       this.glow.spawn({ x: px + out.x * 0.8, y, z: pz + out.z * 0.8, vx: out.x * 6, vz: out.z * 6, life: 0.16, size: 3.5, sizeEnd: 5, color: C.flash });
       for (let i = 0; i < 6; i++) {

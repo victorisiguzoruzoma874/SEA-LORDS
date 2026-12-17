@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { emptyCargo, type FactionId, type ShipPublic } from '../types.js';
+import { SHIP_CLASSES } from '../balance.js';
 import { applyBoardingAction, BOARDING, createBoarder, effectiveModifiersFromSabotage, stepBoarder, stepSabotage, withinBoardingReach, type BoardingAction, type BoardingTarget } from './boarding.js';
 const ship: ShipPublic = { id: 'enemy', name: 'Enemy', faction: 'ember_fleet', shipClass: 'light_skiff', x: 0, z: 0, heading: 0, speed: 0, hullHealth: 70, maxHullHealth: 100, waterLevel: 0, sail: 0, sinking: false, crewCount: 1, isNpc: false, sabotage: [], crew: [], holes: [], sailDamage: 0 };
 const target: BoardingTarget = { ship, cargo: { ...emptyCargo(), treasure: 10, fish: 2 }, hunger: 65 };
@@ -34,7 +35,7 @@ describe('boarding state machine', () => {
   });
   it('recognizes expanded rotated hull reach', () => {
     expect(withinBoardingReach({ x: 3, z: 0 }, ship)).toBe(true);
-    expect(withinBoardingReach({ x: 4, z: 0 }, ship)).toBe(false);
+    expect(withinBoardingReach({ x: SHIP_CLASSES.light_skiff.beam / 2 + BOARDING.reach + 0.5, z: 0 }, ship)).toBe(false);   // just past the hull's side reach
     expect(withinBoardingReach({ x: 6, z: 0 }, { ...ship, heading: Math.PI / 2 })).toBe(true);
     expect(withinBoardingReach({ x: 0, z: 0 }, { ...ship, sinking: true })).toBe(false);
   });

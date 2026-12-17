@@ -133,6 +133,7 @@ export class AxeCaptain implements Character {
   private drawn = false;
   private own = false;
   private fade = 1;
+  private tint: { color: number; glow: number } | null = null;
   private shot: OneShot | null = null;
   private chain = 0; private lastSwing = -99; private clock = 0;
   private baseId: AxeClipId = 'idle';
@@ -210,6 +211,14 @@ export class AxeCaptain implements Character {
         const id = AXE_CHAIN[this.chain % AXE_CHAIN.length]!; this.chain++; this.lastSwing = this.clock;
         this.shot = { ...base, cut: AXE_CUTS[id], clip: AXE_CUTS[id].clip }; break;
       }
+      // The named clips (the enemy captain of a boarding fight): his own clip for each, stretched so its blow lands at the cut's natural fraction of the shot.
+      case 'axeDown': case 'axeBackhand': case 'axeSpin': case 'axeKick': case 'axeLeap': case 'axeCombo': {
+        const k = ({ axeDown: 'downward', axeBackhand: 'backhand', axeSpin: 'spin', axeKick: 'kick', axeLeap: 'leap', axeCombo: 'c1a' } as const)[pose], cut = AXE_CUTS[k];
+        this.shot = { ...base, cut, clip: cut.clip, impactU: (cut.hit - cut.t0) / (cut.t1 - cut.t0) }; break;
+      }
+      case 'axeTaunt': this.shot = { ...base, cut: { clip: 'taunt', t0: 0, hit: 0.7, t1: 2.8 }, clip: 'taunt', impactU: 0.25 }; break;
+      case 'hitReact': case 'reactLarge': this.shot = { ...base, cut: { clip: 'react', t0: 0, hit: 0.2, t1: 1.7 }, clip: 'react', impactU: 0.12 }; break;
+      case 'bayonetStab': case 'daggerStab': this.shot = { ...base, cut: AXE_CUTS.kick, clip: 'kick', impactU: IMPACT_U.stab }; break;
       case 'stab': this.shot = { ...base, cut: AXE_CUTS.kick, clip: 'kick', impactU: IMPACT_U.stab }; break;
       case 'lunge': this.shot = { ...base, cut: AXE_CUTS.leap, clip: 'leap', impactU: IMPACT_U.lunge }; break;
       case 'parry': this.shot = { ...base, cut: { clip: 'blockReact', t0: 0, hit: 0.15, t1: 1.3 }, clip: 'blockReact' }; break;
@@ -226,6 +235,12 @@ export class AxeCaptain implements Character {
   setLookTarget(relYaw: number | null, relPitch?: number, distance?: number): void { this.inner.setLookTarget?.(relYaw, relPitch, distance); }
   setTalking(on: boolean): void { this.inner.setTalking?.(on); }
   setOwn(own: boolean): void { this.inner.setOwn(own); if (own !== this.own) { this.own = own; this.restyle(); } }
+  /** A colour wash over the model (multiplied into its materials) and an optional emissive glow, e.g. an enemy captain's dark-red coat. null = the model as made. */
+  setTint(color: number | null, glow = 0): void {
+    const next = color === null ? null : { color, glow };
+    if (next?.color === this.tint?.color && next?.glow === this.tint?.glow) return;
+    this.tint = next; this.restyle();
+  }
   setFade(alpha: number): void { this.inner.setFade(alpha); const a = Math.max(0, Math.min(1, alpha)); if (a !== this.fade) { this.fade = a; this.restyle(); } }
 
   /** What the figure is doing right now (tests and debugging). */
@@ -245,7 +260,7 @@ export class AxeCaptain implements Character {
 
   private axeShouldBeInHand(): boolean {
     if (this.drawing) return this.drawing.kind === 'draw' ? this.drawing.t >= this.drawing.grab : this.drawing.t < this.drawing.grab;
-    const s = this.shot; if (s && s.pose !== 'jump' && ['slash', 'attack', 'stab', 'lunge'].includes(s.pose)) return true;
+    const s = this.shot; if (s && s.pose !== 'jump' && ['slash', 'attack', 'stab', 'lunge', 'axeDown', 'axeBackhand', 'axeSpin', 'axeKick', 'axeLeap', 'axeCombo', 'axeTaunt', 'bayonetStab', 'daggerStab'].includes(s.pose)) return true;
     return this.drawn;
   }
   private seatAxeNow(): void { const rig = this.rig; if (!rig) return; const h = this.axeShouldBeInHand(); if (h !== this.axeInHand || !rig.axe?.parent) { this.axeInHand = h; rig.seatAxe(h); } }
@@ -337,7 +352,7 @@ export class AxeCaptain implements Character {
   /** Gold rim for the local player's own figure, and opacity while fading: the model's materials are shared, so a styled figure gets its own. */
   private restyle(): void {
     const rig = this.rig; if (!rig) return;
-    const styled = this.own || this.fade < 1;
+    const styled = this.own || this.fade < 1 || !!this.tint;
     rig.scene.visible = this.fade > 0.01;
     for (const [mesh, orig] of this.shared) {
       if (!styled) { mesh.material = orig; continue; }
@@ -347,6 +362,8 @@ export class AxeCaptain implements Character {
         if (!c) { c = m.clone(); this.mine.set(m, c); }
         c.transparent = this.fade < 1 || m.alphaTest > 0 || m.transparent; c.opacity = this.fade; c.depthWrite = this.fade > 0.5;
         c.emissive.set(this.own ? '#20160a' : '#000000'); c.emissiveIntensity = 1;
+        c.color.copy(m.color);
+        if (this.tint) { c.color.multiply(TINT_C.set(this.tint.color)); if (this.tint.glow > 0) { c.emissive.set(this.tint.color); c.emissiveIntensity = this.tint.glow; } }
         return c;
       };
       mesh.material = Array.isArray(orig) ? orig.map(one) : one(orig);
@@ -364,4 +381,5 @@ export class AxeCaptain implements Character {
   }
 }
 
+const TINT_C = new THREE.Color();
 const clamp = (v: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, v));

@@ -35,7 +35,7 @@ export const isFoundWeapon = (id: string): id is FoundWeaponId => (FOUND_WEAPONS
 /** Equipment slot family: the forgeable families plus 'sword' (the Old Rusty Sword). */
 export type WeaponSlotFamily = WeaponFamily | 'sword' | 'fists';
 
-export const ENEMY_ARCHETYPES = ['scavenger', 'raider', 'stalker', 'brute', 'sentinel', 'beast', 'elite', 'snake', 'boar', 'wraith', 'croc', 'croc_brute', 'chimp', 'gorilla', 'silverback', 'wolf_lesser', 'wolf', 'wolf_boss', 'tiger'] as const;
+export const ENEMY_ARCHETYPES = ['scavenger', 'raider', 'stalker', 'brute', 'sentinel', 'beast', 'elite', 'snake', 'boar', 'wraith', 'croc', 'croc_brute', 'chimp', 'gorilla', 'silverback', 'wolf_lesser', 'wolf', 'wolf_boss', 'tiger', 'boarder', 'boarder_stabber', 'boarder_brute', 'ship_captain'] as const;
 
 export type ItemCategory = 'weapon' | 'ammo' | 'food' | 'utility' | 'material' | 'creature_drop'
   | 'quest' | 'key_relic' | 'treasure' | 'blueprint';

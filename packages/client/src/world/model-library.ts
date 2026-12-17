@@ -51,6 +51,9 @@ export const WORLD_MODELS = {
   orc_warchief: { path: K + 'orc_warchief.glb', size: 2.8 },
   guardian_angel: { path: K + 'guardian_angel.glb', size: 3.6 },
   orc_brute: { path: K + 'orc_brute.glb', size: 2.7 },
+  // Static people: the old man with a staff walks the villages (folk.ts), the raider is the Raider enemy's body (folk-enemy.ts).
+  medieval_peasant: { path: K + 'medieval_peasant.glb', size: 2.0 },
+  raider_human: { path: K + 'raider_human.glb', size: 2.15 },
   varkhen: { path: K + 'varkhen.glb', size: 3.0 },
   // Animals (shared fauna.ts species of the same names).
   wolf: { path: A + 'wolf.glb', size: 1.5, fit: 'length', rigged: true },
@@ -71,7 +74,7 @@ export const WORLD_MODEL_IDS = Object.keys(WORLD_MODELS) as WorldModelId[];
 
 /** Facing corrections measured in the model viewer (?models=1): the file's front → +Z. */
 const YAW: Partial<Record<WorldModelId, number>> = {};
-const BRIGHTER: ReadonlySet<string> = new Set(['crimson_pirate', 'dwarf_runesmith', 'goblin_scavenger', 'bounty_hunter', 'harbour_cutthroat', 'crimson_warlord', 'minotaur', 'mercenary_captain', 'sellsword', 'varkhen', 'guardian_angel']);
+const BRIGHTER: ReadonlySet<string> = new Set(['crimson_pirate', 'dwarf_runesmith', 'goblin_scavenger', 'bounty_hunter', 'harbour_cutthroat', 'crimson_warlord', 'minotaur', 'mercenary_captain', 'sellsword', 'varkhen', 'guardian_angel', 'medieval_peasant', 'raider_human']);
 export function worldModelDef(id: WorldModelId): WorldModelDef { return { yaw: YAW[id] ?? 0, gain: BRIGHTER.has(id) ? 1.7 : 1, ...WORLD_MODELS[id] }; }
 
 export type ClipName = 'Idle' | 'Walk' | 'Run' | 'Attack' | 'LookAround' | 'WalkLook';

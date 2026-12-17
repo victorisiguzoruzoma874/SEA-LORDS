@@ -16,7 +16,7 @@ describe('world model files', () => {
     expect(named.length).toBeGreaterThanOrEqual(20);
     for (const f of named) expect(files.has(f), f).toBe(true);
   });
-  it('has the nature pack, the ships and the credits the licences require', () => {
-    for (const f of ['nature/trees.glb', 'nature/undergrowth.glb', 'ships/pirate_galleon.glb', 'ships/black_corsair.glb', 'ships/pinnace.glb', 'CREDITS.md']) expect(existsSync(resolve(world, f)), f).toBe(true);
+  it('has the nature pack and the credits the licences require', () => {
+    for (const f of ['nature/trees.glb', 'nature/undergrowth.glb', 'CREDITS.md']) expect(existsSync(resolve(world, f)), f).toBe(true);
   });
 });

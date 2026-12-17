@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import type { EnemyView } from '@ahoy/shared';
-import { EnemyViews, poseForState } from './enemies-view';
+import { EnemyViews, poseForState, setEnemyGroundOverride, CAPTAIN_ENTRANCE_SEC } from './enemies-view';
 
 const view = (id: string, o: Partial<EnemyView> = {}): EnemyView => ({ id, archetype: 'raider', x: 3, z: 4, heading: 0, hp: 60, maxHp: 60, state: 'idle', ...o });
 
@@ -88,5 +88,56 @@ describe('EnemyViews hit feedback', () => {
   });
   it('wraiths bleed pale ectoplasm, snakes green sap', () => {
     for (const arch of ['wraith', 'snake'] as const) { const v = new EnemyViews('low'); v.sync([view('w', { archetype: arch })]); v.update(0.016, 0); v.onEvent(hit('w')); expect(live(v)).toBe(true); v.dispose(); }
+  });
+});
+
+describe('EnemyViews boarding fight', () => {
+  const settle = (v: EnemyViews, sec: number, t0 = 0) => { for (let i = 0; i < sec * 60; i++) v.update(1 / 60, t0 + i / 60); };
+  const hit = (target: string, o: Record<string, unknown> = {}) => ({ t: 'combat_hit' as const, attackerId: 'p', targetId: target, targetKind: 'enemy' as const, damage: 9, crit: false, blocked: false, parried: false, guardBroken: false, staggered: false, knockback: 0, killed: false, ...o });
+  it('the deck override applies to bf: ids only, and null falls back to the terrain', () => {
+    const v = new EnemyViews('low', () => 0);
+    setEnemyGroundOverride((_x, _z, id) => (id === 'bf:2' ? null : 5));
+    try {
+      v.sync([view('bf:1', { archetype: 'boarder' }), view('bf:2', { archetype: 'boarder' }), view('w1')]); settle(v, 3);
+      const y = (id: string) => v.position(id)!.y;   // the head: terrain 0 under w1 and bf:2, the deck at 5 under bf:1
+      expect(y('bf:1')).toBeGreaterThan(y('bf:2') + 4); expect(y('w1')).toBeCloseTo(y('bf:2'), 1);
+    } finally { setEnemyGroundOverride(null); v.dispose(); }
+    const w = new EnemyViews('low', () => 0); w.sync([view('bf:3', { archetype: 'boarder' })]); settle(w, 1);
+    expect(w.position('bf:3')!.y).toBeLessThan(3); w.dispose();
+  });
+  it('a boarder telegraph plays its clip; a stabber plays the bayonet stab', () => {
+    const v = new EnemyViews('low'); v.sync([view('bf:a', { archetype: 'boarder_stabber', state: 'approach' })]); settle(v, 0.1);
+    v.onEvent({ t: 'combat_telegraph', enemyId: 'bf:a', attackId: 'stab', kind: 'melee', windupSec: 0.4, reach: 1.7, halfArc: 0.6 });
+    expect(v.playingOf('bf:a')).toBe('bayonetStab'); v.dispose();
+  });
+  it('boarding enemies flinch on a hit and reel on a stagger; island enemies do not flinch', () => {
+    const v = new EnemyViews('low'); v.sync([view('bf:a', { archetype: 'boarder', state: 'approach' }), view('isl', { state: 'approach' })]); settle(v, 0.1);
+    v.onEvent(hit('bf:a')); expect(v.playingOf('bf:a')).toBe('hitReact');
+    v.onEvent(hit('bf:a', { staggered: true })); expect(v.playingOf('bf:a')).toBe('reactLarge');
+    v.onEvent(hit('isl')); expect(v.playingOf('isl')).toBeNull();
+    v.dispose();
+  });
+  it('a defender winding up is not interrupted by a scratch', () => {
+    const v = new EnemyViews('low'); v.sync([view('bf:a', { archetype: 'boarder', state: 'attack', windup: 0.3 })]); settle(v, 0.1);
+    v.onEvent({ t: 'combat_telegraph', enemyId: 'bf:a', attackId: 'slash', kind: 'melee', windupSec: 0.5, reach: 1.9, halfArc: 0.6 });
+    v.onEvent(hit('bf:a')); expect(v.playingOf('bf:a')).toBe('slash'); v.dispose();
+  });
+  it('the dead fall, stay down and never swing again', () => {
+    const v = new EnemyViews('low'); v.sync([view('bf:a', { archetype: 'boarder_brute', state: 'approach' })]); settle(v, 0.1);
+    v.sync([view('bf:a', { archetype: 'boarder_brute', state: 'dead', hp: 0 })]); expect(v.playingOf('bf:a')).toBe('fall');
+    v.onEvent({ t: 'combat_telegraph', enemyId: 'bf:a', attackId: 'overhead', kind: 'melee', windupSec: 1.1, reach: 2.5, halfArc: 0.9 });
+    v.onEvent(hit('bf:a')); settle(v, 2); expect(v.playingOf('bf:a')).toBe('fall'); v.dispose();
+  });
+  it('the captain is bigger than a sailor, taunts through his entrance, then fights; his attacks map to his clips', () => {
+    const v = new EnemyViews('low');
+    v.sync([view('bf:c', { archetype: 'ship_captain', state: 'idle' }), view('bf:s', { archetype: 'boarder' })]); settle(v, 0.1);
+    expect(v.playingOf('bf:c')).toBe('axeTaunt');
+    expect(v.position('bf:c')!.y).toBeGreaterThan(v.position('bf:s')!.y * 1.1);
+    expect(v.group.getObjectByName('boss-ring')).toBeTruthy();
+    settle(v, CAPTAIN_ENTRANCE_SEC + 0.5, 0.1);
+    v.sync([view('bf:c', { archetype: 'ship_captain', state: 'approach' })]); settle(v, 0.2, 4);
+    v.onEvent({ t: 'combat_telegraph', enemyId: 'bf:c', attackId: 'spin', kind: 'melee', windupSec: 0.9, reach: 3.3, halfArc: 3.14 });
+    expect(v.playingOf('bf:c')).toBe('axeSpin');
+    v.dispose();
   });
 });

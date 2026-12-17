@@ -7,6 +7,7 @@ import {
   anchoragePos, activeChampionStep, countPrize, championSpot, voyageNpcPosition, stepByChampion, castCheck, rollCatch, spotById, VOYAGE_BAIT, bindOf, bindPointById, bindIslandAt, withBind, restPointById, voyageDay, withRest, withReadyDay, timerDue, VOYAGE_QUEST, VOYAGE_HULL_READY_FLAG, canPassStormWall, barrierPush, diveGateReason, stormWall, stormWallPush, STORM_WALL_NOTICE,
 } from '@ahoy/shared';
 import type { Game, Player } from './game.js';
+import { setFightHost } from './world/boardfight.js';
 import { CombatSystem, canFight, islandTerrain, worldCombatHost } from './combat.js';
 import { QuestService } from './quests.js';
 import { IslandRuntime } from './islands-mod/runtime.js';
@@ -51,6 +52,7 @@ export class IslandMod {
       zones: [{ id: VOYAGE_ZONE.anchorage, x: anchorage.x, z: anchorage.z, radius: anchorage.radius }],
     });
     this.combat = new CombatSystem(worldCombatHost(game.world, game.land));
+    setFightHost(game.world, { spawn: e => this.combat.spawn(e), despawn: p => this.combat.despawn(p), count: p => this.combat.count(p), hpOf: id => this.combat.hpOf(id), hold: (id, sec) => this.combat.hold(id, sec) });
     const w = game.world;
     this.runtime = new IslandRuntime({
       ashore: () => [...w.swimmers].filter(([, sw]) => sw.ashore && sw.state.phase !== 'dead').map(([id, sw]) => ({ id, x: sw.state.x, z: sw.state.z })),

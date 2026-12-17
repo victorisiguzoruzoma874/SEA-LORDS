@@ -4,13 +4,15 @@ import { SHIP_DESIGNS, isShipDesign, shipDesign, shipModel, shipModelScale, type
 // Models are built facing +Z so `root.rotation.y = heading` points them forward (see types.ts convention).
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { FACTIONS, SHIP_CLASSES, hullFreeboard, type FactionId, type ShipClassId } from '@ahoy/shared';
+import { BOW_GUN_Z, FACTIONS, SHIP_CLASSES, gunBreechX, gunDims, gunSlotT, GUN_MUZZLE_OUT, hullFreeboard, type FactionId, type ShipClassId } from '@ahoy/shared';
 import { PALETTE } from './palette';
 import { additiveSprite, glowTexture, surfaceMaps, surfaceUVs, woodMaterial } from './textures';
 import { waveHeight } from './waves';
 import { MaterialFader } from './fade';
 import { buildDeckLayout, type CastleBox, type DeckLayout, type HullInfo } from './deck';
 import { loadShipModel, shipModelNow, type ShipModelInstance } from './ship-models';
+import { CannonBattery, cannonNow, loadCannon, type CannonTemplate } from './ship-cannons';
+import { gunMounts, type GunMount } from './ship-cannon-plan';
 import type { HullDamageHost } from './hull-damage';
 
 // ───────── Hull configs ─────────
@@ -56,7 +58,7 @@ function classConfig(c: ShipClassId, design?: ShipDesignId): HullConfig {
 }
 
 /** Merchants: fat-bellied trader, distinct from every player class. */
-const MERCHANT_CONFIG: HullConfig = { length: 22, beam: 8, masts: 2, tiers: 1, guns: 2, bowGuns: 1, bowsprit: true, castle: true, crew: 3, fishers: 0 };
+const MERCHANT_CONFIG: HullConfig = { length: 35, beam: 12.8, masts: 2, tiers: 1, guns: 2, bowGuns: 1, bowsprit: true, castle: true, crew: 3, fishers: 0 };
 
 // ───────── Geometry ─────────
 
@@ -87,6 +89,8 @@ interface ShipGeometry {
   steps: THREE.BufferGeometry | null;
   helm: HelmPoint;
   layout: DeckLayout;
+  /** Where every cannon stands (ship-cannon-plan.ts). */
+  mounts: GunMount[];
 }
 
 /** Ship-local helm wheel placement: wheel center (x = 0) and radius. */
@@ -409,41 +413,42 @@ function buildShipGeometry(cfg: HullConfig): ShipGeometry {
   const bowInfo: HullInfo['bowGuns'] = [];
   if (cfg.guns > 0 || cfg.bowGuns > 0) {
     const parts: THREE.BufferGeometry[] = [];
-    const gr = 0.19 + B * 0.018;
-    const gl = 0.9 + B * 0.06;
+    const { len: gl, r: gr } = gunDims(B);
+    const br = gr * 0.4;   // barrel radius (the footprint radius `gr` covers the whole carriage)
     for (let i = 0; i < cfg.guns; i++) {
-      const t = cfg.guns === 1 ? 0.45 : 0.22 + (i / (cfg.guns - 1)) * 0.5;
+      const t = gunSlotT(i, cfg.guns);
       const z = -L / 2 + t * L;
       const w = (B / 2) * halfWidth(t);
-      const y = deckY(t) + gr * 0.6;
-      gunInfo.push({ z, inboard: w - 0.3, r: gr });
+      const y = deckY(t) + br * 1.2;
+      const inboard = gunBreechX(w, gl);
+      gunInfo.push({ z, inboard, r: gr });
       for (const side of [1, -1]) {
-        // Raised trunnion mount and muzzle collar make each battery readable from the sailing camera.
-        const mount = new THREE.BoxGeometry(0.52, 0.28, gr * 2.4);
-        mount.translate(side * (w - 0.3), y - gr, z);
+        // Fallback gun (shown until the cannon model loads, or if it cannot): a carriage block, two wheels, a barrel and a muzzle collar.
+        const mount = new THREE.BoxGeometry(gl * 0.7, 0.3, gr * 1.5);
+        mount.translate(side * (inboard + gl * 0.45), y - br * 1.4, z);
         carriageParts.push(mount);
-        for (const dz of [-gr * 0.9, gr * 0.9]) {
-          const wheel = new THREE.CylinderGeometry(gr * 0.55, gr * 0.55, 0.12, 8);
+        for (const dz of [-gr * 0.7, gr * 0.7]) {
+          const wheel = new THREE.CylinderGeometry(br * 1.1, br * 1.1, 0.14, 8);
           wheel.rotateZ(Math.PI / 2);
-          wheel.translate(side * (w - 0.3), y - gr * 1.15, z + dz);
+          wheel.translate(side * (inboard + gl * 0.45), y - br * 1.55, z + dz);
           carriageParts.push(wheel);
         }
-        const collar = new THREE.TorusGeometry(gr * 0.86, gr * 0.18, 6, 12);
+        const collar = new THREE.TorusGeometry(br * 1.1, br * 0.25, 6, 12);
         collar.rotateY(Math.PI / 2);
-        collar.translate(side * (w + gl * 0.5), y, z);
+        collar.translate(side * (w + GUN_MUZZLE_OUT - 0.05), y, z);
         parts.push(collar);
-        parts.push(cylinderBetween(new THREE.Vector3(side * (w - 0.3), y, z), new THREE.Vector3(side * (w + gl * 0.5), y, z), gr, gr * 0.85, 12));
+        parts.push(cylinderBetween(new THREE.Vector3(side * inboard, y, z), new THREE.Vector3(side * (w + GUN_MUZZLE_OUT), y, z), br * 1.15, br, 12));
       }
     }
     for (let i = 0; i < cfg.bowGuns; i++) {
       const x = cfg.bowGuns === 1 ? 0 : (i / (cfg.bowGuns - 1) - 0.5) * B * 0.35;
-      const y = deckY(0.9) + 0.15;
-      const z = L * 0.36;
-      const mount = new THREE.BoxGeometry(gr * 2.4, 0.25, gl * 0.75);
-      mount.translate(x, y - gr, z);
+      const y = deckY(0.9) + br * 1.2;
+      const z = L * BOW_GUN_Z;
+      const mount = new THREE.BoxGeometry(gr * 1.5, 0.3, gl * 0.7);
+      mount.translate(x, y - br * 1.4, z);
       carriageParts.push(mount);
-      bowInfo.push({ x, z0: z - gl * 0.5, z1: z + gl * 0.6, r: gr });
-      parts.push(cylinderBetween(new THREE.Vector3(x, y, z - gl * 0.5), new THREE.Vector3(x, y, z + gl * 0.6), gr, gr * 0.85, 12));
+      bowInfo.push({ x, z0: z - gl * 0.5, z1: z + gl * 0.5, r: gr });
+      parts.push(cylinderBetween(new THREE.Vector3(x, y, z - gl * 0.5), new THREE.Vector3(x, y, z + gl * 0.5), br * 1.15, br, 12));
     }
     carriages = carriageParts.length ? mergeGeometries(carriageParts.map(p => p.toNonIndexed())) : null;
     carriageParts.forEach(p => p.dispose());
@@ -478,6 +483,7 @@ function buildShipGeometry(cfg: HullConfig): ShipGeometry {
 
   return {
     cfg, hull, spars: sparGeo, rigging: ropeGeo, fittings: structure.wood, windows: structure.windows, guns, carriages, sails, jib, flagGeo, flagPos, freeboard, draft, mastTop, mainSail, masts, wheel, wheelPost, steps, helm, layout: deckLayout,
+    mounts: gunMounts({ guns: gunInfo, bowGuns: bowInfo, beam: B }, deckAt),
   };
 }
 
@@ -730,6 +736,10 @@ export class ShipVisual {
   private modelTatter: Map<THREE.Material, THREE.Material> | null = null;
   /** Crew layer lift (deck-local y) so figures stand on the model's deck instead of the procedural one. */
   private deckLift = 0;
+  /** The cannon model's guns, one InstancedMesh (ship-cannons.ts): shown instead of the procedural guns once the model is ready. */
+  private battery: CannonBattery | null = null;
+  private mounts: GunMount[] = [];
+  private gunMeshes: THREE.Object3D[] = [];
   private damageHostValue: HullDamageHost = this;
   private disposed = false;
 
@@ -749,8 +759,9 @@ export class ShipVisual {
     this.body.add(new THREE.Mesh(g.rigging, ropeMaterial));
     this.body.add(new THREE.Mesh(g.fittings, m.spar));
     if (g.windows) this.body.add(new THREE.Mesh(g.windows, cabinGlass));
-    if (g.guns) this.body.add(new THREE.Mesh(g.guns, m.metal));
-    if (g.carriages) this.body.add(new THREE.Mesh(g.carriages, m.spar));
+    if (g.guns) { const mesh = new THREE.Mesh(g.guns, m.metal); this.gunMeshes.push(mesh); this.body.add(mesh); }
+    if (g.carriages) { const mesh = new THREE.Mesh(g.carriages, m.spar); this.gunMeshes.push(mesh); this.body.add(mesh); }
+    this.mounts = g.mounts;
     for (const s of g.sails) {
       const mesh = new THREE.Mesh(s.geo, m.sail);
       mesh.position.set(s.x, s.y, s.z);
@@ -786,7 +797,27 @@ export class ShipVisual {
         if (inst) this.attachModel(inst, modelDef);
       });
     }
+
+    if (this.mounts.length) {
+      const tpl = cannonNow();
+      if (tpl) this.attachCannons(tpl);
+      else if (tpl === undefined) void loadCannon().then((t) => { if (!this.disposed && t) this.attachCannons(t); });
+    }
   }
+
+  /** Swap the procedural guns for the cannon model's guns (one instanced draw call for the whole battery). */
+  private attachCannons(tpl: CannonTemplate): void {
+    if (this.battery) return;
+    this.battery = new CannonBattery(tpl, this.mounts);
+    this.battery.mesh.position.y = this.deckLift;
+    for (const o of this.gunMeshes) o.visible = false;
+    this.body.add(this.battery.mesh);
+    const a = this.fader.alpha;
+    if (a < 1) { this.fader.set(1); this.fader.set(a); }
+  }
+
+  /** A broadside (or the bow guns) went off: the guns of that side recoil. */
+  fireGuns(side: 'port' | 'starboard' | 'bow'): void { this.battery?.fire(side); }
 
   /** True once a Blender model replaced the procedural meshes. */
   get hasModel(): boolean { return this.model !== null; }
@@ -799,15 +830,18 @@ export class ShipVisual {
 
   private attachModel(inst: ShipModelInstance, def: ShipModelDef): void {
     const scale = shipModelScale(def, this.length);
-    inst.root.scale.setScalar(scale);
+    // Fit the model's beam to the class beam (the deck, the guns and the crew's walkable area are laid out on it): slim models are widened, up to a point.
+    const beamK = Math.max(0.85, Math.min(1.4, this.beam / (def.hullBeam * scale)));
+    inst.root.scale.set(scale * beamK, scale, scale);
     this.model = { ...inst, def, scale };
     for (const o of this.procedural) o.visible = false;
     this.body.add(inst.root);
     // Crew stand on the model's main deck (midships): lift the crew layer by the difference to the procedural deck.
     const modelDeck = def.deckY * scale + def.transform.lift;
     this.deckLift = modelDeck - this.deckAt(0);
+    if (this.battery) this.battery.mesh.position.y = this.deckLift;
     // Hole decals: a procedural-profile hull with the model's beam and freeboard (model hulls are slimmer).
-    const beam = def.hullBeam * scale;
+    const beam = def.hullBeam * scale * beamK;
     const freeboard = modelDeck + HULL_SHAPE.gunwaleAboveDeck;
     const body = this.body, length = this.length, masts = this.masts, lift = this.deckLift;
     this.damageHostValue = {
@@ -1008,6 +1042,7 @@ export class ShipVisual {
    * @param water   0..1 flooding, @param sinkP 0..1 sinking animation progress, @param heel extra roll (turning)
    */
   animate(t: number, dt: number, water: number, sinkP: number, heel: number): void {
+    this.battery?.update(dt);
     // Sails ease toward their target level.
     const k = 1 - Math.exp(-dt * 2.5);
     this.sailLevel += (this.sailTarget - this.sailLevel) * k;
@@ -1080,6 +1115,7 @@ export class ShipVisual {
     this.disposed = true;
     this.setHelmDamaged(false, 0);
     if (this.modelTatter) { for (const c of this.modelTatter.values()) c.dispose(); this.modelTatter = null; }
+    this.battery?.dispose(); this.battery = null;
     this.fader.dispose();
     if (this.tatterMats) { for (const m of this.tatterMats) m.dispose(); this.tatterMats = null; }
     this.root.removeFromParent();

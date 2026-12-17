@@ -186,6 +186,8 @@ export function createUI(root: HTMLElement, store: Store, net: Connection, onboa
       chat.focus();
       return;
     }
+    // Boarding fight (rules/boardfight.ts): on the enemy deck only the on-foot keys work (move, attack, guard, weapon slots...): no station, repair, trade or extract hotkeys.
+    if (store.snapshot?.you?.fight) { if (keyMatches('ui.skills', e.code)) skills.toggle(); return; }
     const stationN = [1, 2, 3, 4, 5].find((n) => keyMatches(`ship.station${n}`, e.code));
     const digit = stationN ? String(stationN) : null;
     if (digit) {

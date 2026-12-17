@@ -132,7 +132,7 @@ describe('stepWalker', () => {
     // From the foot of a flight: straight up onto the castle top.
     pose = { x: st.x, z: st.footZ + 0.3, yaw: Math.PI };
     let maxY = 0, sawStairs = false;
-    for (let i = 0; i < 120; i++) {
+    for (let i = 0; i < 240; i++) {   // (the castle is taller on the bigger hulls: longer flights)
       const r = stepWalker(l, pose, { x: 0, z: -1 }, 1 / 30);
       maxY = Math.max(maxY, r.y); sawStairs ||= r.onStairs;
       pose = r;

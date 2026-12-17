@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Offline clip baker (Node only). Reads Mixamo FBX animations from the repository root and writes
 //   packages/client/src/world/characters/clip-data.ts
-// Run from the repo root:   node scripts/bake-clips.mjs [--check]
+// Run from the repo root:   node scripts/bake-clips.mjs [--check | --only <id>]
 // The FBX files are inputs only (git-excluded); no mesh, skeleton or texture is stored or shipped, just the baked motion.
 //
 // What is baked. Each clip is cut to a window, resampled at a fixed rate and expressed in the vocabulary of the game's own pose
@@ -84,6 +84,12 @@ export const SPECS = [
   { id: 'boxIdle', file: 'Box Idle.fbx', t0: 0, t1: 6.3, fps: 10, loop: true },
   { id: 'slashHeavy', file: 'Sword_-_heavy_slash_A.glb', t0: 0, t1: 0.7333, fps: 30, loop: false, impact: 0.43, prop: 'blade', drift: true, settleFrom: 0.5 },
   { id: 'axeReact', file: 'Standing React Large From Right.fbx', t0: 0, t1: 1.77, fps: 30, loop: false, impact: 0.2 },
+  // Boarding-fight crew (the ship-to-ship boarding fight): the stabber's thrusts, and the small hit reaction. Hit Reaction.fbx is a 1.6 s flinch (the hit lands ~0.2 s in); a large
+  // reaction needs no new clip, 'axeReact' (Standing React Large From Right.fbx) is it. Bayonet Stab.fbx holds three thrusts (~0.4 s, ~0.95 s, ~1.5 s): the middle, strongest one is cut out
+  // between two rests of the hands. Double Dagger Stab.fbx holds a flurry (~0.5 s, the spike at ~1.13 s, a last thrust at ~1.75 s): cut so the second thrust lands the blow with the first as its lead-in.
+  { id: 'bayonetStab', file: 'Bayonet Stab.fbx', t0: 0.5, t1: 1.3, fps: 30, loop: false, impact: 0.95, prop: 'blade' },
+  { id: 'daggerStab', file: 'Double Dagger Stab.fbx', t0: 1.05, t1: 2.05, fps: 30, loop: false, impact: 1.75, prop: 'blade' },
+  { id: 'hitReact', file: 'Hit Reaction.fbx', t0: 0, t1: 1.4, fps: 30, loop: false, impact: 0.2 },
 ];
 export const STRIDE = 51;
 
@@ -224,8 +230,9 @@ export const CLIPS: Record<ClipId, ClipData> = {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  for (const f of new Set(SPECS.filter((x) => x.file.endsWith('.glb')).map((x) => x.file))) GLB.set(f, await GlbClip.load(path.join(ROOT, f)));
   const only = args.includes('--only') ? args[args.indexOf('--only') + 1] : null;
+  // --only needs just that clip's own source (the other .glb inputs may not be present)
+  for (const f of new Set(SPECS.filter((x) => x.file.endsWith('.glb') && (!only || x.id === only)).map((x) => x.file))) GLB.set(f, await GlbClip.load(path.join(ROOT, f)));
   if (only) {
     // Add or replace ONE clip in the existing clip-data.ts without needing every other source file (the FBX inputs are git-excluded).
     const spec = SPECS.find((x) => x.id === only);
