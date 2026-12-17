@@ -80,7 +80,8 @@ export function validate(data: unknown): ParseResult {
       const shipClass = oneOf<ShipClassId>(data.shipClass, SHIP_CLASS_ORDER);
       if (!shipClass) return bad('shipClass');
       if (data.t === 'craft_ship') return { ok: true, msg: { t: 'craft_ship', shipClass } };
-      const npcCrew = data.npcCrew === undefined ? 0 : num(data.npcCrew);
+      // A missing or garbled count (NaN serialises to null) means "no extra hires": the hired sailors were paid for already, so it must never block a launch.
+      const npcCrew = data.npcCrew === undefined || data.npcCrew === null ? 0 : num(data.npcCrew);
       if (npcCrew === null || !Number.isInteger(npcCrew) || npcCrew < 0 || npcCrew >= SHIP_CLASSES[shipClass].crewCapacity) return bad('npcCrew');
       // An unknown design (e.g. a newer client's design) falls back to the default instead of blocking the launch.
       if (data.shipDesign !== undefined && typeof data.shipDesign !== 'string') return bad('shipDesign');
