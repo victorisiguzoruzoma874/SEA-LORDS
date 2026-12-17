@@ -57,6 +57,8 @@ const MODELS = {
     guardian_angel: { src: 'characters-static/rhythm_guardian_angel.glb', tris: 7000, tex: 512 },
     orc_brute: { src: 'characters-static/skull_belted_orc_brute.glb', tris: 7000, colors: true },
     varkhen: { src: 'characters-static/varkhen_the_obsidian_oathbreaker.glb', tris: 7000, tex: 512 },
+    raider_human: { src: 'characters-static/raider_human.glb', tris: 5000, tex: 1024 },
+    medieval_peasant: { src: 'characters-static/medieval_peasant.glb', tris: 16000, colors: true },
   },
   animals: {
     deer: { src: 'animals-animated/male_deer_animal.glb', rigged: true, tris: 3500, tex: 512 },
@@ -76,6 +78,10 @@ const MODELS = {
   },
   props: {
     meat_rail: { src: 'props/butcher_meat_hook_rail_cured_ham_sausages.glb', tris: 3000, colors: true },
+    // The ship's gun (client world/ship-cannons.ts instances it once per gun): a whole carriage, barrel, wheels and tackle in one vertex-coloured mesh. Barrel along X, muzzle toward -X (breech dome and handle at +X), wheels on the lowest y.
+    cannon: { src: 'props/old_cannon.glb', tris: 3800, colors: true },
+    // Mid-range LOD of the same gun (client world/ship-cannons.ts swaps to it beyond ~100 m): same source, same vertex colours, 500 triangles (the pipeline's floor).
+    cannon_mid: { src: 'props/old_cannon.glb', tris: 500, colors: true },
   },
   ships: {
     pirate_galleon: { src: 'ships/pirate_ship.glb', tris: 42000, tex: 512, bake: true, error: 0.004 },

@@ -28,6 +28,7 @@ import type { Character } from './characters';
 import { SwimmerLayer, type ShipRef } from './swimmers';
 import { SharkAttackLayer, type HullObstacle, type MarineHunters } from './shark-attack';
 import { SeizeLayer } from './seize-layer';
+import { BoardFightLayer, walkShipId } from './boardfight-layer';
 import { bracket } from '../state/snap-clock';
 import { HelmPredictor, modelTurnRate } from './helm-predict';
 
@@ -52,6 +53,8 @@ function interp<T extends { x: number; z: number; heading: number }>(prev: T | u
 }
 
 interface ShipEntity {
+  /** Far-ship animation stride: banked time since vis.animate last ran, and this ship's frame slot. */
+  accDt: number; slot: number;
   vis: ShipVisual; key: string; sinkStart: number | null; pose: Pose & { speed: number }; data: ShipPublic; fade: FadeState;
   crew: DeckCrew; crewFor: ShipPublic | null; dmg: HullDamage;
   /** The hull HullDamage was built for (vis.damageHost changes once when a Blender model attaches). */
@@ -100,6 +103,10 @@ class IndexCache {
 
 const NO_SABOTAGE: SabotagePublic[] = [];
 
+/** Ship wake emission by distance from the focus (m): thinned beyond WAKE_THIN, off beyond WAKE_OFF. */
+const WAKE_THIN = 380, WAKE_OFF = 800;
+/** Beyond this distance (m) from the focus another ship's sail/flag/wave animation runs every other frame. */
+const SHIP_ANIM_FAR = 450;
 export class EntityManager implements EffectsLookup {
   private ships = new Map<string, ShipEntity>();
   private merchants = new Map<string, MerchantEntity>();
@@ -111,6 +118,10 @@ export class EntityManager implements EffectsLookup {
   private sharks: SharkAttackLayer;
   /** Perfect-centre SABOTAGE: boarding parties taking ships (ShipPublic.seize). */
   private seizes: SeizeLayer;
+  /** Ship-to-ship boarding fight: guards, raiders, your figure on the enemy deck (world/boardfight-layer.ts). */
+  private boardfights: BoardFightLayer;
+  /** The ship your body walks / is shown on this frame: the enemy while you fight on its deck, else your own ship. */
+  walkShipId: string | null = null;
   /** Mooring lines, fenders, gangplanks and lanterns for ships tied up at a pier (world/mooring.ts). */
   private mooring: MooringLayer;
   private balls: THREE.InstancedMesh;
@@ -123,6 +134,7 @@ export class EntityManager implements EffectsLookup {
   /** First update after a reset: everything already in range appears without fading in. */
   private fresh = true;
   private focus = new THREE.Vector3();
+  private shipSlots = 0; private animFrame = 0;
   /** Interpolation factor between prevSnapshot (0) and snapshot (1). */
   alpha = 1;
   ownShipId: string | null = null;
@@ -147,6 +159,11 @@ export class EntityManager implements EffectsLookup {
   ownOnboard = false;
   private walkInterp = new Map<string, WalkInterp>();
   private walkSeen = new Set<string>();
+  /** Reused every frame by the sync passes below (cleared on entry, never kept past the call; the passes are sequential, never nested). */
+  private seenShips = new Set<string>();
+  private seenMerchants = new Set<string>();
+  private seenProps = new Set<string>();
+  private seenBalls = new Set<number>();
 
   constructor(private scene: THREE.Scene, private labels: Labels, private fx: () => Effects) {
     const g = new THREE.SphereGeometry(0.42, 8, 6);
@@ -158,6 +175,7 @@ export class EntityManager implements EffectsLookup {
     this.swimmers = new SwimmerLayer(scene, labels);
     this.sharks = new SharkAttackLayer();
     this.seizes = new SeizeLayer(scene);
+    this.boardfights = new BoardFightLayer(scene);
     this.mooring = new MooringLayer(scene);
   }
 
@@ -180,6 +198,7 @@ export class EntityManager implements EffectsLookup {
     const p = this.swimmers.pos(playerId);
     return p ? { x: p.x, z: p.z } : null;
   }
+  gunFired(shipId: string, side: 'port' | 'starboard' | 'bow'): void { this.ships.get(shipId)?.vis.fireGuns(side); }
   deckY(shipId: string): number | null {
     const e = this.ships.get(shipId);
     return e ? e.vis.body.position.y + e.vis.deckAt(0) : null;
@@ -194,8 +213,9 @@ export class EntityManager implements EffectsLookup {
 
   /** v4 Phase C: the own ship's visual + tilt split for the on-board camera / walker. */
   ownDeck(): { vis: ShipVisual; data: ShipPublic; heading: number; turnHeel: number; list: number } | null {
-    if (!this.ownShipId) return null;
-    const e = this.ships.get(this.ownShipId);
+    const id = this.walkShipId ?? this.ownShipId;
+    if (!id) return null;
+    const e = this.ships.get(id);
     if (!e || e.fade.dir < 0) return null;
     return { vis: e.vis, data: e.data, heading: e.pose.heading, turnHeel: e.turnHeel, list: e.list };
   }
@@ -203,14 +223,18 @@ export class EntityManager implements EffectsLookup {
   /** v4 Phase C: your own deck figure's current ship-local pose (null when not aboard / not built yet). */
   ownFigurePose(): ReturnType<DeckCrew['figurePose']> {
     if (!this.ownShipId || !this.myPlayerId) return null;
+    const id = this.walkShipId ?? this.ownShipId;
+    const fought = this.boardfights.ownPoseOn(id, (sid) => this.shipRef(sid));
+    if (fought) return { ...fought, slot: null };
     return this.ships.get(this.ownShipId)?.crew.figurePose(this.myPlayerId) ?? null;
   }
 
   /** Your own swimmer/walker figure (combat plays clips on it), or null when not shown. */
-  ownCharacter(): Character | null { return this.myPlayerId ? this.characterOf(this.myPlayerId) : null; }
+  ownCharacter(): Character | null { return this.boardfights.ownCharacter() ?? (this.myPlayerId ? this.characterOf(this.myPlayerId) : null); }
 
   /** Any human's figure: their swimmer/walker ashore, else their body on a ship's deck (combat clips play on it). */
   characterOf(playerId: string): Character | null {
+    if (playerId === this.myPlayerId) { const f = this.boardfights.ownCharacter(); if (f) return f; }
     const sw = this.swimmers.ownCharacter(playerId);
     if (sw) return sw;
     for (const e of this.ships.values()) { const c = e.crew.character(playerId); if (c) return c; }
@@ -238,6 +262,7 @@ export class EntityManager implements EffectsLookup {
     const a = prev ? this.alpha : 1;
     const pIdx = this.prevIdx.get(prev);
     this.ownShipId = latest.you?.shipId ?? null;
+    this.walkShipId = walkShipId(latest.you);
     this.helmLatency = (store.rttMs + store.clock.delayMs) / 1000;
     this.myPlayerId = store.playerId;
     const myFaction = store.profile?.faction ?? null;
@@ -273,6 +298,14 @@ export class EntityManager implements EffectsLookup {
       ship: (id) => { const e = this.ships.get(id); return e ? { vis: e.vis, x: e.pose.x, z: e.pose.z, heading: e.pose.heading } : null; },
       factionOf: (id) => this.ships.get(id)?.data.faction ?? null,
     });
+    this.boardfights.update(snap.ships ?? [], {
+      t, dt, quality: FIXED_QUALITY, myPlayerId: this.myPlayerId, fight: latest.you?.fight ?? null, fx,
+      ship: (id) => this.shipRef(id),
+      factionOf: (id) => this.ships.get(id)?.data.faction ?? null,
+      drive: this.ownDrive,
+      homeFigure: () => { const p = this.ownShipId && this.myPlayerId ? this.ships.get(this.ownShipId)?.crew.figurePose(this.myPlayerId) : null; return p ? { x: p.x, y: p.y, z: p.z } : null; },
+      hidden: this.ownHidden,
+    });
     this.fresh = false;
   }
 
@@ -293,7 +326,7 @@ export class EntityManager implements EffectsLookup {
   }
 
   private syncShips(list: ShipPublic[], pIdx: IndexCache, a: number, now: number, t: number, dt: number, myFaction: string | null, fx: Effects): void {
-    const seen = new Set<string>();
+    const seen = this.seenShips; seen.clear();
     const intervalSec = this.interval / 1000;
     for (const s of list) {
       seen.add(s.id);
@@ -310,7 +343,7 @@ export class EntityManager implements EffectsLookup {
         const crew = new DeckCrew(vis, SHIP_CLASSES[s.shipClass]?.crewCapacity ?? 3, STATION_SPOTS[s.shipClass]);
         // Deck props follow the class (a class change re-creates the entity: `key` includes the class).
         const props = s.isNpc ? null : new DeckProps(s.shipClass, vis.deck);
-        e = { vis, key, sinkStart: null, pose: { ...pose, speed: s.speed }, data: s, fade: new FadeState(instant), crew, crewFor: null, dmg: new HullDamage(vis.damageHost), dmgHost: vis.damageHost, turnHeel: 0, list: 0, heelSm: 0, props };
+        e = { vis, key, sinkStart: null, pose: { ...pose, speed: s.speed }, data: s, fade: new FadeState(instant), crew, crewFor: null, dmg: new HullDamage(vis.damageHost), dmgHost: vis.damageHost, turnHeel: 0, list: 0, heelSm: 0, props, accDt: 0, slot: this.shipSlots++ };
         this.ships.set(s.id, e);
       }
       e.fade.dir = 1;
@@ -339,6 +372,7 @@ export class EntityManager implements EffectsLookup {
       this.animateShip(e, now, t, dt, 0, myFaction, fx);
       if (e.fade.gone) this.removeShip(id);
     }
+    this.animFrame++;
     this.mooring.sync(this.ships.values(), t, dt);
   }
 
@@ -365,7 +399,13 @@ export class EntityManager implements EffectsLookup {
     // v4: list toward the flooded side, inside animate()'s roll so body and deck crew stay in sync (outside the turn clamp).
     e.turnHeel = heel;
     e.list = listRoll(s);
-    vis.animate(t, dt, s.waterLevel, sinkP, heel + e.list);
+    // A ship far from the camera (and not yours) needs its sails, flags and wave ride only every other frame: the banked time keeps them from running slow, and its position
+    // and heading above still move every frame.
+    e.accDt += dt;
+    if (own || s.sinking || e.fade.dir < 0 || Math.hypot(pose.x - this.focus.x, pose.z - this.focus.z) < SHIP_ANIM_FAR || ((this.animFrame + e.slot) & 1) === 0) {
+      vis.animate(t, e.accDt, s.waterLevel, sinkP, heel + e.list); e.accDt = 0;
+    }
+    vis.setCannonDistance(Math.hypot(pose.x - this.focus.x, pose.z - this.focus.z));
     vis.setFade(eased);
     vis.setSailTatter(sailTatter(s));
     if (e.props) {
@@ -382,7 +422,11 @@ export class EntityManager implements EffectsLookup {
       e.dmgHost = vis.damageHost;
     }
     e.dmg.update(t, dt, s, fx, { fade: eased, fx: !leaving && Math.hypot(pose.x - this.focus.x, pose.z - this.focus.z) < SABOTAGE_FX_DIST });
-    if (!s.sinking && !leaving) fx.wake(pose.x, pose.z, pose.heading, pose.speed, vis.length, vis.beam, dt);
+    if (!s.sinking && !leaving) {
+      // A wake is a few metres of foam: past WAKE_THIN m it is a speck (half the particles), past WAKE_OFF m it is not visible at all.
+      const wd = Math.hypot(pose.x - this.focus.x, pose.z - this.focus.z);
+      if (wd < WAKE_OFF) fx.wake(pose.x, pose.z, pose.heading, pose.speed, vis.length, vis.beam, wd < WAKE_THIN ? dt : dt * 0.5);
+    }
     else if (s.sinking && sinkP < 0.95 && Math.random() < dt * 30 * fx.emitScale) fx.bubbles(pose.x, pose.z, vis.length * 0.3);
 
     const sab = s.sinking || leaving ? NO_SABOTAGE : s.sabotage ?? NO_SABOTAGE;
@@ -483,7 +527,7 @@ export class EntityManager implements EffectsLookup {
     for (const [id, e] of this.ships) {
       this.driveWalkers(id, e, t, ownAboard && you!.shipId === id);
       // A ship being seized: the boarding fight (SeizeLayer) replaces its generated deck crew.
-      const shown = e.data.seize || this.seizes.active(id) ? 0 : allot.get(`s:${id}`) ?? 0;
+      const shown = e.data.seize || this.seizes.active(id) || this.boardfights.replaces(id) ? 0 : allot.get(`s:${id}`) ?? 0;
       e.crew.update({ t, dt, fade: e.fade.eased, shown, quality, talk: heard(e.pose.x, e.pose.z) });
     }
     for (const k of this.walkInterp.keys()) if (!this.walkSeen.has(k)) this.walkInterp.delete(k);
@@ -500,8 +544,9 @@ export class EntityManager implements EffectsLookup {
   private driveWalkers(shipId: string, e: ShipEntity, t: number, ownHere: boolean): void {
     const me = this.myPlayerId;
     if (ownHere && me) {
-      if (this.ownDrive) e.crew.drive(me, { ...this.ownDrive, exact: true });
-      e.crew.setHidden(this.ownHidden ? me : null);
+      const away = this.boardfights.hidesOwn(); // out on an enemy deck: the fighter stands in for this figure
+      if (this.ownDrive && !away) e.crew.drive(me, { ...this.ownDrive, exact: true });
+      e.crew.setHidden(this.ownHidden || away ? me : null);
     } else e.crew.setHidden(null);
     for (const c of e.data.crew ?? []) {
       if (!c.pos || (ownHere && c.id === me && this.ownDrive)) continue;
@@ -544,7 +589,7 @@ export class EntityManager implements EffectsLookup {
   }
 
   private syncMerchants(list: MerchantPublic[], pIdx: IndexCache, a: number, t: number, dt: number): void {
-    const seen = new Set<string>();
+    const seen = this.seenMerchants; seen.clear();
     for (const m of list) {
       seen.add(m.id);
       let e = this.merchants.get(m.id);
@@ -574,6 +619,7 @@ export class EntityManager implements EffectsLookup {
     e.vis.root.position.set(e.pose.x, -(1 - eased) * 4, e.pose.z);
     e.vis.root.rotation.y = e.pose.heading;
     e.vis.animate(t, dt, 0, 0, 0);
+    e.vis.setCannonDistance(Math.hypot(e.pose.x - this.focus.x, e.pose.z - this.focus.z));
     e.vis.setFade(eased);
     this.v3.set(e.pose.x, e.vis.mastTop + 9, e.pose.z);
     if (eased > 0.05) this.labels.upsert(`m:${id}`, this.v3, { text: 'Merchant', hp: null, kind: 'merchant', maxDist: 900, alpha: eased });
@@ -584,7 +630,7 @@ export class EntityManager implements EffectsLookup {
   private syncProps<V extends { root: THREE.Object3D; setFade(a: number): void; dispose(): void }, D extends { id: string; x: number; z: number }>(
     map: Map<string, PropEntity<V, D>>, list: D[], make: (d: D) => V, step: (e: PropEntity<V, D>, eased: number) => void, dt: number, onRemove?: (id: string) => void,
   ): void {
-    const seen = new Set<string>();
+    const seen = this.seenProps; seen.clear();
     for (const d of list) {
       seen.add(d.id);
       let e = map.get(d.id);
@@ -644,7 +690,7 @@ export class EntityManager implements EffectsLookup {
       this.balls.setMatrixAt(n++, this.m4);
       if (Math.random() < trailP) fx.trail(x, y, z);
     };
-    const curIds = new Set<number>();
+    const curIds = this.seenBalls; curIds.clear();
     for (const p of cur) {
       curIds.add(p.id);
       // Newly fired this interval: hide until roughly its spawn moment so it doesn't appear behind the muzzle.
@@ -670,8 +716,10 @@ export class EntityManager implements EffectsLookup {
     this.swimmers.clear();
     this.sharks.clear();
     this.seizes.clear();
+    this.boardfights.clear();
     this.balls.count = 0;
     this.ownShipId = null;
+    this.walkShipId = null;
     this.helm.reset();
     this.labels.clear();
     this.fresh = true;

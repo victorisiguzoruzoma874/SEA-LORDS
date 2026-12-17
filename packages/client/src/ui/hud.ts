@@ -27,6 +27,7 @@ import { contextActions, onContextActionsChange, visibleContextActions } from '.
 import { createCenterLayer } from './center-layer';
 import { keyKbd, keyKbds } from './key-hint';
 import { keyHint } from '../state/controls';
+import { BoardFightHud } from './boardfight-hud';
 
 type You = NonNullable<Snapshot['you']>;
 type ClassStats = (typeof SHIP_CLASSES)[ShipClassId];
@@ -188,6 +189,7 @@ export class Hud {
   private you: You | null = null;
   private me: ShipPublic | null = null;
   private isCaptain = false;
+  private fightHud: BoardFightHud;
   private lastClass: ShipClassId | null = null;
 
   constructor(private store: Store, private net: Connection, private modal: Modal, extras: HudExtras) {
@@ -215,7 +217,7 @@ export class Hud {
     const batteryControls = h('div', 'battery-controls interactive', { role: 'toolbar', 'aria-label': 'Fire cannons' });
     for (const [side, label, key] of [['port', 'Port', keyHint('ship.port')], ['bow', 'Bow', keyHint('ship.bow')], ['starboard', 'Starboard', keyHint('ship.starboard')]] as const) {
       const btn = button(label + ' · ' + key, 'ui-btn is-sm btn-fire', () => {
-        if (this.you && !this.you.swimmer) this.net.send({ t: 'fire', side });
+        if (this.you && !this.you.swimmer && !this.you.fight) this.net.send({ t: 'fire', side });
       }, { 'data-ctl': 'fire', 'data-side': side });
       this.fireBtns[side] = btn;
       batteryControls.append(btn);
@@ -365,6 +367,7 @@ export class Hud {
 
     this.cargoPanel = cargo.el;
     this.el = h('div', 'hud', null, this.waiting, this.body);
+    this.fightHud = new BoardFightHud(this.el);
     this.el.hidden = true;
 
     // ── Panel manager wiring
@@ -488,7 +491,7 @@ export class Hud {
   tryRepair(kind: RepairKind): string | null { return this.repairs.tryKey(kind); }
 
   setStation(st: Station): void {
-    if (!this.you || this.you.swimmer) return;
+    if (!this.you || this.you.swimmer || this.you.fight) return;
     // Already holding a spot there (at post or quick-travelling to it): nothing to do. A walker (atPost false) may
     // re-claim their last station — same rule as the server's setStation.
     if (this.you.station === st && holdsSpot(this.myCrew())) return;
@@ -606,6 +609,7 @@ export class Hud {
     const me = you && snap ? snap.ships.find((x) => x.id === you.shipId) ?? null : null;
     this.you = you;
     this.me = me;
+    this.fightHud.update(you, snap?.ships ?? []);
     // While overboard your home ship may be outside the interest radius: keep the HUD up anyway.
     const ready = !!you && (!!me || !!you.swimmer);
     setHidden(this.waiting, ready);
@@ -616,6 +620,7 @@ export class Hud {
     if (you.shipId !== this.voyage) { this.voyage = you.shipId; this.resetPanels(); }
     this.renderContextActions();
     toggleClass(this.body, 'is-overboard', !!you.swimmer);
+    toggleClass(this.body, 'is-fighting', !!you.fight);   // on an enemy deck: the on-foot HUD only (ui/styles.css hides the station bar and ship controls)
     toggleClass(this.body, 'is-boarding', you.swimmer?.phase === 'boarding');
 
     const invaders = snap.swimmers.filter(sw => sw.targetShipId === you.shipId && sw.phase === 'boarding' && sw.faction !== me?.faction);

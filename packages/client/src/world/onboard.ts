@@ -22,6 +22,7 @@ import { planDeckPath } from './crew';
 import type { EntityManager } from './entities';
 import type { OnboardInput } from './input';
 import type { OnboardApi, PromptTarget } from './onboard-api';
+import { figureSite, walkerLive, walkShipId } from './boardfight-layer';
 
 export type DeckState = 'post' | 'travelling' | 'walking' | 'patch' | 'loading';
 type SpotStation = 'helm' | 'cannons' | 'repair' | 'bail' | 'fishing';
@@ -67,6 +68,10 @@ export class OnBoardController implements OnboardApi, OnboardInput {
   private listeners = new Set<() => void>();
   private sig = '';
   private now = 0;
+  /** Boarding fight: the view was forced on-board for it (from where it was before), and the last server correction seen. */
+  private fightForced: 'external' | 'onboard' | null = null;
+  private fightCorr: number | null = null;
+  private fightLive = false;
 
   constructor(
     private store: Store,
@@ -105,6 +110,7 @@ export class OnBoardController implements OnboardApi, OnboardInput {
   }
 
   toggle(): void {
+    if (this.fightForced) return; // out on an enemy deck: the view stays on the body until the fight is over
     if (this._view === 'onboard') { this.exit(false); return; }
     if (!this.available) { this.store.toast('Return to your ship first', 'info'); return; }
     this.enter();
@@ -149,13 +155,15 @@ export class OnBoardController implements OnboardApi, OnboardInput {
 
   /** WASD / arrows / stick drive the walker (true) instead of sailing (false). */
   walkKeys(): boolean {
-    if (this._view !== 'onboard' || !this.deck()) return false;
+    if (this._view !== 'onboard') return false;
+    if (this.fightForced) return this.fightLive;
+    if (!this.deck()) return false;
     return !(this.state === 'post' && this.you()?.station === 'helm');
   }
   setMove(fwd: number, right: number, run: boolean): void { this.keyMove = { fwd, right, run }; }
   setStick(x: number, y: number): void { this.stick = { x, y }; }
   /** Q/E/Space: blocked on board while you are not working a post (the server would refuse with an error). */
-  blocksFire(): boolean { return this._view === 'onboard' && !!this.deck() && this.state !== 'post'; }
+  blocksFire(): boolean { return this._view === 'onboard' && (!!this.fightForced || !!this.deck()) && this.state !== 'post'; }
   /** The 10 Hz `input` stream only matters for a helmsman at the wheel (old servers: always, as before). */
   streamInput(): boolean {
     const you = this.you();
@@ -179,6 +187,13 @@ export class OnBoardController implements OnboardApi, OnboardInput {
     }
     // Auto-exit (design §1.1): jumped / climbing / boarding, ship sinking or gone.
     if (this._view === 'onboard' && (you.swimmer || !ship || ship.sinking)) this.exit(false);
+    // Boarding fight (rules/boardfight.ts): from the leap on, your body belongs to the fight, on the enemy deck (walker) or scripted.
+    if (you.fight && !you.swimmer && figureSite(you.fight.phase) !== null) {
+      this.fightStep(you, ship, dt);
+      this.notify();
+      return;
+    }
+    if (this.fightForced) this.fightEnd();
     const d = you.deck;
     if (!d || you.swimmer || !ship) {
       this.reset();
@@ -220,9 +235,51 @@ export class OnBoardController implements OnboardApi, OnboardInput {
   // ───────── Internals ─────────
 
   private you(): YouState | null { return this.store.snapshot?.you ?? null; }
+  /** The ship your body is on: the enemy while you fight on its deck (walkShipId), else your own. */
   private ownShip(): ShipPublic | undefined {
-    const you = this.you();
-    return you ? this.store.snapshot?.ships.find((s) => s.id === you.shipId) : undefined;
+    const id = walkShipId(this.you());
+    return id ? this.store.snapshot?.ships.find((s) => s.id === id) : undefined;
+  }
+
+  /** Boarding fight, one frame: force the on-board view, walk the enemy deck in the live phases (deck_pos, corr snap-back) else stand down. */
+  private fightStep(you: YouState, ship: ShipPublic | undefined, dt: number): void {
+    const f = you.fight!;
+    this.state = null; this.best = null; this.auto = null;
+    if (this.fightForced === null) {
+      if (!this.entities.ownDeck()) return; // the enemy hull is not built yet: next frame
+      this.fightForced = this._view;
+      if (this._view !== 'onboard') this.enter();
+      this.walker = null; this.lastSent = null; this.wasMoving = false; this.fightCorr = null;
+    }
+    this.pendingLeaveUntil = 0; this.pendingClaimUntil = 0;
+    this.fightLive = walkerLive(f.phase);
+    if (!ship || !this.fightLive) {
+      this.entities.ownDrive = null;
+      this.walker = null; this.lastSent = null; this.wasMoving = false; this.fightCorr = null;
+      // The dead and the victorious do not steer the camera; after the defeat the view eases round to your own ship.
+      if (ship && (f.phase === 'raid' || f.phase === 'slaughter' || f.phase === 'lost')) {
+        const bf = ship.boardFight;
+        if (bf) { const want = bf.side * Math.PI / 2; this.rig.yaw = wrapAngle(this.rig.yaw + wrapAngle(want - this.rig.yaw) * Math.min(1, dt * 1.5)); }
+      }
+      return;
+    }
+    const layout = deckLayoutFor(ship.shipClass);
+    // First live frame (the leap just landed) and every server correction: start from the server's position (never from stale state).
+    if (!this.walker || (this.fightCorr !== null && f.corr !== this.fightCorr)) {
+      const [x, z, yaw] = f.pos;
+      this.walker = { x, z, yaw, y: walkHeight(layout, x, z).y };
+    }
+    this.fightCorr = f.corr;
+    this.walk(layout, ship, dt, f.hp > 0 ? 1 : 0, false); // dead: no steps (the server ignores them anyway)
+  }
+
+  /** The fight is over (you.fight gone): give the body back to the deck state machine, and the view back as it was. */
+  private fightEnd(): void {
+    const was = this.fightForced;
+    this.fightForced = null; this.fightLive = false; this.fightCorr = null;
+    this.entities.ownDrive = null;
+    this.reset();
+    if (was === 'external' && this._view === 'onboard') this.exit(true);
   }
   private deck(): YouDeck | null { return this.you()?.deck ?? null; }
   private isCaptain(): boolean {
@@ -235,6 +292,7 @@ export class OnBoardController implements OnboardApi, OnboardInput {
     this.entities.ownDrive = null;
     this.lastCorr = null; this.lastSent = null; this.wasMoving = false; this.holdSec = 0;
     this.pendingLeaveUntil = 0; this.pendingClaimUntil = 0; this.crateHeld = false;
+    this.fightForced = null; this.fightLive = false; this.fightCorr = null;
   }
 
   private enter(): void {
@@ -276,10 +334,12 @@ export class OnBoardController implements OnboardApi, OnboardInput {
     return { x: sy * f - cy * r, z: cy * f + sy * r, run: this.keyMove.run };
   }
 
-  private walk(layout: DeckLayout, ship: ShipPublic, dt: number): void {
+  private walk(layout: DeckLayout, ship: ShipPublic, dt: number, moveScale = 1, ownDeck = true): void {
     const w = this.walker!;
-    const mv = this._view === 'onboard' ? this.moveVector() : { x: 0, z: 0, run: false };
-    const step = stepWalker(layout, w, mv, dt, deckPropsFor(ship.shipClass).walkObstacles);
+    const mv0 = this._view === 'onboard' ? this.moveVector() : { x: 0, z: 0, run: false };
+    const mv = moveScale === 1 ? mv0 : { x: 0, z: 0, run: false };
+    // Your own ship's props block the way; an enemy deck has none of them (the server only checks the hull bounds).
+    const step = stepWalker(layout, w, mv, dt, ownDeck ? deckPropsFor(ship.shipClass).walkObstacles : []);
     const moved = Math.hypot(step.x - w.x, step.z - w.z) > 1e-4;
     this.walker = { x: step.x, z: step.z, y: step.y, yaw: step.yaw };
     this.entities.ownDrive = { x: step.x, z: step.z, y: step.y, yaw: step.yaw, moving: moved };

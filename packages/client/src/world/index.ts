@@ -40,7 +40,8 @@ import { mountInteractPrompt } from '../ui/interact-prompt';
 import { mountCombat } from './combat-wiring';
 import { OnFootController, setOnFoot } from './onfoot';
 import { PALETTE } from './palette';
-import { QualityManager, type QualityPreset } from './quality';
+import { forestViewOf, type ViewCone } from './forest';
+import { QualityManager, structuralDelta, structuralOf, type QualityPreset, type StructuralSettings } from './quality';
 import { Sky } from './sky';
 import { TouchControls } from './touch';
 import { director, DEMO_CUTSCENE, type Cutscene } from './cutscene';
@@ -241,19 +242,24 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   quality.onResolutionChange(() => resize());
   // Last resort on a weak GPU (resolution already at its floor): the sun-shadow map drops to half resolution per side, and comes back first on recovery.
   quality.onShadowTier(tier => sky.setShadowQuality(tier > 0 ? Math.max(512, preset.shadowSize >> 1) : preset.shadowSize));
+  const viewDir = new THREE.Vector3(), forestView: ViewCone = { dx: 0, dz: 0, cosHalf: 0 };
+  let applied: StructuralSettings | null = null;
   quality.onChange((p) => {
     preset = p;
-    renderer.shadowMap.enabled = p.shadowSize > 0;
-    sky.setShadowQuality(p.shadowSize);
-    ocean.setQuality(p.oceanSegments, p.oceanDetail);
-    islands.setQuality(quality.quality);
-    fish.setCount(80); // same fish on every quality level (fairness: quality never changes what is in the world)
+    // Only what actually changed is touched: a fight-mode switch changes none of the structural settings (quality.ts FIGHT_PRESET), so no shadow map is
+    // reallocated, no ocean grid or island is rebuilt and the post stack is left alone.
+    const first = applied === null, next = structuralOf(p, quality.quality), d = structuralDelta(applied, next);
+    applied = next;
+    if (d.shadow) { renderer.shadowMap.enabled = p.shadowSize > 0; sky.setShadowQuality(p.shadowSize); }
+    if (d.ocean) ocean.setQuality(p.oceanSegments, p.oceanDetail);
+    if (d.islands) islands.setQuality(quality.quality);
+    fish.setCount(80); // the same fish on every level, fight or not (the fairness rule)
     fx.normal.setBudget(p.particles);
     fx.glow.setBudget(p.glowParticles);
     fx.emitScale = p.emitScale;
     labels.distScale = p.labelDist;
     labels.maxShown = p.maxLabels;
-    resize();
+    if (first) resize();   // later switches that change the resolution fire quality.onResolutionChange, which resizes once
   });
 
   store.onEvent((e) => {
@@ -338,6 +344,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   const shadowRange = new ShadowRange(sky.sunLight);
   shadowRange.enabled = !new URLSearchParams(location.search).has('noshadowrange');
   (window as unknown as { __ahoyShadowRange?: unknown }).__ahoyShadowRange = shadowRange.stats;
+  (window as unknown as { __ahoyScene?: unknown }).__ahoyScene = scene;   // dev/harness hook: scripts/perf-diag/scene-census.mjs walks it
   let nextShadowScan = 0;
 
   const walkerAt = new THREE.Vector3();
@@ -349,6 +356,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
     last = now;
     const t = (now - start) / 1000;
     quality.sample(raw);
+    quality.setFightMode(!!store.snapshot?.you?.fight); // lean render profile while you board an enemy ship (quality.ts FIGHT_PRESET)
 
     if (store.mode !== lastMode) {
       lastMode = store.mode;
@@ -489,7 +497,8 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
     {
       // Grass thins with distance from the camera and parts around your figure while you walk ashore.
       const me = ownSwim?.ashore ? entities.ownSwimmerPose() : null;
-      islands.update(t, rig.focus, camera.position, me ? walkerAt.set(me.x, me.y, me.z) : null);
+      camera.getWorldDirection(viewDir);
+      islands.update(t, rig.focus, camera.position, me ? walkerAt.set(me.x, me.y, me.z) : null, forestViewOf(camera.fov, camera.aspect, viewDir.x, viewDir.y, viewDir.z, forestView));
     }
     {
       // Animals follow the server clock (so they match what the server counts as spotted) and react to your own body.

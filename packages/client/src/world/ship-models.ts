@@ -6,6 +6,7 @@ import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import type { ShipDesignId, ShipModelDef } from '@ahoy/shared';
 import { shipModel } from '@ahoy/shared';
+import { surfaceMaps } from './textures';
 
 /** Animated node names: keep in sync with ANIMATED in tools/ships/optimize-ships.mjs. */
 const SQUARE_SAIL = /^((Fore|Main|Mizzen)Sail\d|Spritsail)$/;
@@ -89,6 +90,9 @@ function prepare(scene: THREE.Group, def: ShipModelDef): Template {
     o.material = Array.isArray(o.material) ? out : out[0];
   });
 
+  scene.updateMatrixWorld(true);
+  texturize(scene);
+
   // Pivots for the animated parts: sails hang from their yard (top of the bounding box), flags swing about the pole
   // (their +X edge, toward the bow). Pivots are named so clones can find them.
   scene.updateMatrixWorld(true);
@@ -120,6 +124,56 @@ function prepare(scene: THREE.Group, def: ShipModelDef): Template {
   inner.rotation.y = def.transform.rotationY;
   holder.userData.lift = def.transform.lift;
   return { scene: holder };
+}
+
+/** Metres of ship per wood / canvas texture tile (the plank texture has 8 planks per tile). */
+const WOOD_TILE = 3.2, CANVAS_TILE = 2.4;
+/** The wood textures are mid-grey (about 0.7 of white), so the tint is lifted to keep the ship as bright as before. */
+const WOOD_LIFT = 1.38, CANVAS_LIFT = 1.1;
+
+/**
+ * Gives the plain tinted materials some surface: plank grain on every *Wood material, a woven canvas on the sails, a metal finish on
+ * the iron and the trim. The model's own UVs are unreliable (one box per piece), so the textured meshes get planar UVs in metres,
+ * projected along the dominant normal, with the planks running along the keel (model +X) and the grain on masts running up.
+ */
+function texturize(scene: THREE.Object3D): void {
+  const wood = surfaceMaps('wood'), canvas = surfaceMaps('canvas');
+  const v = new THREE.Vector3(), n = new THREE.Vector3();
+  const done = new Set<THREE.Material>();
+  scene.traverse((o) => {
+    if (!(o instanceof THREE.Mesh)) return;
+    const mats = Array.isArray(o.material) ? o.material : [o.material];
+    if (mats.some((m) => !(m instanceof THREE.MeshStandardMaterial) || m.map)) return;   // already textured (flags, skull sails) or not standard
+    const kind = mats.every((m) => /Wood$/.test(m.name)) ? 'wood' : mats.every((m) => m.name === 'Sail') ? 'canvas' : null;
+    for (const m of mats as THREE.MeshStandardMaterial[]) {
+      if (done.has(m)) continue;
+      done.add(m);
+      if (/Wood$/.test(m.name)) { m.map = wood.map; m.bumpMap = wood.bumpMap; m.bumpScale = 0.05; m.color.multiplyScalar(WOOD_LIFT); m.roughness = Math.max(m.roughness, 0.8); }
+      else if (m.name === 'Sail') { m.map = canvas.map; m.bumpMap = canvas.bumpMap; m.bumpScale = 0.02; m.color.multiplyScalar(CANVAS_LIFT); }
+      else if (m.name === 'Iron') { m.metalness = 0.75; m.roughness = 0.42; }
+      else if (m.name === 'Trim') { m.metalness = Math.max(m.metalness, 0.65); m.roughness = Math.min(m.roughness, 0.36); }
+      m.needsUpdate = true;
+    }
+    if (!kind) return;
+    const geo = o.geometry.clone(), pos = geo.getAttribute('position'), nor = geo.getAttribute('normal');
+    if (!pos || !nor) return;
+    const tile = kind === 'wood' ? WOOD_TILE : CANVAS_TILE, mast = mats.every((m) => m.name === 'MastWood');
+    const normalMatrix = new THREE.Matrix3().getNormalMatrix(o.matrixWorld);
+    const uv = new Float32Array(pos.count * 2);
+    for (let i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      n.fromBufferAttribute(nor, i).applyMatrix3(normalMatrix);
+      const ax = Math.abs(n.x), ay = Math.abs(n.y), az = Math.abs(n.z);
+      let u: number, w: number;
+      if (mast) { u = v.y; w = v.x + v.z; }
+      else if (ay >= ax && ay >= az) { u = v.x; w = v.z; }          // decks and tops: boards along the keel
+      else if (az >= ax) { u = v.x; w = v.y; }                       // hull sides: strakes along the keel
+      else { u = v.z; w = v.y; }                                     // bow and stern faces
+      uv[i * 2] = u / tile; uv[i * 2 + 1] = w / tile;
+    }
+    geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+    o.geometry = geo;
+  });
 }
 
 /** Planar UVs (second set) for the torn-sail alpha map: u across the sail, v = 0 at the bottom (free) edge. */

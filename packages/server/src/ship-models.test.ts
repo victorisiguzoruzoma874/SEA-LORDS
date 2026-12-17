@@ -1,80 +1,35 @@
-import { existsSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+// Ship looks: every ship at sea, the player's and the enemy's, is the procedural hull in one of the sixteen designs
+// (Ivory Voyager .. Ember Phoenix). Model designs were removed; their power comes from the class alone.
 import { describe, expect, it } from 'vitest';
-import { NPC_SHIP_DESIGNS, SHIP_CLASSES, SHIP_CLASS_ORDER, SHIP_DESIGNS, SHIP_MODELS, isShipDesign, npcShipDesign, shipModel, shipModelScale } from '@ahoy/shared';
+import { NPC_SHIP_DESIGNS, SHIP_CLASSES, SHIP_CLASS_ORDER, SHIP_DESIGNS, SHIP_DESIGN_IDS, SHIP_MODELS, isShipDesign, npcShipDesign, shipModel } from '@ahoy/shared';
+import { Game } from './game.js';
 
-const repo = resolve(dirname(fileURLToPath(import.meta.url)), '..', '..', '..');
-const all = Object.entries(SHIP_MODELS) as [keyof typeof SHIP_DESIGNS, NonNullable<(typeof SHIP_MODELS)[keyof typeof SHIP_DESIGNS]>][];
-/** The downloaded hulls (incoming-models/ships): own axes, units and textures, no furling sails. */
-const DOWNLOADED = ['black_corsair', 'pinnace', 'pirate_galleon'];
-/** The five Blender-built ships (incoming-ships/): bow along +X, tinted by material name. */
-const entries = all.filter(([id]) => !DOWNLOADED.includes(id));
-
-describe('ship model registry', () => {
-  it('has the five Blender ships, each a selectable design with the same display name', () => {
-    expect(entries.map(([id]) => id).sort()).toEqual(['classic_galleon', 'crimson_raider', 'emerald_viper', 'phantom_wraith', 'royal_sovereign']);
-    for (const [id, def] of entries) {
-      expect(isShipDesign(id)).toBe(true);
-      expect(def.name).toBe(SHIP_DESIGNS[id].name);
-    }
+describe('ship designs', () => {
+  it('are exactly the sixteen procedural designs, Ivory Voyager to Ember Phoenix', () => {
+    expect(SHIP_DESIGN_IDS).toHaveLength(16);
+    expect(SHIP_DESIGNS.classic.name).toBe('Ivory Voyager');
+    expect(SHIP_DESIGNS.ember.name).toBe('Ember Phoenix');
+    expect(Object.keys(SHIP_MODELS)).toEqual([]);
+    for (const id of SHIP_DESIGN_IDS) expect(shipModel(id)).toBeNull();
   });
-
-  it('has the three downloaded ships too: selectable designs, files in place, and the sea\'s NPC captains sail them', () => {
-    expect(all.map(([id]) => id).filter(id => DOWNLOADED.includes(id)).sort()).toEqual(DOWNLOADED);
-    for (const [id, def] of all) {
-      if (!DOWNLOADED.includes(id)) continue;
-      expect(isShipDesign(id)).toBe(true);
-      expect(def.name).toBe(SHIP_DESIGNS[id].name);
-      expect(existsSync(resolve(repo, 'packages/client/public' + def.path)), def.path).toBe(true);
-      expect(existsSync(resolve(repo, def.source)), def.source).toBe(true);
-      for (const cls of SHIP_CLASS_ORDER) {
-        const s = shipModelScale(def, SHIP_CLASSES[cls].length);
-        expect(def.hullLength * s).toBeCloseTo(SHIP_CLASSES[cls].length, 9);
-        expect(def.hullBeam * s, `${id}@${cls}`).toBeLessThanOrEqual(SHIP_CLASSES[cls].beam * 1.05);
-      }
-    }
-    expect([...NPC_SHIP_DESIGNS].sort()).toEqual(DOWNLOADED);
-    const picks = new Set(Array.from({ length: 40 }, (_, i) => npcShipDesign(`npc${i}`)));
-    expect(picks.size).toBe(3);
-    expect(npcShipDesign('npc7')).toBe(npcShipDesign('npc7'));
+  it('no longer accept the removed model designs (saved choices fall back to the default)', () => {
+    for (const id of ['classic_galleon', 'crimson_raider', 'emerald_viper', 'phantom_wraith', 'royal_sovereign', 'pirate_galleon', 'black_corsair', 'pinnace']) expect(isShipDesign(id)).toBe(false);
+    expect(isShipDesign('classic')).toBe(true);
   });
-
-  it('leaves the procedural designs procedural', () => {
-    for (const id of ['classic', 'royal', 'emerald', 'corsair'] as const) expect(shipModel(id)).toBeNull();
-    expect(shipModel(undefined)).toBeNull();
+  it('enemy ships sail under the same sixteen designs, stable per ship, and spread across them', () => {
+    expect([...NPC_SHIP_DESIGNS]).toEqual([...SHIP_DESIGN_IDS]);
+    const seen = new Set<string>();
+    for (let i = 0; i < 400; i++) { const d = npcShipDesign(`npc_${i}`); expect(isShipDesign(d)).toBe(true); expect(npcShipDesign(`npc_${i}`)).toBe(d); seen.add(d); }
+    expect(seen.size).toBeGreaterThanOrEqual(12);
   });
-
-  it('points at an optimised model in the client and an original in incoming-ships/', () => {
-    for (const [, def] of entries) {
-      expect(existsSync(resolve(repo, 'packages/client/public' + def.path)), def.path).toBe(true);
-      expect(existsSync(resolve(repo, def.source)), def.source).toBe(true);
+  it('spawned NPC ships carry one of them in every class and keep their class power', () => {
+    const game = new Game({ now: () => 1_800_000_000_000, log: () => {} });
+    let prevHull = 0;
+    for (const cls of SHIP_CLASS_ORDER) {
+      const s = game.world.spawnNpc(1_800_000_000_000, cls);
+      expect(isShipDesign(s.shipDesign)).toBe(true);
+      expect(s.maxHull).toBeGreaterThanOrEqual(prevHull); prevHull = s.maxHull;
+      expect(SHIP_CLASSES[cls].length).toBeGreaterThan(0);
     }
-  });
-
-  it('turns the bow (+X in the files) to the game forward (+Z) and keeps the waterline at y = 0', () => {
-    for (const [, def] of entries) {
-      // rotation about Y by r maps +X to (cos r, 0, -sin r): forward (+Z) needs sin r = -1.
-      expect(Math.cos(def.transform.rotationY)).toBeCloseTo(0, 9);
-      expect(-Math.sin(def.transform.rotationY)).toBeCloseTo(1, 9);
-      expect(def.transform.lift).toBe(0);
-    }
-  });
-
-  it('scales uniformly so the hull is exactly the class length (hitbox unchanged)', () => {
-    for (const [, def] of entries) for (const cls of SHIP_CLASS_ORDER) {
-      const s = shipModelScale(def, SHIP_CLASSES[cls].length);
-      expect(def.hullLength * s).toBeCloseTo(SHIP_CLASSES[cls].length, 9);
-    }
-  });
-
-  it('fits inside the class beam, except the broad Royal Sovereign on the Sovereign class', () => {
-    const over: string[] = [];
-    for (const [id, def] of entries) for (const cls of SHIP_CLASS_ORDER) {
-      const beam = def.hullBeam * shipModelScale(def, SHIP_CLASSES[cls].length);
-      if (beam > SHIP_CLASSES[cls].beam + 1e-9) over.push(`${id}@${cls}`);
-    }
-    // 41.9 × 11.7 m model on a 38 × 10 m hull: 10.65 m wide, 0.33 m over each side (reported; not refit).
-    expect(over).toEqual(['royal_sovereign@sovereign']);
   });
 });

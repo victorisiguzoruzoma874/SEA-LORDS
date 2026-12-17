@@ -84,6 +84,30 @@ export class Bar {
     if (text !== undefined) setText(this.label, text);
   }
   state(cls: string, on: boolean): void { toggleClass(this.el, cls, on); }
+
+  private bsFill: HTMLDivElement | null = null;
+  private bsTick: HTMLDivElement | null = null;
+  private lastSec = '';
+  /** Two-section hull bar (NPC ships): the left `split` share is the amber BOARDING section, the rest the MAIN section. `frac` is the whole hull 0..1. */
+  setSections(frac: number, text?: string, split = 0.25): void {
+    if (!this.bsFill) {
+      this.bsFill = h('div', 'bar-fill-boarding');
+      this.bsTick = h('div', 'bar-split');
+      this.bsTick.style.left = `${split * 100}%`;
+      this.fill.after(this.bsFill, this.bsTick);
+      this.el.classList.add('bar-sections');
+    }
+    const f = Number.isFinite(frac) ? Math.max(0, Math.min(1, frac)) : 0;
+    const bw = Math.round(Math.min(f, split) * 1000) / 10;
+    const inB = f <= split + 1e-9;
+    const key = `${bw}|${inB}`;
+    if (key !== this.lastSec) {
+      this.bsFill.style.width = `${bw}%`;
+      toggleClass(this.el, 'in-boarding', inB);
+      this.lastSec = key;
+    }
+    this.set(frac, text);
+  }
 }
 
 // ───────── Formatting ─────────

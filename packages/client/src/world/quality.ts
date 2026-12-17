@@ -90,6 +90,34 @@ export function boostCeiling(presetRatio: number, deviceRatio: number, maxRatio:
   return Math.max(1, Math.min(presetRatio, Math.max(1, deviceRatio)) / base);
 }
 
+/**
+ * FIGHT MODE (ship-to-ship boarding fight, rules/boardfight.ts): a lean profile for as long as you are boarding an enemy ship. It only touches values that
+ * can change at runtime WITHOUT rebuilding, recompiling or reallocating anything: the particle budgets, the ambient emitter rate and the label caps. The render
+ * resolution is left alone too (FIGHT_SCALE = 1): any change of it resizes the canvas and reallocates every post-processing target, which is a hitch of its own;
+ * the adaptive scaler still trims it if the frame rate really drops. Set FIGHT_SCALE below 1 to trade resolution for speed during a fight (one resize per switch). Shadows, the ocean mesh and its shader defines, island
+ * and prop detail and the post-processing stack stay exactly as they are (changing any of them disposes and rebuilds the world or recompiles every lit program: the
+ * entry / exit hitch the performance diagnosis measured), so the look does not change either. See structuralDelta().
+ */
+export const FIGHT_SCALE = 1;
+export const FIGHT_PRESET: Pick<QualityPreset, 'particles' | 'glowParticles' | 'emitScale' | 'labelDist' | 'maxLabels'> = { particles: 1200, glowParticles: 400, emitScale: 0.6, labelDist: 0.8, maxLabels: 24 };
+
+/** The settings whose change costs a rebuild / reallocation / recompile (see QualityManager.onChange's listener in world/index.ts). */
+export interface StructuralSettings { shadowSize: number; oceanSegments: number; oceanDetail: boolean; quality: Quality }
+export const structuralOf = (p: QualityPreset, quality: Quality): StructuralSettings => ({ shadowSize: p.shadowSize, oceanSegments: p.oceanSegments, oceanDetail: p.oceanDetail, quality });
+/** Which expensive systems a switch to `next` has to touch. `null` previous = first application (everything). Pure: the world applies exactly what this says. */
+export function structuralDelta(prev: StructuralSettings | null, next: StructuralSettings): { shadow: boolean; ocean: boolean; islands: boolean } {
+  return {
+    shadow: !prev || prev.shadowSize !== next.shadowSize,
+    ocean: !prev || prev.oceanSegments !== next.oceanSegments || prev.oceanDetail !== next.oceanDetail,
+    islands: !prev || prev.quality !== next.quality,
+  };
+}
+
+/** One fight-mode switch as the frame loop saw it (raw frame times, including stalls the FPS scaler ignores). */
+export interface TransitionStat { on: boolean; frames: number; maxFrameMs: number; totalMs: number }
+/** Seconds of frames recorded after a switch. */
+export const TRANSITION_WINDOW_SEC = 4;
+
 const SCALE_DOWN_FPS = 42;
 const SCALE_UP_FPS = 56;
 const WINDOW_SEC = 4;
@@ -141,12 +169,33 @@ export class QualityManager {
   // `store` is kept so callers stay unchanged; quality no longer comes from settings.
   constructor(_store?: Store) {}
 
+  private fight = false;
+  private readonly fightPresetValue: QualityPreset = { ...this.presetValue, ...FIGHT_PRESET };
+  /** Always the one visual profile: fight mode never changes the detail level (that would rebuild every island). */
   get quality(): Quality { return FIXED_QUALITY; }
-  get preset(): QualityPreset { return this.presetValue; }
+  get preset(): QualityPreset { return this.fight ? this.fightPresetValue : this.presetValue; }
+  /** True while the lean boarding-fight profile is on. */
+  get fightMode(): boolean { return this.fight; }
+  /** Switch the lean profile on or off (cheap to call every frame: it only acts on a change). */
+  setFightMode(on: boolean): void {
+    if (on === this.fight) return;
+    this.fight = on;
+    this.tr = { on, left: TRANSITION_WINDOW_SEC, frames: 0, maxMs: 0, totalMs: 0 };
+    const ratioBefore = this.pixelRatioWith(!on, deviceRatioNow());
+    for (const l of this.listeners) l(this.preset, this.quality);
+    // The canvas is resized (every render target reallocated) only if the resolution really changes.
+    if (this.pixelRatioWith(on, deviceRatioNow()) !== ratioBefore) for (const l of this.scaleListeners) l();
+    // The resolution changed, so the FPS window restarts (a mix of two resolutions says nothing); the stall itself is NOT lost: the transition probe in sample() records it.
+    this.resetMeasure();
+  }
+  private tr: { on: boolean; left: number; frames: number; maxMs: number; totalMs: number } | null = null;
+  /** The last few fight-mode switches with their worst raw frame time (kept for diagnostics and tests; the FPS scaler never sees stalls). */
+  readonly transitions: TransitionStat[] = [];
   /** Render-resolution multiplier in [MIN_SCALE, boostCeiling] applied on top of the capped pixel ratio: below 1 trims, above 1 is the headroom boost. */
   get resolutionScale(): number { return this.scale; }
   /** The renderer pixel ratio for this device right now (see pixelRatioFor). */
-  pixelRatio(deviceRatio: number): number { return pixelRatioFor(this.preset.pixelRatio, deviceRatio, this.scale, this.maxPixelRatio); }
+  pixelRatio(deviceRatio: number): number { return this.pixelRatioWith(this.fight, deviceRatio); }
+  private pixelRatioWith(fight: boolean, deviceRatio: number): number { return pixelRatioFor(this.presetValue.pixelRatio, deviceRatio, fight ? Math.min(this.scale, FIGHT_SCALE) : this.scale, this.maxPixelRatio); }
   /** 0 = the preset's shadow map; 1 = half the resolution per side, used only while the frame rate stays low at the lowest resolution scale. */
   get shadowTier(): number { return this.tier; }
   onShadowTier(fn: (tier: number) => void): void { this.tierListeners.push(fn); }
@@ -159,6 +208,15 @@ export class QualityManager {
   /** Only on the default ceiling (an explicit `?pr=` is the player's own choice) and unless switched off. */
   private boostAllowed(): boolean { return this.maxPixelRatio === DEFAULT_MAX_PIXEL_RATIO && !boostDisabled(); }
 
+  private probe(rawDt: number): void {
+    const t = this.tr!;
+    t.frames++; t.totalMs += rawDt * 1000; t.maxMs = Math.max(t.maxMs, rawDt * 1000); t.left -= rawDt;
+    if (t.left > 0) return;
+    this.transitions.push({ on: t.on, frames: t.frames, maxFrameMs: Math.round(t.maxMs), totalMs: Math.round(t.totalMs) });
+    if (this.transitions.length > 8) this.transitions.shift();
+    this.tr = null;
+  }
+
   private resetMeasure(): void { this.warm = WARMUP_SEC; this.window.length = 0; this.windowSum = 0; }
 
   private setScale(v: number): void {
@@ -169,6 +227,7 @@ export class QualityManager {
 
   /** Feed one raw (unclamped) frame delta in seconds. */
   sample(rawDt: number): void {
+    if (this.tr && !document.hidden && rawDt > 0) this.probe(rawDt);   // before the stall filter below: a transition hitch is exactly what this must see
     if (document.hidden || rawDt <= 0 || rawDt > 0.25) return; // tab switches, stalls, breakpoints
     this.clock += rawDt;
     if (this.warm > 0) { this.warm -= rawDt; return; }

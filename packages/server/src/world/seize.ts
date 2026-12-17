@@ -141,11 +141,30 @@ function callOff(world: World, s: Seize): void {
 function finish(world: World, s: Seize): void {
   release(world, s); // first: this sequence can never pay out twice
   const target = world.ships.get(s.targetShipId)!;
+  payPrize(world, { playerId: s.playerId, homeShipId: s.homeShipId, target, offer: s.offer, at: { x: s.target.x, z: s.target.z } }, (won, gold, prize) => {
+    world.emit({
+      e: 'seize_done', playerId: s.playerId, shipId: target.id, homeShipId: s.homeShipId, ok: true,
+      shipClass: target.shipClass, name: target.name, cargo: won, gold, prize,
+    });
+  });
+}
+
+/**
+ * Pay out a captured NPC ship (a seize or a won boarding fight): its cargo and purse go into the boarder's ship (or a chest where it was if
+ * that ship is gone), it is registered as a prize in the boarder's profile, and the hull leaves the world. The caller has already released
+ * its locks, so this runs once. `done` receives what was won and emits the caller's own completion event.
+ */
+export function payPrize(
+  world: World,
+  p: { playerId: string; homeShipId: string; target: ServerShip; offer: number; at: { x: number; z: number } },
+  done: (won: Partial<Record<CargoKind, number>>, gold: number, prize: PrizeShip) => void,
+): void {
+  const target = p.target;
   const cargo = { ...target.cargo }, gold = Math.max(0, Math.floor(target.purse));
   target.cargo = emptyCargo(); target.purse = 0;
   world.retireShip(target);
 
-  const home = world.ships.get(s.homeShipId);
+  const home = world.ships.get(p.homeShipId);
   const won: Partial<Record<CargoKind, number>> = {};
   for (const k of CARGO_KINDS) if (cargo[k] > 0) won[k] = cargo[k];
   if (home && !home.sinking) {
@@ -156,18 +175,15 @@ function finish(world: World, s: Seize): void {
     let value = gold;
     for (const k of CARGO_KINDS) value += cargo[k] * CARGO_VALUE[k];
     if (value > 0) {
-      const chest = createChest(randId('c_', 4), s.target.x, s.target.z, value);
+      const chest = createChest(randId('c_', 4), p.at.x, p.at.z, value);
       world.chests.push(chest);
       world.emit({ e: 'chest_spawned', chestId: chest.id, x: round(chest.x), z: round(chest.z), value: chest.value });
     }
   }
-  const prize: PrizeShip = { id: randId('prize_', 6), shipClass: target.shipClass, name: target.name, capturedAt: world.lastNow, offer: s.offer };
-  world.prizeTaken(s.playerId, prize);
-  world.emit({
-    e: 'seize_done', playerId: s.playerId, shipId: target.id, homeShipId: s.homeShipId, ok: true,
-    shipClass: target.shipClass, name: target.name, cargo: won, gold, prize,
-  });
-  if (home?.crew.some(c => c.playerId === s.playerId)) world.emit({ e: 'returned_aboard', playerId: s.playerId, shipId: home.id });
+  const prize: PrizeShip = { id: randId('prize_', 6), shipClass: target.shipClass, name: target.name, capturedAt: world.lastNow, offer: p.offer };
+  world.prizeTaken(p.playerId, prize);
+  done(won, gold, prize);
+  if (home?.crew.some(c => c.playerId === p.playerId)) world.emit({ e: 'returned_aboard', playerId: p.playerId, shipId: home.id });
 }
 
 /** ShipPublic.seize for a ship being taken, else undefined. */

@@ -11,12 +11,15 @@ describe('world models', () => {
     expect(worldModelNow('wolf')).toBeNull();
     expect(buildIslandFolk(ISLANDS[0], 'high')).toBeNull();
   });
-  it('casts every villager role from the rigged people, stably', () => {
-    for (const role of ['villager', 'merchant', 'fisher', 'guard', 'child', 'elder'] as const) {
-      const m = villagerModel('saltborn_cay.village.v3', role);
-      expect(VILLAGER_MODELS).toContain(m);
-      expect(WORLD_MODELS[m]).toHaveProperty('rigged', true);
-      expect(villagerModel('saltborn_cay.village.v3', role)).toBe(m);
+  it('casts every villager role from the rigged people (bar the old man with the staff, a static model, among villagers, farmers and elders), stably', () => {
+    for (const role of ['villager', 'merchant', 'fisher', 'guard', 'child', 'elder', 'farmer'] as const) {
+      for (const id of ['saltborn_cay.village.v3', 'a', 'b', 'c', 'd', 'e', 'f', 'g']) {
+        const m = villagerModel(id, role);
+        expect(VILLAGER_MODELS).toContain(m);
+        if (m === 'medieval_peasant') expect(['villager', 'farmer', 'elder']).toContain(role);   // static: only where little walking happens
+        else expect(WORLD_MODELS[m]).toHaveProperty('rigged', true);
+        expect(villagerModel(id, role)).toBe(m);
+      }
     }
     expect(villagerModel('x', 'fisher')).toBe('harbour_cutthroat');
   });

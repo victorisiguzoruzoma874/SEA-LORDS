@@ -6,6 +6,7 @@ import { SHIP_CLASSES } from '../balance.js';
 import { hullFreeboard } from '../rules/index.js';
 import type { ShipClassId } from '../types.js';
 import type { CastleBox, HullInfo } from './layout.js';
+import { BOW_GUN_Z, gunBreechX, gunDims, gunSlotT } from '../ship-guns.js';
 
 /** ships.ts MAST_LAYOUT (z as a fraction of length). */
 const MAST_Z: Record<number, number[]> = { 1: [0.05], 2: [0.2, -0.16], 3: [0.29, 0.02, -0.26], 4: [0.34, 0.12, -0.1, -0.31] };
@@ -48,18 +49,17 @@ export function hullInfo(shipClass: ShipClassId): HullInfo {
   const guns: HullInfo['guns'] = [];
   const bowGuns: HullInfo['bowGuns'] = [];
   if (s.gunsPerSide > 0 || s.bowGuns > 0) {
-    const gr = 0.19 + B * 0.018;
-    const gl = 0.9 + B * 0.06;
+    const { len: gl, r: gr } = gunDims(B);
     for (let i = 0; i < s.gunsPerSide; i++) {
-      const t = s.gunsPerSide === 1 ? 0.45 : 0.22 + (i / (s.gunsPerSide - 1)) * 0.5;
+      const t = gunSlotT(i, s.gunsPerSide);
       const z = -L / 2 + t * L;
       const w = (B / 2) * halfWidth(t);
-      guns.push({ z, inboard: w - 0.3, r: gr });
+      guns.push({ z, inboard: gunBreechX(w, gl), r: gr });
     }
     for (let i = 0; i < s.bowGuns; i++) {
       const x = s.bowGuns === 1 ? 0 : (i / (s.bowGuns - 1) - 0.5) * B * 0.35;
-      const z = L * 0.36;
-      bowGuns.push({ x, z0: z - gl * 0.5, z1: z + gl * 0.6, r: gr });
+      const z = L * BOW_GUN_Z;
+      bowGuns.push({ x, z0: z - gl * 0.5, z1: z + gl * 0.5, r: gr });
     }
   }
 

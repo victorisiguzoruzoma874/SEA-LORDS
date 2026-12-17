@@ -9,6 +9,7 @@
 // kind does not appear (no alpha file: no wolves at all).
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { groundY, type IslandDef } from '@ahoy/shared';
 import type { Quality } from '../state/store';
 import type { IslandExtra, IslandExtraCtx } from './island-extras';
@@ -20,35 +21,47 @@ import { publishSolid, removeSolid, separateAnimal } from './animal-solids';
 
 export const WOLF_URLS: Record<WolfKind, string> = { alpha: '/models/animals/wolf.glb', lesser: '/models/animals/wolf-lesser.glb' };
 export const WOLF_URL = WOLF_URLS.alpha;
+/** The pack leader (the boss wolf, the big guard of Moonfang's den) is the Timber Wolf: wolf-timber.glb (tools/models/build-wolf-timber.mjs) with its own clips: idle, walk, trot, gallop (its trot, which it runs), roar (a snarl), combat (guard stance), bite, jump, recoil. */
+export type WolfAssetKind = WolfKind | 'timber';
+export const WOLF_TIMBER_URL = '/models/animals/wolf-timber.glb';
+/**
+ * wolf-timber.glb: metres, faces +Z, a 2.9 m long wolf with its paw centre a little ahead of the origin. It is drawn at HALF size (0.5) so that the boss's
+ * body multiplier (WOLF_SIZE.boss, 3.5) keeps the boss as big as the scan wolf made it (~5 m long). Natural speeds are the clips' planted-paw speeds
+ * (measured offline: walk 1.38 m/s, trot 3.37 m/s) in those half-size units; gallop is the same trot clip, timed faster.
+ */
+export const WOLF_TIMBER_SCALE = 0.5;
+export const WOLF_TIMBER_CLIP_SPEC: CanineSpec = { scale: WOLF_TIMBER_SCALE, yaw: 0, centre: [0.02, 0.1], natural: { walk: 1.38 * WOLF_TIMBER_SCALE, trot: 3.37 * WOLF_TIMBER_SCALE, gallop: 2.4 } };
 /**
  * wolf-lesser.glb: metres, faces +Z, paw centre on the origin. Its clips come from its own file; natural speeds measured on them by the build
  * (walk is the source walk at twice the speed, trot the source run 1.5 times as long, gallop the run as is; none is the tiger's).
  */
 export const WOLF_LESSER_CLIP_SPEC: CanineSpec = { scale: 1, yaw: 0, centre: [0, 0], natural: { walk: 0.715, trot: 1.809, gallop: 2.886 } };
-export const WOLF_SPECS: Record<WolfKind, CanineSpec> = { alpha: WOLF_CLIP_SPEC, lesser: WOLF_LESSER_CLIP_SPEC };
+export const WOLF_SPECS: Record<WolfAssetKind, CanineSpec> = { alpha: WOLF_CLIP_SPEC, lesser: WOLF_LESSER_CLIP_SPEC, timber: WOLF_TIMBER_CLIP_SPEC };
+const WOLF_ASSET_URLS: Record<WolfAssetKind, string> = { ...WOLF_URLS, timber: WOLF_TIMBER_URL };
 export interface WolfAsset { scene: THREE.Object3D; clips: THREE.AnimationClip[] }
 export type WolfLoader = () => Promise<WolfAsset | null>;
-const cached: Partial<Record<WolfKind, Promise<WolfAsset | null>>> = {};
-const warned: Partial<Record<WolfKind, boolean>> = {};
+const cached: Partial<Record<WolfAssetKind, Promise<WolfAsset | null>>> = {};
+const warned: Partial<Record<WolfAssetKind, boolean>> = {};
 const canFetch = (): boolean => typeof window !== 'undefined' && typeof document !== 'undefined' && typeof fetch !== 'undefined';
 
-export const wolfLoaderFor = (kind: WolfKind): WolfLoader => async () => {
+export const wolfLoaderFor = (kind: WolfAssetKind): WolfLoader => async () => {
   if (!canFetch()) return null;
-  const res = await fetch(WOLF_URLS[kind]);
+  const res = await fetch(WOLF_ASSET_URLS[kind]);
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const buf = await res.arrayBuffer();
   if (buf.byteLength < 12 || new TextDecoder().decode(buf.slice(0, 4)) !== 'glTF') throw new Error('not a glTF binary');
-  const g = await new GLTFLoader().parseAsync(buf, '');
+  const loader = new GLTFLoader(); loader.setMeshoptDecoder(MeshoptDecoder);   // wolf-timber.glb is meshopt-compressed (like the other optimised models)
+  const g = await loader.parseAsync(buf, '');
   g.scene.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) m.frustumCulled = false; });
   return { scene: g.scene, clips: g.animations };
 };
 export const defaultWolfLoader: WolfLoader = wolfLoaderFor('alpha');
 /** Load a wolf model once per page (the scan wolf by default). Never rejects. */
-export function loadWolfAsset(loader: WolfLoader = wolfLoaderFor('alpha'), kind: WolfKind = 'alpha'): Promise<WolfAsset | null> {
-  return cached[kind] ??= loader().catch(err => { if (!warned[kind]) { warned[kind] = true; console.warn(`[wolves] ${WOLF_URLS[kind]} failed to load; those wolves will not appear.`, err); } return null; });
+export function loadWolfAsset(loader: WolfLoader = wolfLoaderFor('alpha'), kind: WolfAssetKind = 'alpha'): Promise<WolfAsset | null> {
+  return cached[kind] ??= loader().catch(err => { if (!warned[kind]) { warned[kind] = true; console.warn(`[wolves] ${WOLF_ASSET_URLS[kind]} failed to load; those wolves will not appear.`, err); } return null; });
 }
 /** Forget the loaded assets (tests). */
-export function resetWolfAsset(): void { delete cached.alpha; delete cached.lesser; delete warned.alpha; delete warned.lesser; }
+export function resetWolfAsset(): void { delete cached.alpha; delete cached.lesser; delete cached.timber; delete warned.alpha; delete warned.lesser; delete warned.timber; }
 
 interface Roamer { key: string; brain: PrimateBrain; rig: ClipCanineRig; slot: WolfSlot; pitch: number; roll: number; frame: number; pending: number }
 export interface WolfView extends IslandExtra {

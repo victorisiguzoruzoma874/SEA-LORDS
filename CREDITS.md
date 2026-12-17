@@ -160,3 +160,26 @@ Source and licence terms are not recorded in the files; Mixamo animations are Ad
 
 - `tiffany_cox_swim_sprint.glb` (user-supplied Sketchfab-style import, 9.7 MB, kept out of the repository; an Unreal-style skinned rig with numbered bone names and one 1.3 s "C4D Animation Take" in a horizontal swim pose). Only the MOTION is baked (`scripts/bake-clips.mjs`, clip `swimSprint`, with `restTilt` because the file's default pose is already lying down) into `packages/client/src/world/characters/clip-data.ts`; no mesh, skeleton or texture is shipped. Author and license NOT confirmed: the file carries no metadata, to be filled in by the project owner before release.
 - Used in: the `swimFast` pose (`characters/poses.ts`), shown when a swimmer is moving well above a normal stroke (holding sprint in the water).
+
+## The Timber Wolf (boss and alpha guard wolves), the old man and the raider (supplied files; author and license NOT confirmed)
+
+- `the_elder_scrolls_blades_timber_wolf.glb` (the boss wolf and the Alpha guard wolves; kept as `incoming-models/animals-animated/timber_wolf.glb`): a rigged wolf with 13 clips. **The file name says it comes from a commercial game (The Elder Scrolls Blades); a game rip is normally not licensed for redistribution. Confirm where it came from and that you may ship it before release.** `tools/models/build-wolf-timber.mjs` bakes it into `packages/client/public/models/animals/wolf-timber.glb` (clips renamed, the bite and pounce taken in place, textures to 512 WebP), the model of the boss wolf (`wolf-figure.ts`).
+- `raider_human.glb` (`incoming-models/characters-static/raider_human.glb`, 3 944 triangles, no rig): the body of the Raider enemy (`folk-enemy.ts`). Baked by `optimize-models.mjs`.
+- `Medieval_peasant_texture.glb` from `fantasy-villager.zip` (kept as `incoming-models/characters-static/medieval_peasant.glb`, a 880 000 triangle scan, no rig): cut to 16 000 triangles with baked vertex colours; the old man with a staff in the villages (`folk.ts`).
+- `fuse-civilian-2.zip` and `fuse-woman-1.zip` (Mixamo Fuse characters, FBX with textures): not in the game yet (they need an FBX to glTF conversion).
+
+
+## Ships: the cannon
+
+- `old_canon_3.glb` (user-supplied Sketchfab-style import, 15 MB, 49 nodes, 23 meshes and 27 embedded PNG textures; a carriage gun with barrel, frame, wheels, rope tackle and handles; no animation). Kept as `incoming-models/props/old_cannon.glb`; `tools/models/optimize-models.mjs cannon` bakes its textures into vertex colours and cuts it to ~3.8 k triangles (50 KB) as `packages/client/public/models/world/props/cannon.glb`. Author and license NOT confirmed: the file carries no metadata, to be filled in by the project owner before release.
+- Used in: every ship's guns (`packages/client/src/world/ship-cannons.ts`, one instanced draw call per ship).
+
+## Boarding-fight animation clips (characters/clip-data.ts, user-supplied Mixamo downloads)
+
+Baked by `scripts/bake-clips.mjs` from Mixamo animation downloads kept in the repository root (git-excluded, never shipped; only the baked motion is stored), for the defenders and the captain of a boarded ship:
+
+- `Bayonet Stab.fbx` (clip `bayonetStab`, the stabber's thrust), `Double Dagger Stab.fbx` (`daggerStab`, his chained double stab), `Hit Reaction.fbx` (`hitReact`, the small flinch of a struck defender).
+- `Standing React Large From Right.fbx` (`axeReact`, the big reel of a staggered defender), `Standing Melee Attack Downward.fbx`, `Standing Melee Attack Backhand.fbx`, `Standing Melee Attack 360 Low.fbx`, `Standing Melee Attack Kick Ver. 2.fbx` and `Standing Melee Run Jump Attack.fbx`: the brute's and the captain's blows (their clips were baked earlier for the axe fighter and are reused). `Standing Melee Run Jump Attack (1).fbx` (a different export of the run-jump attack) is not used.
+- There is no death clip among the files: defeated defenders use the code-built `fall` pose.
+
+Source and licence terms are not recorded in the files; Mixamo animations are Adobe's, so check their terms of use before shipping.

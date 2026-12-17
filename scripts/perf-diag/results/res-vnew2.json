@@ -1,0 +1,638 @@
+{
+ "errs": [],
+ "results": {
+  "ships_10_mixed": {
+   "frames": 11,
+   "elapsedSec": 65,
+   "fps": 0.17,
+   "frameDt": {
+    "mean": 6501.4,
+    "p50": 4050,
+    "p95": 15232.7,
+    "p99": 15232.7,
+    "max": 15232.7
+   },
+   "jsMs": {
+    "mean": 3833.68,
+    "p50": 115.6,
+    "p95": 15221.1,
+    "p99": 15221.1,
+    "max": 15221.1
+   },
+   "glSubmitMs": {
+    "mean": 1.07,
+    "p95": 2.8
+   },
+   "drawCalls": {
+    "mean": 660.91,
+    "p95": 670,
+    "max": 670
+   },
+   "tris": {
+    "mean": 4013007,
+    "p95": 4059916
+   },
+   "instances": 15360.91,
+   "fboBindsPerFrame": 19,
+   "progSwitchesPerFrame": 234.55,
+   "longTasks": 12,
+   "longTaskMs": 42276,
+   "heapMB": [
+    413.1,
+    413.2,
+    422.8
+   ],
+   "glTotals": {
+    "programs": 268,
+    "linkMs": 4.600000016391277,
+    "tex": 225,
+    "buf": 3516,
+    "vao": 1960,
+    "fbo": 130,
+    "rb": 6,
+    "texBytes": 175934421.88000035,
+    "bufBytes": 128941544
+   },
+   "byViewport": [
+    [
+     "640x400",
+     608,
+     3836089
+    ],
+    [
+     "2048x2048",
+     43,
+     185051
+    ],
+    [
+     "320x200",
+     4,
+     4
+    ],
+    [
+     "160x100",
+     2,
+     2
+    ],
+    [
+     "80x50",
+     2,
+     2
+    ],
+    [
+     "40x25",
+     2,
+     2
+    ],
+    [
+     "20x12",
+     1,
+     1
+    ]
+   ],
+   "programLinksInWindow": 12,
+   "ws": {
+    "msgs": 788,
+    "bytes": 3573186,
+    "parseMs": 0
+   },
+   "canvas": [
+    640,
+    400
+   ],
+   "cpuProfile": {
+    "totalMs": 61179,
+    "idleMs": 31960,
+    "busyMs": 29219,
+    "gcMs": 267,
+    "programMs": 1381,
+    "topFiles": [
+     [
+      "getProgramParameter",
+      26130,
+      89.4
+     ],
+     [
+      "(program)",
+      1381,
+      4.7
+     ],
+     [
+      "node_modules/.vite/deps/three.module-C3GPp3cJ.js",
+      476,
+      1.6
+     ],
+     [
+      "(garbage collector)",
+      267,
+      0.9
+     ],
+     [
+      "packages/shared/src/atmosphere.ts",
+      114,
+      0.4
+     ],
+     [
+      "querySelectorAll",
+      78,
+      0.3
+     ],
+     [
+      "src/world/marine-sim.ts",
+      71,
+      0.2
+     ],
+     [
+      "src/tutorial/index.ts",
+      70,
+      0.2
+     ],
+     [
+      "packages/shared/src/settlements.ts",
+      66,
+      0.2
+     ],
+     [
+      "packages/shared/src/islands.ts",
+      60,
+      0.2
+     ],
+     [
+      "src/net/connection.ts",
+      49,
+      0.2
+     ],
+     [
+      "querySelector",
+      46,
+      0.2
+     ],
+     [
+      "src/ui/minimap.ts",
+      41,
+      0.1
+     ],
+     [
+      "packages/shared/src/npc-walk.ts",
+      34,
+      0.1
+     ]
+    ],
+    "topFns": [
+     [
+      "getProgramParameter @:-1",
+      26130,
+      89.4
+     ],
+     [
+      "(program) @:-1",
+      1381,
+      4.7
+     ],
+     [
+      "(garbage collector) @:-1",
+      267,
+      0.9
+     ],
+     [
+      "querySelectorAll @:-1",
+      78,
+      0.3
+     ],
+     [
+      "updateMatrixWorld @three.module-C3GPp3cJ.js:10067",
+      70,
+      0.2
+     ],
+     [
+      "pushOutOfStructures @settlements.ts:1056",
+      66,
+      0.2
+     ],
+     [
+      "orbit @atmosphere.ts:128",
+      49,
+      0.2
+     ],
+     [
+      "ws.onmessage @connection.ts:67",
+      49,
+      0.2
+     ],
+     [
+      "querySelector @:-1",
+      46,
+      0.2
+     ],
+     [
+      "traverse @three.module-C3GPp3cJ.js:10007",
+      45,
+      0.2
+     ],
+     [
+      "resize @minimap.ts:36",
+      40,
+      0.1
+     ],
+     [
+      "shoreRadius @islands.ts:90",
+      39,
+      0.1
+     ],
+     [
+      "isVisible @index.ts:30",
+      39,
+      0.1
+     ],
+     [
+      "stepLeader @marine-sim.ts:392",
+      34,
+      0.1
+     ],
+     [
+      "traverseVisible @three.module-C3GPp3cJ.js:10020",
+      31,
+      0.1
+     ],
+     [
+      "getProgram @three.module-C3GPp3cJ.js:52445",
+      24,
+      0.1
+     ],
+     [
+      "setProgram @three.module-C3GPp3cJ.js:52552",
+      24,
+      0.1
+     ],
+     [
+      "setValue @three.module-C3GPp3cJ.js:45592",
+      22,
+      0.1
+     ],
+     [
+      "walkPlaceAt @npc-walk.ts:165",
+      20,
+      0.1
+     ],
+     [
+      "send @:-1",
+      16,
+      0.1
+     ],
+     [
+      "p.<computed> @:21",
+      15,
+      0.1
+     ],
+     [
+      "multiplyMatrices @three.module-C3GPp3cJ.js:8271",
+      14,
+      0
+     ]
+    ]
+   },
+   "server": {
+    "rev": 1,
+    "ships": 11,
+    "players": 1,
+    "n": 3378,
+    "step": {
+     "mean": 17.499916743635534,
+     "p50": 16.35576800000854,
+     "p95": 30.78465600000345,
+     "p99": 45.223916000002646,
+     "max": 82.23687399999471
+    },
+    "world": {
+     "mean": 0.3889965790411121,
+     "p95": 1.7214659999881405,
+     "max": 8.256686000007903
+    },
+    "island": {
+     "mean": 16.42564301391356,
+     "p95": 28.894415999995545,
+     "max": 79.50027700001374
+    }
+   }
+  },
+  "boardfight": {
+   "frames": 6,
+   "elapsedSec": 56.2,
+   "fps": 0.11,
+   "frameDt": {
+    "mean": 11242.9,
+    "p50": 4366.5,
+    "p95": 32915.4,
+    "p99": 32915.4,
+    "max": 32915.4
+   },
+   "jsMs": {
+    "mean": 10062.87,
+    "p50": 11653.8,
+    "p95": 32494,
+    "p99": 32494,
+    "max": 32494
+   },
+   "glSubmitMs": {
+    "mean": 0.53,
+    "p95": 0.8
+   },
+   "drawCalls": {
+    "mean": 504.17,
+    "p95": 755,
+    "max": 755
+   },
+   "tris": {
+    "mean": 3123181,
+    "p95": 4664435
+   },
+   "instances": 11848.83,
+   "fboBindsPerFrame": 6.33,
+   "progSwitchesPerFrame": 277,
+   "longTasks": 8,
+   "longTaskMs": 60959,
+   "heapMB": [
+    420.9,
+    395.2,
+    532.9
+   ],
+   "glTotals": {
+    "programs": 377,
+    "linkMs": 5.300000011920929,
+    "tex": 187,
+    "buf": 2966,
+    "vao": 2783,
+    "fbo": 130,
+    "rb": 6,
+    "texBytes": 178618936.4400005,
+    "bufBytes": 182614068
+   },
+   "byViewport": [
+    [
+     "480x300",
+     290,
+     1868885
+    ],
+    [
+     "640x400",
+     116,
+     708927
+    ],
+    [
+     "2048x2048",
+     8,
+     45047
+    ],
+    [
+     "320x200",
+     1,
+     1
+    ],
+    [
+     "160x100",
+     0,
+     0
+    ],
+    [
+     "80x50",
+     0,
+     0
+    ],
+    [
+     "40x25",
+     0,
+     0
+    ],
+    [
+     "20x12",
+     0,
+     0
+    ]
+   ],
+   "programLinksInWindow": 105,
+   "ws": {
+    "msgs": 1589,
+    "bytes": 1793664,
+    "parseMs": 0
+   },
+   "canvas": [
+    480,
+    300
+   ],
+   "cpuProfile": {
+    "totalMs": 60407,
+    "idleMs": 9602,
+    "busyMs": 50805,
+    "gcMs": 713,
+    "programMs": 689,
+    "topFiles": [
+     [
+      "getProgramParameter",
+      42578,
+      83.8
+     ],
+     [
+      "node_modules/.vite/deps/three.module-C3GPp3cJ.js",
+      1626,
+      3.2
+     ],
+     [
+      "packages/shared/src/islands.ts",
+      1477,
+      2.9
+     ],
+     [
+      "src/world/islands.ts",
+      733,
+      1.4
+     ],
+     [
+      "(garbage collector)",
+      713,
+      1.4
+     ],
+     [
+      "(program)",
+      689,
+      1.4
+     ],
+     [
+      "src/world/mesher.ts",
+      362,
+      0.7
+     ],
+     [
+      "packages/shared/src/settlements.ts",
+      326,
+      0.6
+     ],
+     [
+      "src/world/litter.ts",
+      322,
+      0.6
+     ],
+     [
+      "src/world/pit-materials.ts",
+      299,
+      0.6
+     ],
+     [
+      "shaderSource",
+      141,
+      0.3
+     ],
+     [
+      "src/world/forest.ts",
+      88,
+      0.2
+     ],
+     [
+      "querySelector",
+      84,
+      0.2
+     ],
+     [
+      "src/world/building-parts.ts",
+      78,
+      0.2
+     ]
+    ],
+    "topFns": [
+     [
+      "getProgramParameter @:-1",
+      42578,
+      83.8
+     ],
+     [
+      "(garbage collector) @:-1",
+      713,
+      1.4
+     ],
+     [
+      "(program) @:-1",
+      689,
+      1.4
+     ],
+     [
+      "shoreRadius @islands.ts:90",
+      545,
+      1.1
+     ],
+     [
+      "pushOutOfStructures @settlements.ts:1056",
+      326,
+      0.6
+     ],
+     [
+      "noise2 @islands.ts:83",
+      314,
+      0.6
+     ],
+     [
+      "groundNear @islands.ts:184",
+      259,
+      0.5
+     ],
+     [
+      "tri @mesher.ts:42",
+      211,
+      0.4
+     ],
+     [
+      "ownedBy @islands.ts:144",
+      199,
+      0.4
+     ],
+     [
+      "buildTerrain @islands.ts:151",
+      197,
+      0.4
+     ],
+     [
+      "terrainColor @islands.ts:71",
+      196,
+      0.4
+     ],
+     [
+      "(anon) @pit-materials.ts:20",
+      188,
+      0.4
+     ],
+     [
+      "fromBufferAttribute @three.module-C3GPp3cJ.js:4913",
+      176,
+      0.3
+     ],
+     [
+      "(anon) @litter.ts:254",
+      171,
+      0.3
+     ],
+     [
+      "shaderSource @:-1",
+      141,
+      0.3
+     ],
+     [
+      "islandRel @islands.ts:96",
+      124,
+      0.2
+     ],
+     [
+      "landDetail @islands.ts:127",
+      98,
+      0.2
+     ],
+     [
+      "hashStr @mesher.ts:481",
+      91,
+      0.2
+     ],
+     [
+      "querySelector @:-1",
+      84,
+      0.2
+     ],
+     [
+      "build @islands.ts:469",
+      83,
+      0.2
+     ],
+     [
+      "toNonIndexed @three.module-C3GPp3cJ.js:14489",
+      83,
+      0.2
+     ],
+     [
+      "computeVertexNormals @three.module-C3GPp3cJ.js:14424",
+      76,
+      0.2
+     ]
+    ]
+   },
+   "server": {
+    "rev": 2,
+    "ships": 2,
+    "players": 1,
+    "n": 1454,
+    "step": {
+     "mean": 21.534183563272993,
+     "p50": 19.537029999948572,
+     "p95": 39.701155000017025,
+     "p99": 57.386874000018,
+     "max": 89.81842699996196
+    },
+    "world": {
+     "mean": 0.20349072352194011,
+     "p95": 0.45770999998785555,
+     "max": 4.610126000014134
+    },
+    "island": {
+     "mean": 20.755440229023755,
+     "p95": 38.835006000008434,
+     "max": 89.6235760000418
+    }
+   }
+  }
+ }
+}

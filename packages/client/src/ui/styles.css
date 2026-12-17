@@ -1232,3 +1232,36 @@ html, body {
 .ahoy-ui .hud-autofire-key { margin-left: 4px; }
 .ahoy-ui .hud-autofire.on { --b-line: #7fd08f; --b-ink: #d9ffe0; }
 .ahoy-ui .hud-autofire.off { --b-line: #e88a7c; --b-ink: #ffd9d3; }
+
+/* ───────── Two-section hull bar (NPC ships): amber BOARDING section at the left, divider tick at the split ───────── */
+.ahoy-ui .bar-fill-boarding {
+  position: absolute; inset: 0 auto 0 0; width: 0;
+  background: linear-gradient(#ffb347, #e0741a);
+  transition: width 0.12s linear;
+}
+.ahoy-ui .bar-split { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: rgba(255, 255, 255, 0.85); box-shadow: 0 0 2px #000; }
+.ahoy-ui .bar-sections .bar-label { z-index: 1; }
+.ahoy-ui .bar-sections.in-boarding { animation: bf-pulse 0.9s ease-in-out infinite; }
+@keyframes bf-pulse { 50% { box-shadow: 0 0 8px 1px rgba(255, 154, 46, 0.9); } }
+
+/* ───────── Boarding fight HUD ───────── */
+.ahoy-ui .bf-hud { position: absolute; inset: 0; pointer-events: none; z-index: 30; font-family: inherit; }
+.ahoy-ui .bf-top { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); width: min(420px, 80vw); display: flex; flex-direction: column; gap: 6px; align-items: stretch; }
+.ahoy-ui .bf-counts { display: flex; justify-content: space-between; font-size: 0.85rem; font-weight: 700; color: #fff; text-shadow: 0 1px 3px #000; }
+.ahoy-ui .bf-hp .bar-fill { background: linear-gradient(#7ad66d, #3f9b45); }
+.ahoy-ui .bf-hp.low .bar-fill { background: linear-gradient(#f06a5c, #b52b22); }
+.ahoy-ui .bf-boss-name { text-align: center; font-size: 1rem; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: #ffd9c0; text-shadow: 0 2px 4px #000; }
+.ahoy-ui .bf-boss .bar { height: 22px; border-color: rgba(229, 83, 61, 0.8); }
+.ahoy-ui .bf-boss .bar-fill { background: linear-gradient(#e5533d, #8a1a12); }
+.ahoy-ui .bf-boss .bar-label { line-height: 20px; }
+.ahoy-ui .bf-banner {
+  position: absolute; top: 28%; left: 50%; transform: translateX(-50%); max-width: 90vw; text-align: center;
+  font-size: clamp(1.4rem, 4vw, 2.6rem); font-weight: 900; letter-spacing: 0.08em; color: #fff;
+  text-shadow: 0 3px 8px #000, 0 0 18px rgba(255, 154, 46, 0.7); opacity: 0; transition: opacity 0.35s ease-out;
+}
+.ahoy-ui .bf-banner.on { opacity: 1; }
+.ahoy-ui .bf-status { position: absolute; bottom: 22%; left: 50%; transform: translateX(-50%); font-size: 1rem; font-weight: 700; color: #ffe9c4; text-shadow: 0 2px 4px #000; }
+
+/* Boarding fight: on an enemy deck the HUD is the on-foot one (combat buttons stay): no station bar, no cannon buttons. */
+.is-fighting .station-wrap, .is-fighting .battery-controls { display: none !important; }
+.ahoy-ui .bf-keys { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); padding: 5px 12px; border-radius: 6px; background: rgba(10, 22, 30, 0.72); color: #f2e5c9; font-size: 12px; letter-spacing: 0.03em; white-space: nowrap; }

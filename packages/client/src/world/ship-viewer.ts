@@ -29,7 +29,7 @@ export function createShipViewer(): void {
   const tatter = Math.max(0, Math.min(1, Number(params.get('tatter') ?? 0)));
   const copies = Math.max(1, Math.min(10, Math.floor(Number(params.get('n') ?? 1))));
   const only = params.get('design');
-  const designs = (Object.keys(SHIP_MODELS) as ShipDesignId[]).filter((d) => !only || d === only);
+  const designs = (Object.keys(SHIP_DESIGNS) as ShipDesignId[]).filter((d) => !only || d === only);
   if (only && isShipDesign(only) && !designs.length) designs.push(only);
   const stats = SHIP_CLASSES[cls];
 
@@ -97,7 +97,7 @@ export function createShipViewer(): void {
   const w = window as unknown as { __shipCheck?: { ready: boolean; fps: number; drawCalls: number; triangles: number; ships: ShipCheck[] } };
   w.__shipCheck = { ready: false, fps: 0, drawCalls: 0, triangles: 0, ships: [] };
   (window as unknown as { __shipVisuals: ShipVisual[] }).__shipVisuals = ships.map((s) => s.vis);
-  void Promise.all(designs.map((d) => loadShipModel(d))).then(() => setTimeout(() => {
+  void Promise.all(designs.filter((d) => SHIP_MODELS[d]).map((d) => loadShipModel(d))).then(() => setTimeout(() => {
     w.__shipCheck!.ships = ships.filter((_, i) => i % copies === 0).map(({ vis, design }) => measure(vis, design));
     w.__shipCheck!.ready = true;
   }, 300));

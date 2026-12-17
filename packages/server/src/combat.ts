@@ -10,7 +10,7 @@ import {
 } from '@ahoy/shared';
 import { isFoundWeapon, type EnemyArchetypeId, type ItemId, type WeaponId } from '../../shared/src/mod/contract.js';
 import type { Vec2 } from '../../shared/src/types.js';
-import { landAt, pushOutOfStructures } from '@ahoy/shared';
+import { landAt, segmentBlocked, blockedAt } from '@ahoy/shared';
 
 /** Enemy damage is balanced against ~100 HP; boarders have BOARDING.maxHp (30). Tuned here, not scattered. */
 export const COMBAT_SERVER = {
@@ -21,6 +21,10 @@ export const COMBAT_SERVER = {
   corpseSec: 8,
   /** Players farther than this from an enemy are never considered (interest radius). */
   interestRadius: 60,
+  /** Update scheduling: an idle enemy with nobody ashore within `wakeRadius` of it (nor a noise it can hear) is stepped only every `reducedEvery`th tick, with the time it skipped;
+   *  it returns to every tick the moment somebody comes within `wakeRadius`, and leaves full rate only beyond `sleepRadius` (the gap is the hysteresis). Both are well outside
+   *  `interestRadius` (60 m: the farthest an enemy ever notices a player), so an enemy always runs at full rate before it could detect anyone. */
+  wakeRadius: 100, sleepRadius: 130, reducedEvery: 4, reducedMaxDt: 1,
   /** Ranged-enemy tolerance: target radius for shots. */
   hitRadius: 0.45,
   riposteSec: 1.5,
@@ -69,7 +73,7 @@ export interface CombatHooks {
   /** The last living enemy of an encounter died. */
   onEncounterCleared?(participants: string[], encounterId: string, flag: string | undefined): void;
 }
-interface Enemy { roam: { to: Vec2 | null; wait: number }; participants: Set<string>; id: string; def: EnemyDef; ai: EnemyAi; self: Defender; spawn: EnemySpawn; deadFor: number; lastAttacker: string | null; windupLeft: number; target: string | null }
+interface Enemy { roam: { to: Vec2 | null; wait: number }; participants: Set<string>; id: string; def: EnemyDef; ai: EnemyAi; self: Defender; spawn: EnemySpawn; deadFor: number; lastAttacker: string | null; windupLeft: number; target: string | null; /** Seconds left of a spawn hold: inert and unhittable (a boss entrance). */ hold?: number; /** Update scheduling (see CombatSystem.fullRate). */ sched?: { acc: number; reduced: boolean; phase: number } }
 
 const freshState = (w: WeaponDef): WeaponState => newWeaponState(w);
 const deny = (seq: number, reason: DenyReason): CombatResult => ({ t: 'combat_result', seq, ok: false, reason });
@@ -108,6 +112,17 @@ export class CombatSystem {
     const self = newDefender({ maxHp: def.hp, armor: def.armor, poise: def.poise, shielded: def.shielded, pos: ai.pos, heading: ai.heading });
     this.enemies.set(s.id, { roam: { to: null, wait: 1 + this.roamRng() * 3 }, participants: new Set(), id: s.id, def, ai, self, spawn: s, deadFor: 0, lastAttacker: null, windupLeft: 0, target: null });
   }
+  /** Remove every enemy whose id starts with `prefix`, now (no corpse, no loot, no respawn): an encounter that ended. */
+  despawn(prefix: string): void { for (const id of [...this.enemies.keys()]) if (id.startsWith(prefix)) this.enemies.delete(id); }
+  /** Enemies by id prefix: alive (hp > 0) and dead (corpses not yet cleared). */
+  count(prefix: string): { alive: number; dead: number } {
+    let alive = 0, dead = 0;
+    for (const [id, e] of this.enemies) if (id.startsWith(prefix)) { if (e.self.hp > 0) alive++; else dead++; }
+    return { alive, dead };
+  }
+  hpOf(id: string): { hp: number; maxHp: number } | null { const e = this.enemies.get(id); return e ? { hp: Math.max(0, e.self.hp), maxHp: e.def.hp } : null; }
+  /** Keep an enemy inert and unhittable for `sec` seconds (an entrance). */
+  hold(id: string, sec: number): void { const e = this.enemies.get(id); if (e) e.hold = Math.max(0, sec); }
   enemyCount(): number { return this.enemies.size; }
   enemy(id: string): Enemy | undefined { return this.enemies.get(id); }
   views(near?: Vec2, radius = COMBAT_SERVER.interestRadius): EnemyView[] {
@@ -224,7 +239,7 @@ export class CombatSystem {
   private meleeStrike(id: string, p: PlayerCombat, from: Vec2, aim: number, hit: HitInput): void {
     let struck = false;
     for (const e of this.enemies.values()) {
-      if (e.self.hp <= 0) continue;
+      if (e.self.hp <= 0 || e.hold) continue;
       if (!this.swingReaches(p.weapon, from, aim, e.ai.pos, e.def.bodyRadius ?? 0.4) || this.host.occluded(from, e.ai.pos)) continue;
       this.hitEnemy(id, e, hit, p.weapon); struck = true;
     }
@@ -233,7 +248,7 @@ export class CombatSystem {
     // Nothing in the cone: a target that is in reach but slipped sideways during the swing still takes it (the nearest one).
     let best: Enemy | null = null, bestD = Infinity;
     for (const e of this.enemies.values()) {
-      if (e.self.hp <= 0) continue;
+      if (e.self.hp <= 0 || e.hold) continue;
       const r = e.def.bodyRadius ?? 0.4, d = Math.hypot(e.ai.pos.x - from.x, e.ai.pos.z - from.z);
       if (d > p.weapon.reach + r + COMBAT_SERVER.meleeReachSlack || d >= bestD) continue;
       if (Math.abs(wrap(bearing(from, e.ai.pos) - aim)) > COMBAT_SERVER.meleeAssistArc || this.host.occluded(from, e.ai.pos)) continue;
@@ -257,8 +272,35 @@ export class CombatSystem {
     }
     this.flushStrikes();
     const noises = this.noises; this.noises = [];
-    for (const e of [...this.enemies.values()]) this.stepOne(e, dt, all, noises);
+    this.tick++;
+    const st = this.stats; st.ticks++; st.lastFull = 0; st.lastReduced = 0; st.lastSkipped = 0;
+    for (const e of [...this.enemies.values()]) {
+      const s = e.sched ??= { acc: 0, reduced: false, phase: this.nextPhase++ };
+      if (this.fullRate(e, s, all, noises)) { s.acc = 0; st.lastFull++; this.stepOne(e, dt, all, noises); continue; }
+      // Idle and unobserved: step it a quarter as often with the time it missed (its idle drift is the only thing that changes).
+      s.acc += dt;
+      if ((this.tick + s.phase) % COMBAT_SERVER.reducedEvery !== 0) { st.lastSkipped++; continue; }
+      const eff = Math.min(COMBAT_SERVER.reducedMaxDt, s.acc); s.acc = 0; st.lastReduced++;
+      this.stepOne(e, eff, all, noises);
+    }
+    st.full += st.lastFull; st.reduced += st.lastReduced; st.skipped += st.lastSkipped;
     return this.drain();
+  }
+
+  private tick = 0;
+  private nextPhase = 0;
+  /** Enemy updates by simulation tier since start (full-rate steps, reduced-rate steps, skipped ticks) and the same for the last tick. */
+  readonly stats = { ticks: 0, full: 0, reduced: 0, skipped: 0, lastFull: 0, lastReduced: 0, lastSkipped: 0 };
+  /**
+   * True when this enemy must be stepped every tick: anything but a calm idle one, a player ashore (or a noise it could hear) near it. Sets `s.reduced`.
+   * Hysteresis: it wakes inside `wakeRadius` and only sleeps beyond `sleepRadius`.
+   */
+  private fullRate(e: Enemy, s: NonNullable<Enemy['sched']>, all: CombatantView[], noises: { x: number; z: number; r: number }[]): boolean {
+    if (e.self.hp <= 0 || e.hold || e.target || e.ai.state !== 'idle' || e.ai.attack) { s.reduced = false; return true; }
+    const r = s.reduced ? COMBAT_SERVER.wakeRadius : COMBAT_SERVER.sleepRadius, r2 = r * r;
+    for (const c of all) { const dx = c.x - e.ai.pos.x, dz = c.z - e.ai.pos.z; if (dx * dx + dz * dz < r2) { s.reduced = false; return true; } }
+    for (const n of noises) if (Math.hypot(n.x - e.ai.pos.x, n.z - e.ai.pos.z) <= Math.min(n.r, e.def.perception.hearRange * 1.5)) { s.reduced = false; return true; }
+    s.reduced = true; return false;
   }
 
   private stepOne(e: Enemy, dt: number, all: CombatantView[], noises: { x: number; z: number; r: number }[]): void {
@@ -275,6 +317,7 @@ export class CombatSystem {
       }
       return;
     }
+    if (e.hold) { e.hold = Math.max(0, e.hold - dt); if (e.hold <= 0) e.hold = undefined; return; }
     stepDefender(e.self, dt);
     // nearest valid target (alive, ashore, tolerates players vanishing: getCombatant may return null)
     let tgt: CombatantView | null = null, td = Infinity;
@@ -367,6 +410,7 @@ const wrap = (a: number) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -
 // ───────── adapter onto the existing swimmer state (integration owner wires the call site) ─────────
 import type { World } from './world/world.js';
 import { presencePos } from './world/deck.js';
+import { fightDamage, fightStandable, fightView, fightingPlayers } from './world/boardfight.js';
 /** The slice of LandStore / LandProgress this system needs. */
 export interface LandLike {
   itemCount(playerId: string, item: ItemId): number;
@@ -376,12 +420,9 @@ export interface LandLike {
 /** Ashore players are swimmers today; swap this one function if on-foot state moves. */
 /** Default terrain: dry island ground clear of buildings and trunks; sight lines blocked by the same structures. */
 export const islandTerrain = {
-  standable: (x: number, z: number): boolean => !!landAt(x, z) && !pushOutOfStructures(x, z, 0.45).blocked,
-  occluded: (a: Vec2, b: Vec2): boolean => {
-    const d = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(d / 0.75));
-    for (let i = 1; i < n; i++) { const t = i / n; if (pushOutOfStructures(a.x + (b.x - a.x) * t, a.z + (b.z - a.z) * t, 0.05).blocked) return true; }
-    return false;
-  },
+  standable: (x: number, z: number): boolean => !!landAt(x, z) && !blockedAt(x, z, 0.45),
+  /** Same samples as before (every 0.75 m, radius 0.05), answered through the island's obstacle grid (shared settlements.ts segmentBlocked; equivalence is tested). */
+  occluded: (a: Vec2, b: Vec2): boolean => segmentBlocked(a.x, a.z, b.x, b.z, 0.05, 0.75),
 };
 /** A player who is aboard (not a swimmer): helm, a station post, or walking the deck. World position = ship pose + deck offset. */
 function aboardView(world: World, id: string): CombatantView | null {
@@ -399,12 +440,12 @@ export function worldCombatHost(world: World, land: LandLike, terrain: { standab
   const view = (id: string): CombatantView | null => {
     const sw = world.swimmers.get(id);
     if (sw) return { id, x: sw.state.x, z: sw.state.z, hp: sw.state.hp, maxHp: 30, alive: sw.state.phase !== 'dead' && sw.state.hp > 0 && sw.respawnIn <= 0, ashore: !!sw.ashore, stance: sw.ashore ? 'island' : 'water' };
-    return aboardView(world, id);
+    return fightView(world, id) ?? aboardView(world, id);   // on an enemy deck in a boarding fight (world/boardfight.ts), else aboard your own ship
   };
   return {
     getCombatant: view,
-    combatants: () => [...world.swimmers.keys()].map(view).filter((v): v is CombatantView => !!v),   // swimmers only: enemies never target the deck
-    damagePlayer: (id, amount) => { const sw = world.swimmers.get(id); if (sw && amount > 0) { sw.pendingDamage += amount; sw.lastHit = 'other'; } },
+    combatants: () => [...world.swimmers.keys(), ...fightingPlayers(world)].map(view).filter((v): v is CombatantView => !!v),   // swimmers, and players fighting on a boarded deck: enemies otherwise never target the deck
+    damagePlayer: (id, amount) => { if (fightDamage(world, id, amount)) return; const sw = world.swimmers.get(id); if (sw && amount > 0) { sw.pendingDamage += amount; sw.lastHit = 'other'; } },
     itemCount: (id, item) => land.itemCount(id, item),
     spendItem: (id, item, qty) => land.spend(id, [{ item, qty }]),
     // Ownership = the recorded tier, or the best `${family}_t${n}` weapon item the player holds (wreck loot grants items).
@@ -416,7 +457,7 @@ export function worldCombatHost(world: World, land: LandLike, terrain: { standab
     ownsFound: (id, w) => (land.progress(id).items?.[w] ?? 0) > 0,
     equipped: (id) => land.progress(id).equipped,
     setEquipped: (id, w) => { land.progress(id).equipped = w; },
-    occluded: terrain.occluded, standable: terrain.standable,
+    occluded: terrain.occluded, standable: (x, z) => terrain.standable(x, z) || fightStandable(world, x, z),
   };
 }
 

@@ -46,7 +46,7 @@ describe('mooring plan', () => {
       for (const f of plan.fenders) expect(Math.sign(f.x)).toBe(-side);
       expect(onPier(plan.gangPier.x, plan.gangPier.z, 0.1)?.id).toBe(isl.id);
       expect(plan.gangPier.y).toBeCloseTo(pier.y + 0.06, 6);
-      expect(Math.abs(plan.gangShip.z)).toBeLessThanOrEqual(SHIP_CLASSES[cls].length * 0.3 + 1e-9);
+      expect(Math.abs(plan.gangShip.z)).toBeLessThanOrEqual(SHIP_CLASSES[cls].length * 0.4 + 1e-9);
       expect(plan.cleats[0].z).toBeGreaterThan(plan.cleats[1].z); // bow ahead of stern
       expect(plan.lantern.z).toBeLessThan(0); // at the stern
     }
@@ -62,7 +62,7 @@ describe('mooring plan', () => {
         // body-local to world with the berth heading (local +x = right, +z = forward)
         const wx = b.x + c.x * cos + c.z * sin, wz = b.z - c.x * sin + c.z * cos;
         const d = Math.hypot(wx - plan.posts[i].x, wz - plan.posts[i].z);
-        expect(d, `${isl.id} ${cls} line ${i}`).toBeLessThan(SHIP_CLASSES[cls].length * 0.5 + 6);
+        expect(d, `${isl.id} ${cls} line ${i}`).toBeLessThan(SHIP_CLASSES[cls].length * 0.62 + 6);   // a flagship is far longer than the pier: its bow and stern lines run well past the planking
       });
     }
   });

@@ -98,7 +98,8 @@ export function buildDeckLayout(h: HullInfo): DeckLayout {
     for (let i = 0; i <= n; i++) obstacles.push({ x: b.x, z: b.z0 + ((b.z1 - b.z0) * i) / n, r: b.r + 0.05 });
   }
   // Broadside barrels sit just below the deck line (their breech pokes ~0.1 m above it at the rail): low obstacles.
-  for (const g of h.guns) for (const s of [1, -1]) obstacles.push({ x: s * g.inboard, z: g.z, r: g.r, clear: 0.2 });
+  // A gun is a long carriage lying across the deck: a row of circles from its breech out to the rail.
+  for (const g of h.guns) for (const s of [1, -1]) for (let ax = g.inboard, end = Math.max(g.inboard, h.halfBeamAt(g.z) - 0.3); ax <= end + 1e-6; ax += g.r) obstacles.push({ x: s * ax, z: g.z, r: g.r, clear: 0.2 });
 
   // ── Castle steps: one flight each side of the centerline at the castle front ──
   const stairs: DeckStair[] = [];

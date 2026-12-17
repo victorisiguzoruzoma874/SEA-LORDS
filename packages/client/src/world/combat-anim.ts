@@ -1,7 +1,8 @@
 // Pure mapping from combat data/events to animation, look and feedback. No THREE, no DOM: unit-testable.
 import { impactFeel, impactKind, HITSTOP_CAP } from './impact-plan';
-import { APPEARANCE_OPTIONS, enemyTiming, weaponTiming, BEARD_STYLES, COAT_STYLES, HAT_STYLES, encodeAppearance, hashSeed, type EnemyAttack, type EnemyDef, type EnemyView, type HitEvent, type WeaponDef } from '@ahoy/shared';
+import { APPEARANCE_OPTIONS, IMPACT_U, enemyTiming, weaponTiming, BEARD_STYLES, COAT_STYLES, HAT_STYLES, encodeAppearance, hashSeed, type EnemyAttack, type EnemyDef, type EnemyView, type HitEvent, type WeaponDef } from '@ahoy/shared';
 import type { CombatProp, Pose } from './characters';
+import { clipImpactU } from './characters/poses';
 
 export interface Clip { pose: Pose; sec: number; hold?: boolean; }
 
@@ -26,12 +27,38 @@ export function enemyAttackClip(a: Pick<EnemyAttack, 'kind' | 'windupSec' | 'act
   return { pose: t.pose, sec: t.clipSec };
 }
 
-/** What a hit does to the *target's* animation. Parry beats stagger beats nothing. */
-export function reactionClip(e: Pick<HitEvent, 'parried' | 'blocked' | 'staggered' | 'guardBroken' | 'killed'>): Clip | null {
+/** Enemy archetypes of the ship-to-ship boarding fight (the defenders and their captain; their ids start with `bf:`). */
+export const BOARDING_ARCHETYPES: ReadonlySet<string> = new Set(['boarder', 'boarder_stabber', 'boarder_brute', 'ship_captain']);
+export const isBoardingEnemyId = (id: string): boolean => id.startsWith('bf:');
+/** Boarding-fight attack -> the motion-captured clip it plays (by archetype, then attack id). Anything missing falls back to enemyTiming's pose. */
+const BOARDING_CLIPS: Readonly<Record<string, Readonly<Record<string, Pose>>>> = {
+  boarder: { slash: 'slash', lunge: 'stab' },
+  boarder_stabber: { stab: 'bayonetStab', stab_double: 'daggerStab' },
+  boarder_brute: { overhead: 'axeDown', sweep: 'axeBackhand' },
+  ship_captain: { cleave: 'axeDown', combo: 'axeCombo', backhand: 'axeBackhand', spin: 'axeSpin', kick: 'axeKick', leap: 'axeLeap' },
+};
+/** Pose impact fractions the telegraph is stretched by: a captured clip lands its blow at its own impact fraction, the three generic poses at IMPACT_U. */
+const impactOf = (pose: Pose): number => (pose === 'slash' || pose === 'stab' || pose === 'lunge' ? IMPACT_U[pose] : clipImpactU(pose));
+/**
+ * The telegraph clip of an enemy attack. For the boarding-fight archetypes each attack has its own captured clip; every other enemy (and a boarding attack
+ * we have no clip for) is exactly enemyAttackClip. Either way the clip is stretched so its blow lands when the wind-up ends, which is when the server resolves it.
+ */
+export function enemyAttackClipFor(archetype: string, a: Pick<EnemyAttack, 'id' | 'kind' | 'windupSec' | 'activeSec' | 'recoverSec' | 'damage'>): Clip {
+  const pose = BOARDING_CLIPS[archetype]?.[a.id];
+  if (!pose) return enemyAttackClip(a);
+  return { pose, sec: Math.max(0.2, a.windupSec) / impactOf(pose) };
+}
+
+/**
+ * What a hit does to the *target's* animation. Parry beats stagger beats nothing. `boarding`: a defender of a boarded ship also flinches (a small reaction, `hitReact`,
+ * for any damage) and reels (`reactLarge`) when staggered or guard-broken; island enemies pass nothing and behave as before.
+ */
+export function reactionClip(e: Pick<HitEvent, 'parried' | 'blocked' | 'staggered' | 'guardBroken' | 'killed'> & Partial<Pick<HitEvent, 'damage'>>, boarding = false): Clip | null {
   if (e.killed) return { pose: 'fall', sec: 1.1, hold: true };
   if (e.parried) return { pose: 'parry', sec: 0.7 };
-  if (e.guardBroken || e.staggered) return { pose: 'stagger', sec: 0.6 };
+  if (e.guardBroken || e.staggered) return boarding ? { pose: 'reactLarge', sec: 1.1 } : { pose: 'stagger', sec: 0.6 };
   if (e.blocked) return { pose: 'parry', sec: 0.7 };
+  if (boarding && (e.damage ?? 0) > 0) return { pose: 'hitReact', sec: 0.6 };
   return null;
 }
 
@@ -40,15 +67,17 @@ const idx = (list: readonly string[], v: string, fallback: string) => Math.max(0
 const HAT_ALIAS: Record<string, string> = { hood: 'bandana', helm: 'cap' };
 const COAT_ALIAS: Record<string, string> = { patched: 'shirt', light: 'vest', armor: 'longcoat', hide: 'shirt' };
 /** Deterministic packed Appearance for an enemy id + archetype kit (outside Appearance's own persisted fields). */
-export function enemyLook(id: string, kit: EnemyDef['kit']): number {
+export function enemyLook(id: string, kit: EnemyDef['kit'], accent?: number): number {
   const h = hashSeed(id);
   return encodeAppearance({
     skin: h % APPEARANCE_OPTIONS.skin, hair: (h >>> 3) % APPEARANCE_OPTIONS.hair,
     hat: idx(HAT_STYLES, HAT_ALIAS[kit.hat] ?? kit.hat, 'none'), beard: (h >>> 7) % BEARD_STYLES.length,
-    coat: idx(COAT_STYLES, COAT_ALIAS[kit.coat] ?? kit.coat, 'shirt'), accent: (h >>> 11) % APPEARANCE_OPTIONS.accent,
+    coat: idx(COAT_STYLES, COAT_ALIAS[kit.coat] ?? kit.coat, 'shirt'), accent: accent !== undefined ? Math.max(0, Math.min(APPEARANCE_OPTIONS.accent - 1, accent)) : (h >>> 11) % APPEARANCE_OPTIONS.accent,
     eyepatch: kit.mask ? 1 : 0, build: kit.build,
   });
 }
+/** The enemy pirate crew's colour: every defender wears the crimson accent (ACCENT_COLORS[1]); their captain the gold one (index 0). */
+export const CREW_ACCENT = 1, CAPTAIN_ACCENT = 0;
 export const kitProp = (kit: EnemyDef['kit']): CombatProp => (kit.prop === 'dagger' ? 'dagger' : kit.prop === 'spear' ? 'harpoon' : 'cutlass');
 
 // ───────── hit feedback ─────────

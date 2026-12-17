@@ -20,7 +20,7 @@ export const WAVE_FADE_END = 900;
 
 /** Current center of the ocean patch (follows the camera target). Kept here so CPU sampling matches the GPU fade. */
 const center = { x: 0, z: 0 };
-export function setWaveCenter(x: number, z: number): void { center.x = x; center.z = z; }
+export function setWaveCenter(x: number, z: number): void { if (center.x !== x || center.z !== z) { center.x = x; center.z = z; generation++; } }
 
 /**
  * Global wave amplitude multiplier (weather: storms raise the sea). The CPU sampler and the GPU ocean share it —
@@ -31,7 +31,9 @@ export const WAVE_SCALE_MAX = SPECTRUM_SCALE_MAX;
 let waveScale = 1;
 export const waveScaleUniform = { value: 1 };
 export function setWaveScale(s: number): void {
-  waveScale = Math.max(0, Math.min(WAVE_SCALE_MAX, s));
+  const next = Math.max(0, Math.min(WAVE_SCALE_MAX, s));
+  if (next !== waveScale) generation++;
+  waveScale = next;
   waveScaleUniform.value = waveScale;
 }
 export function getWaveScale(): number { return waveScale; }
@@ -90,7 +92,7 @@ const scratch: Surface = { x: 0, y: 0, z: 0 };
  * at world position q was displaced horizontally from its label position p (Gerstner), so one fixed-point step finds p and
  * the height is read there, which keeps the CPU within a few cm of the rendered surface even in steep seas.
  */
-export function waveHeight(x: number, z: number, t: number): number {
+export function waveHeightUncached(x: number, z: number, t: number): number {
   const d = Math.hypot(x - center.x, z - center.z);
   const amp = waveScale * (1 - smoothstep(WAVE_FADE_START, WAVE_FADE_END, d)) * shoalAt(x, z);
   if (amp <= 0) return 0;
@@ -98,6 +100,27 @@ export function waveHeight(x: number, z: number, t: number): number {
   surfaceAt(WAVES, x, z, t, WAVES.length, scratch);
   const px = x - scratch.x * a, pz = z - scratch.z * a;
   return surfaceAt(WAVES, px, pz, t, WAVES.length, scratch).y * a;
+}
+
+// Per-frame memo of waveHeight. A busy frame asks for the same point more than once (a swimmer's target height and then its position, the camera's floor over the ship
+// it follows, floating props sampled by two systems) and each evaluation is two 12-wave Gerstner sums. The result depends on exactly (x, z, t), the fade centre and the
+// weather scale, so an entry is reused only when all of those are bit-identical: a new frame has a new t, and moving the centre or changing the scale bumps `generation`,
+// so nothing stale can be returned and the values are exactly the ones the uncached function gives. Direct-mapped, no allocation.
+const MEMO = 256;
+const memoX = new Float64Array(MEMO), memoZ = new Float64Array(MEMO), memoT = new Float64Array(MEMO), memoV = new Float64Array(MEMO);
+const memoGen = new Uint32Array(MEMO);
+let generation = 1;
+/** Diagnostics: calls and memo hits (read by scripts/perf-diag and the dev hook `window.__ahoyWaves`). */
+export const waveStats = { calls: 0, hits: 0 };
+try { if (typeof window !== 'undefined') (window as unknown as { __ahoyWaves?: typeof waveStats }).__ahoyWaves = waveStats; } catch { /* no window */ }
+
+export function waveHeight(x: number, z: number, t: number): number {
+  waveStats.calls++;
+  const i = (Math.imul((x * 16) | 0, 73856093) ^ Math.imul((z * 16) | 0, 19349663)) & (MEMO - 1);
+  if (memoGen[i] === generation && memoX[i] === x && memoZ[i] === z && memoT[i] === t) { waveStats.hits++; return memoV[i]!; }
+  const v = waveHeightUncached(x, z, t);
+  memoGen[i] = generation; memoX[i] = x; memoZ[i] = z; memoT[i] = t; memoV[i] = v;
+  return v;
 }
 
 /** GLSL: `waveSurface`, `waveDisplace(vec2 p, float t)` (Gerstner dx, dy, dz at world xz, sea state applied), `seaState`. */

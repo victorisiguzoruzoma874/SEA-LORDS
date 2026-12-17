@@ -46,3 +46,13 @@ describe('the axe fighter’s baked swings on the existing captain', () => {
     c.dispose?.();
   });
 });
+
+describe('boarding-fight clips', () => {
+  it('the stabs and the small reaction are baked, finite and have their blow inside', () => {
+    for (const id of ['bayonetStab', 'daggerStab', 'hitReact'] as const) {
+      const c = CLIPS[id];
+      expect(c.data.length, id).toBe(c.frames * CLIP_STRIDE); expect(c.data.every(Number.isFinite), id).toBe(true);
+      expect(c.impact, id).toBeGreaterThan(0.1); expect(c.impact, id).toBeLessThan(c.duration); expect(c.loop, id).toBe(false);
+    }
+  });
+});

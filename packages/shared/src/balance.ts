@@ -57,11 +57,17 @@ const BASE_SHIP_CLASSES: Record<ShipClassId, ShipClassStats> = {
   sovereign:      { displayName: 'Sovereign',      role: 'Flagship',         crewMin: 12, crewCapacity: 18, maxHull: 650, maxSpeed: 10,  acceleration: 1.2, turnRate: 0.30, cargoCapacity: 170, maxAmmo: 220, repairRate: 0.22, bailRate: 0.04, gunsPerSide: 9, bowGuns: 3, fishersAllowed: 6, length: 38, beam: 10,  craftCostGold: 7000,  craftCostMaterials: 500 },
 };
 
+/** Every hull is this much longer and wider than the original GDD numbers (a 10 m skiff beside a 1.8 m sailor looked like a toy): the decks, guns,
+ *  stations, models and hit tests all derive from the class length and beam, so this is the one place to tune how big the ships are. */
+export const SHIP_SIZE_SCALE = 2.4;
+
 const SPEED_SCALE = SHIP_SPEED_CAP / Math.max(...Object.values(BASE_SHIP_CLASSES).map(c => c.maxSpeed));
 
 export const SHIP_CLASSES: Record<ShipClassId, ShipClassStats> = Object.fromEntries(
   (Object.entries(BASE_SHIP_CLASSES) as [ShipClassId, ShipClassStats][]).map(([id, c]) => [id, {
     ...c,
+    length: Math.round(c.length * SHIP_SIZE_SCALE * 2) / 2,
+    beam: Math.round(c.beam * SHIP_SIZE_SCALE * 5) / 5,
     maxSpeed: Math.round(c.maxSpeed * SPEED_SCALE * 100) / 100,
     acceleration: Math.round(c.acceleration * SPEED_SCALE * 100) / 100,
     turnRate: Math.round(c.turnRate * SAILING_TURN_BOOST * 1000) / 1000,

@@ -1,0 +1,319 @@
+{
+ "errs": [],
+ "results": {
+  "stationary": {
+   "frames": 15,
+   "elapsedSec": 54.9,
+   "fps": 0.27,
+   "frameDt": {
+    "mean": 3924.84,
+    "p50": 3633.2,
+    "p95": 11199.5,
+    "p99": 11199.5,
+    "max": 11199.5
+   },
+   "jsMs": {
+    "mean": 1025.63,
+    "p50": 50.9,
+    "p95": 11195,
+    "p99": 11195,
+    "max": 11195
+   },
+   "glSubmitMs": {
+    "mean": 0.65,
+    "p95": 1.8
+   },
+   "drawCalls": {
+    "mean": 527.33,
+    "p95": 536,
+    "max": 536
+   },
+   "tris": {
+    "mean": 3441690,
+    "p95": 3487322
+   },
+   "instances": 15108.07,
+   "fboBindsPerFrame": 19,
+   "progSwitchesPerFrame": 214.6,
+   "longTasks": 9,
+   "longTaskMs": 22459,
+   "heapMB": [
+    371,
+    378.7,
+    378.8
+   ],
+   "glTotals": {
+    "programs": 268,
+    "linkMs": 1.8000000193715096,
+    "tex": 206,
+    "buf": 2768,
+    "vao": 1525,
+    "fbo": 130,
+    "rb": 6,
+    "texBytes": 175054025.7199999,
+    "bufBytes": 115948646
+   },
+   "byViewport": [
+    [
+     "640x400",
+     474,
+     3263651
+    ],
+    [
+     "2048x2048",
+     41,
+     175747
+    ],
+    [
+     "320x200",
+     4,
+     4
+    ],
+    [
+     "160x100",
+     2,
+     2
+    ],
+    [
+     "80x50",
+     2,
+     2
+    ],
+    [
+     "40x25",
+     2,
+     2
+    ],
+    [
+     "20x12",
+     1,
+     1
+    ]
+   ],
+   "programLinksInWindow": 14,
+   "ws": {
+    "msgs": 709,
+    "bytes": 900173,
+    "parseMs": 0
+   },
+   "canvas": [
+    640,
+    400
+   ],
+   "cpuProfile": {
+    "totalMs": 67992,
+    "idleMs": 43513,
+    "busyMs": 24479,
+    "gcMs": 105,
+    "programMs": 994,
+    "topFiles": [
+     [
+      "getProgramParameter",
+      21883,
+      89.4
+     ],
+     [
+      "(program)",
+      994,
+      4.1
+     ],
+     [
+      "node_modules/.vite/deps/three.module-C3GPp3cJ.js",
+      464,
+      1.9
+     ],
+     [
+      "(garbage collector)",
+      105,
+      0.4
+     ],
+     [
+      "packages/shared/src/atmosphere.ts",
+      104,
+      0.4
+     ],
+     [
+      "packages/shared/src/islands.ts",
+      95,
+      0.4
+     ],
+     [
+      "querySelectorAll",
+      86,
+      0.4
+     ],
+     [
+      "packages/shared/src/settlements.ts",
+      83,
+      0.3
+     ],
+     [
+      "src/tutorial/index.ts",
+      78,
+      0.3
+     ],
+     [
+      "querySelector",
+      76,
+      0.3
+     ],
+     [
+      "packages/shared/src/npc-walk.ts",
+      45,
+      0.2
+     ],
+     [
+      "src/world/marine-sim.ts",
+      37,
+      0.2
+     ],
+     [
+      "send",
+      29,
+      0.1
+     ],
+     [
+      "getBoundingClientRect",
+      26,
+      0.1
+     ]
+    ],
+    "topFns": [
+     [
+      "getProgramParameter @:-1",
+      21883,
+      89.4
+     ],
+     [
+      "(program) @:-1",
+      994,
+      4.1
+     ],
+     [
+      "(garbage collector) @:-1",
+      105,
+      0.4
+     ],
+     [
+      "querySelectorAll @:-1",
+      86,
+      0.4
+     ],
+     [
+      "pushOutOfStructures @settlements.ts:1056",
+      83,
+      0.3
+     ],
+     [
+      "querySelector @:-1",
+      76,
+      0.3
+     ],
+     [
+      "updateMatrixWorld @three.module-C3GPp3cJ.js:10067",
+      54,
+      0.2
+     ],
+     [
+      "orbit @atmosphere.ts:128",
+      45,
+      0.2
+     ],
+     [
+      "isVisible @index.ts:30",
+      41,
+      0.2
+     ],
+     [
+      "shoreRadius @islands.ts:90",
+      39,
+      0.2
+     ],
+     [
+      "traverse @three.module-C3GPp3cJ.js:10007",
+      37,
+      0.2
+     ],
+     [
+      "setProgram @three.module-C3GPp3cJ.js:52552",
+      36,
+      0.1
+     ],
+     [
+      "send @:-1",
+      29,
+      0.1
+     ],
+     [
+      "getBoundingClientRect @:-1",
+      26,
+      0.1
+     ],
+     [
+      "noise2 @islands.ts:83",
+      23,
+      0.1
+     ],
+     [
+      "resize @minimap.ts:36",
+      22,
+      0.1
+     ],
+     [
+      "traverseVisible @three.module-C3GPp3cJ.js:10020",
+      19,
+      0.1
+     ],
+     [
+      "walkPlaceAt @npc-walk.ts:165",
+      18,
+      0.1
+     ],
+     [
+      "ws.onmessage @connection.ts:67",
+      18,
+      0.1
+     ],
+     [
+      "p.<computed> @:21",
+      18,
+      0.1
+     ],
+     [
+      "WebGLRenderer.renderBufferDirect @three.module-C3GPp3cJ.js:51997",
+      17,
+      0.1
+     ],
+     [
+      "getProgram @three.module-C3GPp3cJ.js:52445",
+      17,
+      0.1
+     ]
+    ]
+   },
+   "server": {
+    "rev": 1,
+    "ships": 1,
+    "players": 1,
+    "n": 3362,
+    "step": {
+     "mean": 17.590826642771837,
+     "p50": 16.525362999993376,
+     "p95": 31.011794000020018,
+     "p99": 44.308221999992384,
+     "max": 71.07240199999069
+    },
+    "world": {
+     "mean": 0.13891641374176786,
+     "p95": 0.19378599998890422,
+     "max": 5.496502000009059
+    },
+    "island": {
+     "mean": 16.85831394289126,
+     "p95": 29.29145900000003,
+     "max": 70.85860600002343
+    }
+   }
+  }
+ }
+}

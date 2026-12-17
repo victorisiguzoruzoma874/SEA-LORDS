@@ -1,0 +1,638 @@
+{
+ "errs": [],
+ "results": {
+  "stationary": {
+   "frames": 17,
+   "elapsedSec": 59,
+   "fps": 0.29,
+   "frameDt": {
+    "mean": 3685.26,
+    "p50": 3416.6,
+    "p95": 9982.9,
+    "p99": 9982.9,
+    "max": 9982.9
+   },
+   "jsMs": {
+    "mean": 1586.56,
+    "p50": 38.2,
+    "p95": 9987.6,
+    "p99": 9987.6,
+    "max": 9987.6
+   },
+   "glSubmitMs": {
+    "mean": 0.62,
+    "p95": 2.3
+   },
+   "drawCalls": {
+    "mean": 490,
+    "p95": 493,
+    "max": 493
+   },
+   "tris": {
+    "mean": 3142532,
+    "p95": 3180959
+   },
+   "instances": 17134.53,
+   "fboBindsPerFrame": 19,
+   "progSwitchesPerFrame": 207.24,
+   "longTasks": 6,
+   "longTaskMs": 26599,
+   "heapMB": [
+    378.2,
+    384.2,
+    384.2
+   ],
+   "glTotals": {
+    "programs": 278,
+    "linkMs": 10.800000004470348,
+    "tex": 201,
+    "buf": 3091,
+    "vao": 1590,
+    "fbo": 130,
+    "rb": 6,
+    "texBytes": 175822403.95999992,
+    "bufBytes": 119524836
+   },
+   "byViewport": [
+    [
+     "640x400",
+     435,
+     2945262
+    ],
+    [
+     "2048x2048",
+     44,
+     194715
+    ],
+    [
+     "320x200",
+     4,
+     4
+    ],
+    [
+     "160x100",
+     2,
+     2
+    ],
+    [
+     "80x50",
+     2,
+     2
+    ],
+    [
+     "40x25",
+     2,
+     2
+    ],
+    [
+     "20x12",
+     1,
+     1
+    ]
+   ],
+   "programLinksInWindow": 11,
+   "ws": {
+    "msgs": 630,
+    "bytes": 796591,
+    "parseMs": 0
+   },
+   "canvas": [
+    640,
+    400
+   ],
+   "cpuProfile": {
+    "totalMs": 60802,
+    "idleMs": 32151,
+    "busyMs": 28650,
+    "gcMs": 133,
+    "programMs": 910,
+    "topFiles": [
+     [
+      "getProgramParameter",
+      26116,
+      91.2
+     ],
+     [
+      "(program)",
+      910,
+      3.2
+     ],
+     [
+      "node_modules/.vite/deps/three.module-DAyoWKlw.js",
+      486,
+      1.7
+     ],
+     [
+      "(garbage collector)",
+      133,
+      0.5
+     ],
+     [
+      "querySelectorAll",
+      93,
+      0.3
+     ],
+     [
+      "packages/shared/src/islands.ts",
+      87,
+      0.3
+     ],
+     [
+      "packages/shared/src/atmosphere.ts",
+      71,
+      0.2
+     ],
+     [
+      "src/tutorial/index.ts",
+      70,
+      0.2
+     ],
+     [
+      "querySelector",
+      54,
+      0.2
+     ],
+     [
+      "packages/shared/src/settlements.ts",
+      51,
+      0.2
+     ],
+     [
+      "send",
+      45,
+      0.2
+     ],
+     [
+      "src/world/marine-sim.ts",
+      41,
+      0.1
+     ],
+     [
+      "packages/shared/src/npc-walk.ts",
+      30,
+      0.1
+     ],
+     [
+      "src/net/connection.ts",
+      29,
+      0.1
+     ]
+    ],
+    "topFns": [
+     [
+      "getProgramParameter @:-1",
+      26116,
+      91.2
+     ],
+     [
+      "(program) @:-1",
+      910,
+      3.2
+     ],
+     [
+      "(garbage collector) @:-1",
+      133,
+      0.5
+     ],
+     [
+      "querySelectorAll @:-1",
+      93,
+      0.3
+     ],
+     [
+      "updateMatrixWorld @three.module-DAyoWKlw.js:10067",
+      55,
+      0.2
+     ],
+     [
+      "traverse @three.module-DAyoWKlw.js:10007",
+      54,
+      0.2
+     ],
+     [
+      "querySelector @:-1",
+      54,
+      0.2
+     ],
+     [
+      "pushOutOfStructures @settlements.ts:1056",
+      51,
+      0.2
+     ],
+     [
+      "send @:-1",
+      45,
+      0.2
+     ],
+     [
+      "isVisible @index.ts:30",
+      34,
+      0.1
+     ],
+     [
+      "orbit @atmosphere.ts:128",
+      30,
+      0.1
+     ],
+     [
+      "shoreRadius @islands.ts:90",
+      29,
+      0.1
+     ],
+     [
+      "traverseVisible @three.module-DAyoWKlw.js:10020",
+      29,
+      0.1
+     ],
+     [
+      "ws.onmessage @connection.ts:67",
+      29,
+      0.1
+     ],
+     [
+      "projectObject @three.module-DAyoWKlw.js:52292",
+      24,
+      0.1
+     ],
+     [
+      "groundNear @islands.ts:184",
+      24,
+      0.1
+     ],
+     [
+      "setProgram @three.module-DAyoWKlw.js:52552",
+      23,
+      0.1
+     ],
+     [
+      "resize @minimap.ts:36",
+      23,
+      0.1
+     ],
+     [
+      "multiplyMatrices @three.module-DAyoWKlw.js:8271",
+      23,
+      0.1
+     ],
+     [
+      "getProgram @three.module-DAyoWKlw.js:52445",
+      20,
+      0.1
+     ],
+     [
+      "setValueV3f @three.module-DAyoWKlw.js:45161",
+      20,
+      0.1
+     ],
+     [
+      "WebGLRenderer.renderBufferDirect @three.module-DAyoWKlw.js:51997",
+      20,
+      0.1
+     ]
+    ]
+   },
+   "server": {
+    "rev": 1,
+    "ships": 1,
+    "players": 1,
+    "n": 3214,
+    "step": {
+     "mean": 16.922025306471742,
+     "p50": 16.090740999992704,
+     "p95": 28.853865000011865,
+     "p99": 41.51147600001423,
+     "max": 99.51017700000375
+    },
+    "world": {
+     "mean": 0.12968943310550557,
+     "p95": 0.16948499999125488,
+     "max": 8.47946599998977
+    },
+    "island": {
+     "mean": 16.249379247044264,
+     "p95": 28.00004300000728,
+     "max": 99.34851900000649
+    }
+   }
+  },
+  "ships_10_mixed": {
+   "frames": 15,
+   "elapsedSec": 67.1,
+   "fps": 0.22,
+   "frameDt": {
+    "mean": 4791.48,
+    "p50": 3916.5,
+    "p95": 13449.6,
+    "p99": 13449.6,
+    "max": 13449.6
+   },
+   "jsMs": {
+    "mean": 2787.03,
+    "p50": 100.1,
+    "p95": 13424.3,
+    "p99": 13424.3,
+    "max": 13424.3
+   },
+   "glSubmitMs": {
+    "mean": 0.84,
+    "p95": 4.9
+   },
+   "drawCalls": {
+    "mean": 573.07,
+    "p95": 624,
+    "max": 624
+   },
+   "tris": {
+    "mean": 3424566,
+    "p95": 3634576
+   },
+   "instances": 15028.93,
+   "fboBindsPerFrame": 26.33,
+   "progSwitchesPerFrame": 232.27,
+   "longTasks": 11,
+   "longTaskMs": 41677,
+   "heapMB": [
+    403.8,
+    404.7,
+    413.7
+   ],
+   "glTotals": {
+    "programs": 292,
+    "linkMs": 10.899999998509884,
+    "tex": 242,
+    "buf": 3257,
+    "vao": 1723,
+    "fbo": 166,
+    "rb": 6,
+    "texBytes": 217038408.44000033,
+    "bufBytes": 131693852
+   },
+   "byViewport": [
+    [
+     "640x400",
+     512,
+     3219976
+    ],
+    [
+     "2048x2048",
+     46,
+     196556
+    ],
+    [
+     "256x256",
+     2,
+     398
+    ],
+    [
+     "128x128",
+     0,
+     5
+    ],
+    [
+     "64x64",
+     0,
+     5
+    ],
+    [
+     "32x32",
+     0,
+     5
+    ],
+    [
+     "16x16",
+     0,
+     5
+    ],
+    [
+     "8x8",
+     0,
+     5
+    ]
+   ],
+   "programLinksInWindow": 5,
+   "ws": {
+    "msgs": 717,
+    "bytes": 3388615,
+    "parseMs": 0
+   },
+   "canvas": [
+    640,
+    400
+   ],
+   "cpuProfile": {
+    "totalMs": 60692,
+    "idleMs": 27366,
+    "busyMs": 33326,
+    "gcMs": 310,
+    "programMs": 509,
+    "topFiles": [
+     [
+      "getProgramParameter",
+      31184,
+      93.6
+     ],
+     [
+      "(program)",
+      509,
+      1.5
+     ],
+     [
+      "node_modules/.vite/deps/three.module-DAyoWKlw.js",
+      435,
+      1.3
+     ],
+     [
+      "(garbage collector)",
+      310,
+      0.9
+     ],
+     [
+      "packages/shared/src/islands.ts",
+      75,
+      0.2
+     ],
+     [
+      "querySelectorAll",
+      59,
+      0.2
+     ],
+     [
+      "packages/shared/src/atmosphere.ts",
+      58,
+      0.2
+     ],
+     [
+      "src/net/connection.ts",
+      48,
+      0.1
+     ],
+     [
+      "src/tutorial/index.ts",
+      44,
+      0.1
+     ],
+     [
+      "querySelector",
+      42,
+      0.1
+     ],
+     [
+      "src/world/marine-sim.ts",
+      40,
+      0.1
+     ],
+     [
+      "packages/shared/src/npc-walk.ts",
+      35,
+      0.1
+     ],
+     [
+      "packages/shared/src/settlements.ts",
+      31,
+      0.1
+     ],
+     [
+      "src/ui/minimap.ts",
+      28,
+      0.1
+     ]
+    ],
+    "topFns": [
+     [
+      "getProgramParameter @:-1",
+      31184,
+      93.6
+     ],
+     [
+      "(program) @:-1",
+      509,
+      1.5
+     ],
+     [
+      "(garbage collector) @:-1",
+      310,
+      0.9
+     ],
+     [
+      "updateMatrixWorld @three.module-DAyoWKlw.js:10067",
+      61,
+      0.2
+     ],
+     [
+      "querySelectorAll @:-1",
+      59,
+      0.2
+     ],
+     [
+      "ws.onmessage @connection.ts:67",
+      45,
+      0.1
+     ],
+     [
+      "querySelector @:-1",
+      42,
+      0.1
+     ],
+     [
+      "shoreRadius @islands.ts:90",
+      42,
+      0.1
+     ],
+     [
+      "traverse @three.module-DAyoWKlw.js:10007",
+      38,
+      0.1
+     ],
+     [
+      "pushOutOfStructures @settlements.ts:1056",
+      31,
+      0.1
+     ],
+     [
+      "setProgram @three.module-DAyoWKlw.js:52552",
+      29,
+      0.1
+     ],
+     [
+      "send @:-1",
+      25,
+      0.1
+     ],
+     [
+      "walkPlaceAt @npc-walk.ts:165",
+      23,
+      0.1
+     ],
+     [
+      "isVisible @index.ts:30",
+      23,
+      0.1
+     ],
+     [
+      "resize @minimap.ts:36",
+      23,
+      0.1
+     ],
+     [
+      "(anon) @:39",
+      22,
+      0.1
+     ],
+     [
+      "WebGLRenderer.renderBufferDirect @three.module-DAyoWKlw.js:51997",
+      21,
+      0.1
+     ],
+     [
+      "groundNear @islands.ts:184",
+      20,
+      0.1
+     ],
+     [
+      "tatterTexture @ships.ts:820",
+      19,
+      0.1
+     ],
+     [
+      "projectObject @three.module-DAyoWKlw.js:52292",
+      19,
+      0.1
+     ],
+     [
+      "multiplyMatrices @three.module-DAyoWKlw.js:8271",
+      18,
+      0.1
+     ],
+     [
+      "releaseStatesOfProgram @three.module-DAyoWKlw.js:43506",
+      18,
+      0.1
+     ]
+    ]
+   },
+   "server": {
+    "rev": 2,
+    "ships": 11,
+    "players": 1,
+    "n": 1626,
+    "step": {
+     "mean": 18.960229046126287,
+     "p50": 17.76781699998537,
+     "p95": 33.26387099997373,
+     "p99": 50.80972999997903,
+     "max": 81.4848420000053
+    },
+    "world": {
+     "mean": 0.3798931291513961,
+     "p95": 1.2685270000365563,
+     "max": 7.484149999974761
+    },
+    "island": {
+     "mean": 17.977624623000686,
+     "p95": 32.068777000007685,
+     "max": 79.64485599999898
+    }
+   }
+  }
+ }
+}

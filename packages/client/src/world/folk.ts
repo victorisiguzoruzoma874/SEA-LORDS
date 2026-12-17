@@ -62,15 +62,15 @@ export function createFolk(modelId: WorldModelId, seed = 0): FolkFigure | null {
 
 // ───────── Casting ─────────
 
-/** Who plays each village role. Fishers carry the cutthroat's pole across their shoulders; the hall elder is a dwarf. */
+/** Who plays each village role. Fishers carry the cutthroat's pole across their shoulders; the hall elder is a dwarf or the old man with the staff (a static model: it stands, sways and bobs along, so he is cast where little walking happens). */
 const CAST: Record<VillagerRole, readonly WorldModelId[]> = {
-  villager: ['sellsword', 'bounty_hunter', 'harbour_cutthroat', 'crimson_pirate', 'sellsword', 'bounty_hunter', 'dwarf_runesmith'],
+  villager: ['sellsword', 'bounty_hunter', 'harbour_cutthroat', 'crimson_pirate', 'sellsword', 'bounty_hunter', 'dwarf_runesmith', 'medieval_peasant'],
   merchant: ['mercenary_captain', 'crimson_pirate'],
   fisher: ['harbour_cutthroat'],
   guard: ['crimson_warlord', 'mercenary_captain'],
   child: ['sellsword', 'bounty_hunter'],
-  elder: ['dwarf_runesmith'],
-  farmer: ['bounty_hunter', 'crimson_pirate', 'sellsword'],
+  elder: ['dwarf_runesmith', 'medieval_peasant'],
+  farmer: ['bounty_hunter', 'crimson_pirate', 'sellsword', 'medieval_peasant'],
 };
 
 /** The model a villager is drawn with (stable for an id). */

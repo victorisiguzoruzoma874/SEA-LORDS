@@ -1,0 +1,68 @@
+{
+ "old/light_skiff": {
+  "frames": 289,
+  "tris": 5670,
+  "calls": 17,
+  "vp": {
+   "480x300": {
+    "calls": 4913,
+    "tris": 1638630
+   }
+  }
+ },
+ "old/iron_frigate": {
+  "frames": 203,
+  "tris": 12798,
+  "calls": 23,
+  "vp": {
+   "480x300": {
+    "calls": 4669,
+    "tris": 2597994
+   }
+  }
+ },
+ "old/sovereign": {
+  "frames": 174,
+  "tris": 17531,
+  "calls": 25,
+  "vp": {
+   "480x300": {
+    "calls": 4386,
+    "tris": 3050436
+   }
+  }
+ },
+ "new/light_skiff": {
+  "frames": 241,
+  "tris": 17432,
+  "calls": 18,
+  "vp": {
+   "480x300": {
+    "calls": 4338,
+    "tris": 4201112
+   }
+  }
+ },
+ "new/iron_frigate": {
+  "frames": 120,
+  "tris": 66992,
+  "calls": 23,
+  "vp": {
+   "480x300": {
+    "calls": 2760,
+    "tris": 8039040
+   }
+  }
+ },
+ "new/sovereign": {
+  "frames": 92,
+  "tris": 99962,
+  "calls": 25,
+  "vp": {
+   "480x300": {
+    "calls": 2300,
+    "tris": 9196504
+   }
+  }
+ }
+}

@@ -5,7 +5,7 @@
 import {
   BOARDING, CANNON, ENEMY_HARBOR_DPS, EXTRACTION, FACTION_IDS, FISHING, FLOOD, HARBOR_POSITIONS, HARBOR_RADIUS, MERCHANT,
   NPC_AI, NPC_CREW, NPC_SHIPS, PROGRESSION, SAIL_DAMAGE, SHIP_CLASSES, SINK, STATIONS, WRECKS,
-  addCargo, cargoUsed, dist2, effectiveModifiersFromSabotage, factionMods, hungerPenalty, sinkSplit, skillBonus,
+  addCargo, boardingHull, cargoUsed, dist2, effectiveModifiersFromSabotage, factionMods, hungerPenalty, sinkSplit, skillBonus,
   stepFlooding, stepHunger, stepSabotage, defaultLook, holeFromImpact, hullFreeboard, stationSpots,
   type ChestPublic, type ExtractionPublic, type FireSide, type GameEvent, type InspectResult, type MerchantPublic,
   type ProjectilePublic, type ShipPublic, type SinkSplit, type CargoKind, type SkillId, type SwimmerPublic,
@@ -31,6 +31,7 @@ import {
 } from './swimmers.js';
 import { heistView, stepHeists } from './heist.js';
 import { isSeizing, seizePublic, stepSeizes } from './seize.js';
+import { boardFightPublic, fightYou, isFighting, stepBoardFights, tryStartBoardFight } from './boardfight.js';
 import { isWorking, loaderOf, privateDeck, prunePresences, publicDeck, reconcileDeck, youDeck, type DeckPresence } from './deck.js';
 import { stepRack } from './rack.js';
 import { stepHullRepair, type RepairDone } from './hull-repair.js';
@@ -91,7 +92,7 @@ export class World {
   /** v4 Phase C: players holding NO station spot — overboard, or walking the deck / loading at the crate. Pass this
    *  (not `swimmers`) to the spot counters humanRoom / freeStation / capNpcAssignments / crewAt. Quick-travellers
    *  still hold their reserved spot. */
-  readonly offPost = { has: (playerId: string): boolean => this.swimmers.has(playerId) || this.deck.get(playerId)?.atPost === false || isSeizing(this, playerId) };
+  readonly offPost = { has: (playerId: string): boolean => this.swimmers.has(playerId) || this.deck.get(playerId)?.atPost === false || isSeizing(this, playerId) || isFighting(this, playerId) };
   /** v2: latest inspection per player (YouState.inspected). */
   inspections = new Map<string, InspectResult>();
   /** v2: buffered XP / reputation (flushed through `gameplay`). */
@@ -448,10 +449,12 @@ export class World {
     return {
       ships: [...this.ships.values()].map(s => {
         const pub = toPublic(s, {
-          look: id => this.gameplay?.look(id) ?? defaultLook(id), overboard: id => this.swimmers.has(id) || isSeizing(this, id), deck: id => publicDeck(this, id, this.lastNow),
+          look: id => this.gameplay?.look(id) ?? defaultLook(id), overboard: id => this.swimmers.has(id) || isSeizing(this, id) || isFighting(this, id), deck: id => publicDeck(this, id, this.lastNow),
         });
         const seize = s.seizeLock ? seizePublic(this, s) : undefined;
         if (seize) pub.seize = seize;
+        const boardFight = s.seizeLock ? boardFightPublic(this, s) : undefined;
+        if (boardFight) pub.boardFight = boardFight;
         return pub;
       }),
       projectiles: this.projectiles.map(projectilePublic),
@@ -497,6 +500,7 @@ export class World {
       swimmer: sw ? { ...swimmerView(this, sw), ...heistView(this, sw) } : null,
       inspected,
       deck: youDeck(this, ship, playerId, this.lastNow),
+      fight: fightYou(this, playerId),
     };
   }
 
@@ -531,6 +535,7 @@ export class World {
     // 3. Ship-ship and ship-merchant separation; then ships in a seize sequence are pinned where it puts them.
     this.separate(ships);
     if (stepSeizes(this)) ships = ships.filter(s => this.ships.get(s.id) === s); // a finished seize retired its prize
+    if (stepBoardFights(this)) ships = ships.filter(s => this.ships.get(s.id) === s); // a boarding fight ended: a prize was taken or your ship was lost
 
     // Hired gunners scan after motion so their firing solution uses current positions.
     for (const s of ships) if (!s.seizeLock) for (const shot of crewShots(s, ships, this.offPost)) this.fire(s, shot.side, shot.pitch, null, shot.yaw);
@@ -654,6 +659,11 @@ export class World {
     }
     if (p.firedBy && (ship.isNpc || ship.faction !== p.ownerFaction)) this.ledger.addXp(p.firedBy, 'gunnery', PROGRESSION.xp.gunneryPerHit);
     this.emit({ e: 'hit', shipId: ship.id, x, z, damage: dmg, ...(holeId !== undefined ? { holeId } : {}), ...(sailTorn ? { sailTorn: true } : {}) });
+    // Ship-to-ship boarding (rules/boardfight.ts): a player's fire cannot sink an NPC ship. At its boarding section the hull is held and the fight begins.
+    if (ship.isNpc && ship.maxHull > 0 && ship.hull < boardingHull(ship.maxHull)) {
+      const by = this.ships.get(p.ownerId);
+      if (by && !by.isNpc && tryStartBoardFight(this, ship, by.id, p.firedBy)) ship.hull = boardingHull(ship.maxHull);
+    }
     // A destroyed hull cannot be saved by patching holes or bailing.
     if (ship.hull <= 0) this.sinkShip(ship, now);
   }

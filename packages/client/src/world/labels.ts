@@ -3,6 +3,7 @@
 // Density follows the quality level: a distance multiplier and a cap on simultaneously shown labels (nearest win;
 // the player's own ship/swimmer always shows).
 import * as THREE from 'three';
+import { hullSections } from '@ahoy/shared';
 
 export interface LabelData {
   text: string;
@@ -25,7 +26,9 @@ class Label {
   private nameEl: HTMLDivElement;
   private barWrap: HTMLDivElement;
   private bar: HTMLDivElement;
-  private last = { text: '', hp: -1, kind: '', small: false };
+  private boardBar: HTMLDivElement;
+  private tick: HTMLDivElement;
+  private last = { text: '', hp: -1, kind: '', small: false, two: false };
   maxDist = 500;
   alpha = 1;
   own = false;
@@ -41,7 +44,14 @@ class Label {
     this.barWrap.style.cssText = 'margin:3px auto 0;width:64px;height:5px;background:rgba(0,0,0,.55);border-radius:3px;overflow:hidden;box-shadow:0 0 0 1px rgba(0,0,0,.4);';
     this.bar = document.createElement('div');
     this.bar.style.cssText = 'height:100%;width:100%;border-radius:3px;';
-    this.barWrap.appendChild(this.bar);
+    // Two-section hull (enemy ships): amber BOARDING section at the left end, a divider tick where it meets the MAIN section.
+    this.barWrap.style.position = 'relative';
+    this.bar.style.cssText += 'position:absolute;left:0;top:0;';
+    this.boardBar = document.createElement('div');
+    this.boardBar.style.cssText = 'position:absolute;left:0;top:0;height:100%;width:0;background:#ff9a2e;display:none;';
+    this.tick = document.createElement('div');
+    this.tick.style.cssText = 'position:absolute;top:0;height:100%;width:1px;background:#fff;opacity:.9;display:none;';
+    this.barWrap.append(this.bar, this.boardBar, this.tick);
     this.el.append(this.nameEl, this.barWrap);
     parent.appendChild(this.el);
   }
@@ -61,13 +71,22 @@ class Label {
       this.last.small = small;
     }
     const hp = d.hp === null ? -2 : Math.round(d.hp * 100);
-    if (hp !== this.last.hp) {
+    const two = d.kind === 'npc' && !small && d.hp !== null;
+    if (hp !== this.last.hp || two !== this.last.two) {
       this.last.hp = hp;
+      this.last.two = two;
       if (d.hp === null) this.barWrap.style.display = 'none';
       else {
         this.barWrap.style.display = '';
         this.bar.style.width = `${Math.max(0, hp)}%`;
-        this.bar.style.background = hp > 60 ? '#5fd16b' : hp > 30 ? '#f0c040' : '#e5533d';
+        this.bar.style.background = two ? '#5fd16b' : hp > 60 ? '#5fd16b' : hp > 30 ? '#f0c040' : '#e5533d';
+        this.boardBar.style.display = this.tick.style.display = two ? '' : 'none';
+        if (two) {
+          const sec = hullSections(d.hp);
+          this.boardBar.style.width = `${Math.min(hp, sec.split * 100)}%`;
+          this.tick.style.left = `${sec.split * 100}%`;
+          this.barWrap.title = sec.inBoarding ? 'BOARDING' : '';
+        }
       }
     }
   }

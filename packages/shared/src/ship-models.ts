@@ -37,64 +37,8 @@ export interface ShipModelDef {
   wash?: { color: string; amount: number };
 }
 
-/** Bow along +X → game forward (+Z). */
-const BOW_X_TO_Z = -Math.PI / 2;
-
-export const SHIP_MODELS: Partial<Record<ShipDesignId, ShipModelDef>> = {
-  classic_galleon: {
-    name: 'Classic Galleon', path: '/models/ships/classic_galleon.glb', source: 'incoming-ships/classic.glb',
-    hullLength: 34.677, hullBeam: 8.413, deckY: 2.25,
-    transform: { rotationY: BOW_X_TO_Z, keelOffset: -0.742, lift: 0 },
-    tints: { HullWood: '#6e4a2c', DarkWood: '#3a271a', MastWood: '#7d5c3c', DeckWood: '#b48c5c', BandWood: '#2a1d16', Sail: '#ece2c6', SailSkull: '#ece2c6' },
-  },
-  crimson_raider: {
-    name: 'Crimson Raider', path: '/models/ships/crimson_raider.glb', source: 'incoming-ships/crimson.glb',
-    hullLength: 36.327, hullBeam: 8.217, deckY: 2.362,
-    transform: { rotationY: BOW_X_TO_Z, keelOffset: -0.652, lift: 0 },
-    tints: { HullWood: '#3e2620', DarkWood: '#24160f', MastWood: '#5a3e2c', DeckWood: '#8a6844', BandWood: '#7a1f1a', Sail: '#a8352b', SailSkull: '#a8352b' },
-  },
-  emerald_viper: {
-    name: 'Emerald Viper', path: '/models/ships/emerald_viper.glb', source: 'incoming-ships/emerald.glb',
-    hullLength: 27.419, hullBeam: 5.322, deckY: 1.8,
-    transform: { rotationY: BOW_X_TO_Z, keelOffset: -0.562, lift: 0 },
-    tints: { HullWood: '#5a3d2a', DarkWood: '#2e2018', MastWood: '#6e5038', DeckWood: '#a88458', BandWood: '#2f5e46', Sail: '#4a9a6e', SailSkull: '#4a9a6e' },
-  },
-  phantom_wraith: {
-    name: 'Phantom Wraith', path: '/models/ships/phantom_wraith.glb', source: 'incoming-ships/ghost.glb',
-    hullLength: 34.838, hullBeam: 8.608, deckY: 2.25,
-    transform: { rotationY: BOW_X_TO_Z, keelOffset: -0.741, lift: 0 },
-    tints: { HullWood: '#4d524d', DarkWood: '#2c302d', MastWood: '#5d625c', DeckWood: '#7d827a', BandWood: '#25302b', Sail: '#c9d6cc', SailSkull: '#c9d6cc' },
-  },
-  royal_sovereign: {
-    name: 'Royal Sovereign', path: '/models/ships/royal_sovereign.glb', source: 'incoming-ships/royal.glb',
-    hullLength: 41.902, hullBeam: 11.739, deckY: 2.7,
-    transform: { rotationY: BOW_X_TO_Z, keelOffset: -0.841, lift: 0 },
-    tints: { HullWood: '#5a3a24', DarkWood: '#2e1d12', MastWood: '#7a5a3a', DeckWood: '#b8925e', BandWood: '#254a8a', Sail: '#f2ead2', SailSkull: '#f2ead2' },
-  },
-  // ── Downloaded ships (incoming-models/ships/, optimised by tools/models/optimize-models.mjs). Their sails and flags
-  //    are part of the model (no furling), their textures are their own (no tints), and each file has its own axes,
-  //    units and origin: `transform` carries all of it. Numbers measured in the ship dock (?ships=1&design=<id>).
-  pirate_galleon: {
-    name: 'Blackwater Galleon', path: '/models/world/ships/pirate_galleon.glb', source: 'incoming-models/ships/pirate_ship.glb',
-    hullLength: 12.7, hullBeam: 3.5, deckY: 0.8,
-    transform: { rotationY: BOW_X_TO_Z, keelOffset: -0.155, lift: 0 },
-    tints: {},
-  },
-  black_corsair: {
-    name: 'Black Corsair', path: '/models/world/ships/black_corsair.glb', source: 'incoming-models/ships/pirate_ship_1.glb',
-    // Modelled in centimetre-like units with the bow toward −Z; its materials are plain black, washed toward tarred oak.
-    hullLength: 3890, hullBeam: 950, deckY: 180,
-    transform: { rotationY: Math.PI, keelOffset: 0, lift: 0, offset: [11, 0, -291] },
-    tints: {}, wash: { color: '#6a5646', amount: 0.45 },
-  },
-  pinnace: {
-    name: 'Rover\'s Pinnace', path: '/models/world/ships/pinnace.glb', source: 'incoming-models/ships/pirate_ship_rigged.glb',
-    // The file floats on its keel: sunk 1.5 units to a sailing waterline.
-    hullLength: 39, hullBeam: 8, deckY: 4,
-    transform: { rotationY: 0, keelOffset: 0, lift: 0, offset: [0, -1.5, -0.94] },
-    tints: {},
-  },
-};
+/** No design uses a model any more: every ship is the procedural hull (client ships.ts) in one of the sixteen designs of ship-designs.ts. The registry stays so a model can be added again (see above). */
+export const SHIP_MODELS: Partial<Record<ShipDesignId, ShipModelDef>> = {};
 
 export function shipModel(design: ShipDesignId | undefined): ShipModelDef | null {
   return design ? SHIP_MODELS[design] ?? null : null;

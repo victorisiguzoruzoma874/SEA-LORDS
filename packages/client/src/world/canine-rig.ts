@@ -6,12 +6,15 @@
 import * as THREE from 'three';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 
-export type CanineClip = 'idle' | 'walk' | 'trot' | 'gallop' | 'roar' | 'sit' | 'scratch';
+export type CanineClip = 'idle' | 'walk' | 'trot' | 'gallop' | 'roar' | 'sit' | 'scratch' | 'combat' | 'bite' | 'jump' | 'recoil';
 export type CanineGait = 'idle' | 'walk' | 'trot' | 'gallop';
 /** The five clips every model carries (the tiger's, retargeted) ... */
 export const CANINE_CLIPS: readonly CanineClip[] = ['idle', 'walk', 'trot', 'gallop', 'roar'];
 /** ... and the two the German Shepherd alone has (authored, scripts/lib/dog-sit.mjs): sitting down (played back to front to stand up) and sitting scratching its flank. */
 export const CANINE_SIT_CLIPS: readonly CanineClip[] = ['sit', 'scratch'];
+/** ... and the four only the Timber Wolf (the boss wolf, wolf-timber.glb) has: its guard stance (a loop) and three one-shots played over the gait: a bite, a pounce and a flinch. */
+export const CANINE_COMBAT_CLIPS: readonly CanineClip[] = ['combat', 'bite', 'jump', 'recoil'];
+export type CanineOneShot = 'bite' | 'jump' | 'recoil';
 const LOOPING: CanineClip[] = ['idle', 'walk', 'trot', 'gallop'];
 export const CANINE_FADE = 0.25;
 /** The tiger's limits: a clip may run between 0.6 and 1.8 times its natural speed. */
@@ -56,6 +59,8 @@ export interface CanineMotion {
   act?: string;
 }
 
+/** How much the culling sphere exceeds the bind-pose bounds (clips like the jump and the roar move the body off its rest pose). */
+export const CULL_MARGIN = 1.8;
 export class ClipCanineRig {
   readonly root = new THREE.Group();
   private readonly tilt = new THREE.Group();
@@ -69,6 +74,8 @@ export class ClipCanineRig {
   private gait: CanineGait = 'idle';
   /** True while the sit clip plays backwards to stand the dog up. */
   private rising = false;
+  /** The one-shot (bite, jump, recoil) playing over the gait, if any. */
+  private shot: CanineOneShot | null = null;
   speed = 0;
   /** Names of clips this model lacks (empty for the shipped files). */
   readonly missing: CanineClip[] = [];
@@ -83,8 +90,16 @@ export class ClipCanineRig {
     this.model.traverse(o => {
       const m = o as THREE.SkinnedMesh;
       if (!m.isMesh) return;
-      m.frustumCulled = false; m.castShadow = shadows; m.receiveShadow = true;
-      if (m.isSkinnedMesh) this.skinned.push(m);
+      m.castShadow = shadows; m.receiveShadow = true;
+      if (m.isSkinnedMesh) {
+        this.skinned.push(m);
+        // Culled by a fixed, generous sphere around the bind pose (the animated pose never strays far from it): three's own skinned bounds are recomputed from the
+        // skeleton, which is why these were left unculled. A wolf off-screen now costs no draw call.
+        const g = m.geometry; g.boundingSphere ?? g.computeBoundingSphere();
+        const bs = g.boundingSphere!;
+        m.boundingSphere = new THREE.Sphere(bs.center.clone(), Math.max(bs.radius * CULL_MARGIN, 0.5));
+        m.frustumCulled = true;
+      } else m.frustumCulled = true;
       if (tint !== 1) {
         const own = (m.material as THREE.MeshStandardMaterial).clone();
         if (own.color) own.color.multiplyScalar(tint);
@@ -92,12 +107,12 @@ export class ClipCanineRig {
       }
     });
     this.mixer = new THREE.AnimationMixer(this.model);
-    for (const k of [...CANINE_CLIPS, ...CANINE_SIT_CLIPS]) {
+    for (const k of [...CANINE_CLIPS, ...CANINE_SIT_CLIPS, ...CANINE_COMBAT_CLIPS]) {
       const c = clips.find(x => x.name === k);
       if (!c) { if (CANINE_CLIPS.includes(k)) this.missing.push(k); continue; }
       const a = this.mixer.clipAction(c);
       a.setEffectiveWeight(0);
-      if (k === 'roar' || k === 'sit' || k === 'scratch') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+      if (k === 'roar' || k === 'sit' || k === 'scratch' || k === 'bite' || k === 'jump' || k === 'recoil') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
       this.actions[k] = a;
     }
     const idle = this.actions.idle;
@@ -121,6 +136,20 @@ export class ClipCanineRig {
     if (LOOPING.includes(next)) this.gait = next as CanineGait;
   }
 
+  /** Whether this model carries the clip (the boss wolf's bite, jump, recoil and combat). */
+  has(k: CanineClip): boolean { return !!this.actions[k]; }
+  /** The one-shot playing now (null once it has finished). */
+  get playing(): CanineOneShot | null { return this.shot; }
+  /** Play a bite, pounce or flinch over whatever the body is doing; the gait takes over again when it ends. False if the model has no such clip. */
+  perform(k: CanineOneShot, timeScale = 1, fade = 0.12): boolean {
+    const to = this.actions[k]; if (!to) return false;
+    const from = this.actions[this.clip];
+    to.reset(); to.setLoop(THREE.LoopOnce, 1); to.clampWhenFinished = true; to.timeScale = timeScale; to.setEffectiveWeight(1); to.fadeIn(fade); to.play();
+    if (from && from !== to) from.fadeOut(fade);
+    this.clip = k; this.shot = k; this.rising = false;
+    return true;
+  }
+
   /** Stand up from sitting or scratching: the sit clip, from its end, backwards. */
   private rise(): void {
     const sit = this.actions.sit!, from = this.actions[this.clip];
@@ -135,6 +164,11 @@ export class ClipCanineRig {
     this.root.rotation.set(0, m.yaw, 0);
     this.tilt.rotation.set(-m.pitch, 0, m.roll, 'YXZ');
     this.speed = m.speed;
+    if (this.shot) {
+      const a = this.actions[this.shot]!;
+      if (a.time >= a.getClip().duration - 0.03 / Math.max(0.2, Math.abs(a.timeScale)) || !a.isRunning()) this.shot = null;   // finished: the gait below takes over (and fades it out)
+      else { this.mixer.update(dt); return; }
+    }
     const seated = !!this.actions.sit && m.speed < 0.3 && (m.act === 'sit' || m.act === 'scratch');
     const inSit = this.clip === 'sit' || this.clip === 'scratch';
     if (seated) {
@@ -147,7 +181,8 @@ export class ClipCanineRig {
     else if (this.rising) {
       if (this.actions.sit!.time <= 0.03) { this.rising = false; this.switchTo(m.howl && this.actions.roar ? 'roar' : canineGaitFor(m.speed, this.spec, this.gait)); }
     } else {
-      const want: CanineClip = m.howl && this.actions.roar ? 'roar' : canineGaitFor(m.speed, this.spec, this.gait);
+      const guard = m.act === 'guard' && m.speed < 0.3 && !!this.actions.combat;   // a wolf waiting for its next bite: the guard stance
+      const want: CanineClip = m.howl && this.actions.roar ? 'roar' : guard ? 'combat' : canineGaitFor(m.speed, this.spec, this.gait);
       if (want !== this.clip && this.actions[want]) this.switchTo(want);
     }
     const a = this.actions[this.clip];
