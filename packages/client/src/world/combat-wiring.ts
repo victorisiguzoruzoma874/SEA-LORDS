@@ -1,5 +1,6 @@
 // Mounts combat into the running client: CombatClient + on-foot handler + touch buttons (combat-install.ts), server
 // messages -> the client, and a world->screen projection for damage numbers / health bars. One call from world/index.ts.
+import { setFightEnemies } from './fight-solids';
 import * as THREE from 'three';
 import { FOUND_WEAPONS, WEAPON_FAMILIES, WEAPON_TIERS, WEAPONS, walkY, weaponId, type CombatEvent, type EnemyView, type WeaponFamily, type WeaponId } from '@ahoy/shared';
 import { combatStance, stanceCanFight, stanceNote } from './combat-context';
@@ -69,7 +70,11 @@ export function mountCombat(o: { scene: THREE.Scene; host: HTMLElement; store: S
   });
   const cc = installed.client;
   cc.remoteChar = o.characterOf ?? null;
-  const offJump = installJump({ local: o.local });   // the Jump button and the U key (on foot)
+  const offJump = installJump({
+    local: o.local,
+    // On foot, or walking a deck (your own off its posts, or the enemy's in a boarding fight): only holding the helm / a station / being in the water turns it off.
+    active: () => { const f = getOnFoot(); if (f && f.state === 'on_foot') return f.overlay.inputAllowed(f.state); return stanceCanFight(stance()) && !(f && f.inputBlocked()); },
+  });   // the Jump button and the jump key
   equipment = mountEquipment({ host: o.host, store: o.store, controller: cc.controller, canOpen: () => { const f = getOnFoot(); return stanceCanFight(stance()) && !(f && f.inputBlocked()); } });
   o.scene.add(cc.enemies.group);
   if (cc.hud) { cc.hud.el.style.zIndex = '4'; o.host.append(cc.hud.el); }
@@ -79,7 +84,7 @@ export function mountCombat(o: { scene: THREE.Scene; host: HTMLElement; store: S
     if (t === 'quest_state' || t === 'isl_tx' || t === 'combat_state') equipment?.refresh();   // ownership / equipped changed
     if (t === 'combat_result') cc.onResult(m as never);
     else if (EVENT_TYPES.has(t)) cc.onEvents([m as unknown as CombatEvent]);
-    else if (t === 'combat_enemies') cc.onEnemies((m as unknown as { enemies: EnemyView[] }).enemies);
+    else if (t === 'combat_enemies') { const list = (m as unknown as { enemies: EnemyView[] }).enemies; setFightEnemies(list); cc.onEnemies(list); }
     else if (t === 'combat_state') {
       const s = m as unknown as { playerId: string; hp: number; stamina: number; weapon: string; guarding: boolean };
       if (s.playerId !== o.store.playerId) return;
@@ -96,7 +101,7 @@ export function mountCombat(o: { scene: THREE.Scene; host: HTMLElement; store: S
       const onFoot = stanceCanFight(stance());   // on land or walking the deck: the combat HUD and enemy views follow
       if (!onFoot && equipment?.isOpen()) equipment.close();   // never leave a modal held after leaving land
       // Enemies only exist for ashore players; drop stale ones when you go back to sea.
-      if (!onFoot && cc.enemies.count() > 0) cc.onEnemies([]);
+      if (!onFoot && cc.enemies.count() > 0) { setFightEnemies([]); cc.onEnemies([]); }
       cc.hud?.setStatus(onFoot && status && cc.controller.weapon ? status : null);
       installed.update(dt, t);
       cc.stepRemote(dt);

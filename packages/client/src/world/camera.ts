@@ -708,12 +708,24 @@ export class DeckCameraRig {
     this.yaw = wrapAngle(yaw);
     this.pitch = db.pitch;
     this.maxBoom = Math.min(4, 0.3 * length);
+    this.viewIdx = 0;
     this.boomTarget = this.boom = this.arm = Math.min(db.boom, this.maxBoom);
     this.fresh = true;
     this.pointers.clear();
   }
 
   /** The own figure is hidden: first person, or the arm clamped so short the eye would sit in the head. */
+  private viewIdx = 0;
+  private static readonly VIEWS = ['On deck', 'Wide', 'First person'];
+  get viewLabel(): string { return DeckCameraRig.VIEWS[this.viewIdx]!; }
+  /** C / touch VIEW while fighting on an enemy deck: step the spring arm On deck -> Wide -> First person (the body keeps the camera, so there is no ship view to cut to). */
+  cycleView(): string {
+    this.viewIdx = (this.viewIdx + 1) % 3;
+    const db = deckBoom();
+    if (this.viewIdx === 0) { this.boomTarget = Math.min(db.boom, this.maxBoom); this.pitch = db.pitch; return 'On deck'; }
+    if (this.viewIdx === 1) { this.boomTarget = this.maxBoom; this.pitch = Math.max(this.pitch, 0.45); return 'Wide'; }
+    this.boomTarget = 0; this.pitch = 0.1; return 'First person';
+  }
   get firstPerson(): boolean { return this.arm < HIDE_FIGURE_ARM; }
   get dragging(): boolean { return this.pointers.size > 0; }
   /** Current spring-arm length (m) after clamping (0 = first person). */

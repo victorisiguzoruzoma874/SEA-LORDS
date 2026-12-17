@@ -22,6 +22,7 @@
 import { CANNON, SPEED5_SAIL_LEVEL, type FireSide } from '@ahoy/shared';
 import type { Store } from '../state/store';
 import { touchLabel } from '../ui/prompt';
+import { combatStance, stanceCanFight } from './combat-context';
 import type { SailingInput } from './input';
 import { getOnboardApi } from './onboard-api';
 import { autoFireState } from '../ui/autofire';
@@ -509,26 +510,30 @@ export class TouchControls {
     const ob = getOnboardApi();
     const onboard = ctx.aboard && ob?.view === 'onboard';
     const walk = onboard && !!this.input.onboard?.walkKeys();
+    // Land buttons (Fight, Guard, Jump, Swap, Sheathe, Gear) whenever weapons work: on foot, or walking a deck. Only the helm, a station or the water keep the ship's buttons.
+    const you = this.store.snapshot?.you;
+    const deckLand = this.store.mode === 'sea' && !swimming && ctx.aboard && stanceCanFight(combatStance(you));
+    const fighting = !!you?.fight;
     // On board, the context button is the prompt (hidden when there is none, or when it is info only, e.g. food store).
     const priv = this.store.snapshot?.you?.ship;
     const tl = onboard ? touchLabel(ob!.promptInfo(), { food: priv?.food, ammo: priv?.ammo }) : null;
     const obLabel = tl ? `${esc(tl.main)}${tl.sub ? `<small>${esc(tl.sub)}</small>` : ''}` : '';
     const primaryLabel = onboard ? obLabel : ctx.aboard ? 'JUMP<small>OVERBOARD</small>' : 'CLIMB<small>ABOARD</small>';
     const primaryDim = onboard ? !!tl?.dim : ctx.aboard ? !ctx.canJump : !ctx.canClimb;
-    const sig = `${ctx.alive}|${ctx.aboard}|${ctx.phase}|${stickOn}|${ctx.canClimb}|${ctx.canJump}|${ctx.canReturn}|${onboard}|${walk}|${primaryLabel}|${primaryDim}|${ob?.available}|${this.input.camera?.label() ?? ''}`;
+    const sig = `${ctx.alive}|${ctx.aboard}|${ctx.phase}|${stickOn}|${ctx.canClimb}|${ctx.canJump}|${ctx.canReturn}|${onboard}|${walk}|${primaryLabel}|${primaryDim}|${ob?.available}|${this.input.camera?.label() ?? ''}|${deckLand}|${fighting}`;
     if (sig !== this.lastSig) {
       this.lastSig = sig;
       this.stick.classList.toggle('hidden', !stickOn);
       if (!stickOn) this.releaseStick();
-      this.stickLabel.textContent = swimming ? (this.input.onFoot?.state === 'on_foot' ? 'MOVE' : 'SWIM') : walk ? 'WALK' : 'STEER';
+      this.stickLabel.textContent = swimming ? (this.input.onFoot?.state === 'on_foot' ? 'MOVE' : 'SWIM') : walk || deckLand ? 'WALK' : 'STEER';
       this.viewBtn.classList.toggle('hidden', !(ctx.aboard || (swimming && !!this.input.camera)));
       this.viewBtn.classList.toggle('dim', !this.input.camera && !ob?.available);
       this.viewBtn.textContent = this.input.camera ? `VIEW: ${this.input.camera.label().toUpperCase()}` : onboard ? 'SEA VIEW' : 'DECK';
       for (const k of ['port', 'bow', 'starboard', 'sailUp', 'sailDown'] as BtnKind[]) this.btns.get(k)!.classList.toggle('hidden', overboard);
-      this.sailLevel.style.display = overboard ? 'none' : '';
+      this.sailLevel.style.display = overboard || deckLand ? 'none' : '';
       const prim = this.btns.get('primary')!;
       prim.innerHTML = primaryLabel;
-      prim.classList.toggle('hidden', !(ctx.aboard || swimming) || (onboard && !tl));
+      prim.classList.toggle('hidden', !(ctx.aboard || swimming) || (onboard && !tl) || fighting);   // on the enemy deck there is no overboard / station prompt
       prim.classList.toggle('dim', primaryDim);
       const retBtn = this.btns.get('return')!, returning = this.input.returning;
       retBtn.classList.toggle('hidden', !ctx.canReturn && !returning);
@@ -541,10 +546,10 @@ export class TouchControls {
     if (af !== null) {
       this.autoFireBtn.classList.toggle('on', af);
       this.autoFireBtn.classList.toggle('off', !af);
-      const label = `AUTO<small>${af ? 'ON' : 'OFF'}</small>`;
+      const label = `AUTO <small>${af ? 'ON' : 'OFF'}</small>`;
       if (this.autoFireFace.innerHTML !== label) this.autoFireFace.innerHTML = label;
     }
-    this.applyRoles(swimming && this.input.onFoot?.state === 'on_foot', overboard);
+    this.applyRoles((swimming && this.input.onFoot?.state === 'on_foot') || deckLand, overboard);
     if (!overboard) {
       this.sailLevel.textContent = this.input.localSail >= SPEED5_SAIL_LEVEL ? 'SPEED 5' : `SAIL ${this.input.localSail}`;
       const ship = this.store.snapshot?.you?.ship;
@@ -790,7 +795,7 @@ export class TouchControls {
       this.btns.get('primary')!.innerHTML = 'JUMP<small>CLIMB · USE</small>';
       this.btns.get('return')!.innerHTML = 'BACK<small>TO SHIP</small>';
       this.viewBtn.textContent = 'VIEW';
-      if (!this.autoFireFace.innerHTML.startsWith('AUTO<small>')) this.autoFireFace.innerHTML = 'AUTO<small>ON</small>';
+      if (!this.autoFireFace.innerHTML.startsWith('AUTO <small>')) this.autoFireFace.innerHTML = 'AUTO <small>ON</small>';
       const ph = document.createElement('div');
       ph.className = 'btn ctxa-btn';
       ph.textContent = 'ACTIONS';

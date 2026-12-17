@@ -10,6 +10,7 @@
 //   runs, no `input` stream and no fire. F performs the visible prompt only (never a stray jump).
 // - Prompt DETECTION + the claim/leave actions live here; the prompt widget is ui/** (lane C3) via OnboardApi.
 // Old servers send no `deck`: on-board view is then a camera on your anchored figure and every key works as before.
+import { fightSolids } from './fight-solids';
 import {
   AMMO_RACK, DECK, STATION_SPOTS, deckLayoutFor, deckPropsFor, patchPoint, spotsFor, stepWalker, walkHeight, wrapAngle,
   type DeckLayout, type DeckSpot, type ShipPublic, type Station, type YouDeck, type YouState,
@@ -86,6 +87,8 @@ export class OnBoardController implements OnboardApi, OnboardInput {
 
   get view(): 'external' | 'onboard' { return this._view; }
   get deckState(): DeckState | null { return this.state; }
+  /** Out on an enemy deck in a boarding fight (the view is held on your body). */
+  get inFight(): boolean { return this.fightForced !== null; }
 
   get available(): boolean {
     const you = this.you();
@@ -338,8 +341,8 @@ export class OnBoardController implements OnboardApi, OnboardInput {
     const w = this.walker!;
     const mv0 = this._view === 'onboard' ? this.moveVector() : { x: 0, z: 0, run: false };
     const mv = moveScale === 1 ? mv0 : { x: 0, z: 0, run: false };
-    // Your own ship's props block the way; an enemy deck has none of them (the server only checks the hull bounds).
-    const step = stepWalker(layout, w, mv, dt, ownDeck ? deckPropsFor(ship.shipClass).walkObstacles : []);
+    // Your own ship's props block the way; an enemy deck has none of them, but its living crew and captain are solid (world/fight-solids.ts).
+    const step = stepWalker(layout, w, mv, dt, ownDeck ? deckPropsFor(ship.shipClass).walkObstacles : fightSolids(ship));
     const moved = Math.hypot(step.x - w.x, step.z - w.z) > 1e-4;
     this.walker = { x: step.x, z: step.z, y: step.y, yaw: step.yaw };
     this.entities.ownDrive = { x: step.x, z: step.z, y: step.y, yaw: step.yaw, moving: moved };

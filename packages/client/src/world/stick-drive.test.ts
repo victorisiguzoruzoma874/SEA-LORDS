@@ -45,7 +45,7 @@ describe('speed easing', () => {
   it('slowing from a sprint to a walk is gradual (not the hard stop brake)', () => {
     let w = newWalker(); w = { ...w, speed: LAND.sprintSpeed, hx: 0, hz: 1 };
     const w1 = stepRunner(w, 0.1, { dx: 0, dz: 0.32, wantSprint: false }).state;
-    expect(w.speed - w1.speed).toBeLessThan(1.3);            // about 11 m/s^2, not 20
+    expect(w.speed - w1.speed).toBeLessThan(1.6);            // about 14 m/s^2 at the 9 m/s sprint, not 20+
     const stop = stepRunner(w, 0.1, { dx: 0, dz: 0, wantSprint: false }).state;
     expect(w.speed - stop.speed).toBeGreaterThan(1.9);       // a real stop still brakes hard
     expect(MOTION.stopSec).toBeGreaterThan(0);
