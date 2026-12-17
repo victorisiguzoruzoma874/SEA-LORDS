@@ -164,6 +164,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
       store.toast(`Camera: ${CAMERA_STATES[next].swimLabel}`, 'info');
       return;
     }
+    if (ob.inFight) { store.toast(`Camera: ${deckRig.cycleView()}`, 'info'); return; }   // boarding fight: the camera stays on your body; C steps the distance
     deckReturnUntil = 0; // an explicit choice wins over a pending return to the deck view
     const cur = cameraState(), next = nextCameraState(cur, ob.available);
     if (next === cur) return;
@@ -186,7 +187,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   mountInteractPrompt(onFoot);
   const combat = mountCombat({ scene, host, store, net, camera, quality: () => quality.quality, local: () => entities.ownCharacter(), characterOf: (id) => entities.characterOf(id) }); // land combat: client, on-foot handler, touch buttons, HUD (combat-wiring.ts)
   caves.onShake = (a) => combat.shake(a); // Gorgath's blows jolt the combat camera shake (gorgath-view.ts)
-  input.camera = { cycle: cycleCamera, label: () => cams.mode === 'onfoot' ? ots.view.label : CAMERA_STATES[cameraState()][swimmingNow() ? 'swimLabel' : 'label'] };
+  input.camera = { cycle: cycleCamera, label: () => ob.inFight ? deckRig.viewLabel : cams.mode === 'onfoot' ? ots.view.label : CAMERA_STATES[cameraState()][swimmingNow() ? 'swimLabel' : 'label'] };
   new TouchControls(store, input);
   let blend = 0; // 0 = external … 1 = on board (linear progress; eased below)
   // Shared camera state across ship ⇄ water: the last on-ship state, the swim edge, and a pending "back on deck".

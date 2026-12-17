@@ -370,7 +370,7 @@ describe('C1 deck_pos validation', () => {
     expect(v.you(v.cap.id).deck!.pos[1]).toBeCloseTo(z0 + DECK.posBurst * 0.1, 1);
     expect(v.cap.errors().length).toBe(errs);
     v.step(2);
-    for (let i = 0; i < DECK.rejectMax; i++) v.cap.send({ t: 'deck_pos', x: x0, z: z0 + 10, yaw: 0 });
+    for (let i = 0; i < DECK.rejectMax; i++) v.cap.send({ t: 'deck_pos', x: x0, z: z0 + 20, yaw: 0 });
     expect(v.you(v.cap.id).deck!.corr).toBe(DECK.rejectMax);
     expect(v.pub(v.cap.id)).toMatchObject({ station: 'idle' });
     expect(v.pub(v.cap.id).pos).toBeUndefined();

@@ -46,7 +46,7 @@ export interface ShipClassStats {
 export const SAILING_SPEED_BOOST = 1.3;
 /** Hard ceiling on any ship's speed (m/s). The fastest class at full sail sits exactly on it; the others keep their
  *  original proportions below it, and acceleration is scaled the same way so time-to-top-speed is unchanged. */
-export const SHIP_SPEED_CAP = 7;
+export const SHIP_SPEED_CAP = 8.4;
 export const SAILING_TURN_BOOST = 1.1;
 
 const BASE_SHIP_CLASSES: Record<ShipClassId, ShipClassStats> = {
@@ -192,8 +192,8 @@ export const STATION_SPOTS: Record<ShipClassId, Record<'helm' | 'cannons' | 'rep
 export const DECK = {
   /** Walk speed on deck (m/s), same as the client crew figures (crew.ts WALK_SPEED). */
   walkSpeed: 2.1,
-  /** Run multiplier (Shift): a real sprint (4.2 m/s), also on an enemy deck in a boarding fight. */
-  runMult: 2,
+  /** Run multiplier (Shift): a real sprint (4.8 m/s), also on an enemy deck in a boarding fight. */
+  runMult: 2.3,
   /** Max distance (m) from a spot / patch point / the ammo crate when claiming it. */
   claimTol: 2.0,
   /** claimTol on the light skiff (anchors are only ~0.85 m apart there). */
