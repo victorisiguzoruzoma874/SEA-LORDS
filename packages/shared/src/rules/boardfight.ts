@@ -25,10 +25,10 @@ export const BOARD = {
   /** The boarding section of the hull bar: the last share of the ship's maximum hull. Cannon fire never takes an NPC hull below it. */
   thresholdFrac: 0.25,
   /** Your hit points on the enemy deck (separate from swimming hp), and how much the combat system's per-hit damage is multiplied by there. */
-  playerHp: 100,
-  playerDamageMult: 5,
+  playerHp: 200,
+  playerDamageMult: 3,
   /** Share of max hp restored when a wave is cleared (a breather, never a full heal). */
-  waveHeal: 0.15,
+  waveHeal: 0.25,
   /** Timed phases (s). */
   leapSec: 1.4,
   introSec: 3,
@@ -86,10 +86,10 @@ const PARTY: readonly number[] = [5, 6, 8, 9, 10];
 export const boardPartySize = (c: ShipClassId): number => PARTY[boardStrength(c)] ?? 5;
 
 export interface BoardScale { hp: number; dmg: number }
-/** Multipliers on the regular defenders' hp and damage: a sovereign's crew hits harder than a skiff's. */
-export function boardScale(c: ShipClassId): BoardScale { const s = boardStrength(c); return { hp: 1 + 0.14 * s, dmg: 1 + 0.07 * s }; }
+/** Multipliers on the regular defenders' hp and damage: a skiff's crew is soft, a sovereign's about normal strength (tuned easy: you start at 200 hp). */
+export function boardScale(c: ShipClassId): BoardScale { const s = boardStrength(c); return { hp: 0.55 + 0.12 * s, dmg: 0.65 + 0.06 * s }; }
 /** The captain: much more hp, a bit more bite than the crew. */
-export function bossScale(c: ShipClassId): BoardScale { const s = boardStrength(c); return { hp: 1 + 0.2 * s, dmg: 1 + 0.06 * s }; }
+export function bossScale(c: ShipClassId): BoardScale { const s = boardStrength(c); return { hp: 0.5 + 0.15 * s, dmg: 0.7 + 0.05 * s }; }
 
 export type DefenderKind = 'boarder' | 'boarder_stabber' | 'boarder_brute';
 /** Which kind each defender is, in spawn order: mostly cutlass sailors, with fast stabbers through the middle and, on the bigger ships,

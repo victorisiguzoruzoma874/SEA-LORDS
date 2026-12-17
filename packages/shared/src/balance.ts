@@ -192,8 +192,8 @@ export const STATION_SPOTS: Record<ShipClassId, Record<'helm' | 'cannons' | 'rep
 export const DECK = {
   /** Walk speed on deck (m/s), same as the client crew figures (crew.ts WALK_SPEED). */
   walkSpeed: 2.1,
-  /** Run multiplier (Shift). */
-  runMult: 1.5,
+  /** Run multiplier (Shift): a real sprint (4.2 m/s), also on an enemy deck in a boarding fight. */
+  runMult: 2,
   /** Max distance (m) from a spot / patch point / the ammo crate when claiming it. */
   claimTol: 2.0,
   /** claimTol on the light skiff (anchors are only ~0.85 m apart there). */
@@ -478,11 +478,11 @@ export const NPC_AI = {
   } as Record<ShipClassId, { tier: number; repairers: number; bailers: number; aimMult: number; bountyMult: number; cargo: Partial<Record<CargoKind, number>> }>,
   /** Spawn class weights by the class of the player ship(s) an NPC is spawned for. Small prey always stays likely. */
   spawnWeights: {
-    light_skiff:    { light_skiff: 6, coastal_cutter: 3, storm_brig: 1,   iron_frigate: 0,   sovereign: 0 },
-    coastal_cutter: { light_skiff: 4, coastal_cutter: 4, storm_brig: 2,   iron_frigate: 0.5, sovereign: 0 },
-    storm_brig:     { light_skiff: 3, coastal_cutter: 3, storm_brig: 3,   iron_frigate: 1.5, sovereign: 0.3 },
-    iron_frigate:   { light_skiff: 3, coastal_cutter: 2, storm_brig: 3,   iron_frigate: 3,   sovereign: 1 },
-    sovereign:      { light_skiff: 3, coastal_cutter: 2, storm_brig: 2.5, iron_frigate: 3,   sovereign: 2 },
+    light_skiff:    { light_skiff: 7, coastal_cutter: 2.5, storm_brig: 0, iron_frigate: 0,   sovereign: 0 },
+    coastal_cutter: { light_skiff: 5, coastal_cutter: 4,   storm_brig: 1, iron_frigate: 0,   sovereign: 0 },
+    storm_brig:     { light_skiff: 3, coastal_cutter: 4,   storm_brig: 3, iron_frigate: 1,   sovereign: 0 },
+    iron_frigate:   { light_skiff: 3, coastal_cutter: 3,   storm_brig: 4, iron_frigate: 3,   sovereign: 0.5 },
+    sovereign:      { light_skiff: 3, coastal_cutter: 2,   storm_brig: 3, iron_frigate: 3.5, sovereign: 2.5 },
   } as Record<ShipClassId, Record<ShipClassId, number>>,
   /** No players at sea: the old smuggler mix (2 skiffs : 1 cutter). */
   spawnWeightsEmpty: { light_skiff: 2, coastal_cutter: 1, storm_brig: 0, iron_frigate: 0, sovereign: 0 } as Record<ShipClassId, number>,
