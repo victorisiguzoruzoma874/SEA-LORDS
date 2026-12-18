@@ -10,7 +10,7 @@ import { AxeCaptain } from './characters/axe-captain';
 import { slowMotion } from './combat-anim';
 import type { CombatAudio } from './combat-audio';
 import type { CombatClient } from './combat-client';
-import { SHAKE_FREQ, damageAngle, hurtFeel, lowHealth, strikeFeel, type HurtSource, type WeaponLook } from './combat-feel';
+import { HURT_EDGE_AT, SHAKE_FREQ, damageAngle, hurtFeel, lowHealth, strikeFeel, type HurtSource, type WeaponLook } from './combat-feel';
 import { cameraPunch, worldShake } from './camera-shake';
 import { CreatureFx } from './creature-fx';
 import { bossVoice, creatureFx, earshot } from './creature-fx-plan';
@@ -30,6 +30,9 @@ export interface JuiceOpts {
   slash?: SlashFx;
   audio: CombatAudio;
   camera: THREE.Camera;
+  /** The player's live health (ashore, swimming or in a boarding fight), or null when there is none to show: aboard your own ship, after a
+   *  respawn. Read every frame; absent = only the combat_state updates (setHp). */
+  vitals?: () => { hp: number; maxHp: number } | null;
   /** Where the overlay goes (over the canvas); absent = no overlay (tests, headless). */
   host?: HTMLElement | null;
   quality: 'low' | 'medium' | 'high';
@@ -44,6 +47,8 @@ export class CombatJuice {
   private sinceHit = 99;
   private boss: { id: string; x: number; z: number; at: number; strikeAt: number; attack: string } | null = null;
   private clock = 0;
+  /** A hit's edge flash waiting for the health it left (vitals may arrive a frame after the hit): shown only at half health or less. */
+  private pendingEdge: { strength: number; hue: 'red' | 'ghost' | 'magic'; angle: number | null; at: number } | null = null;
   private space = -1;
   private dir = new THREE.Vector3();
 
@@ -123,7 +128,9 @@ export class CombatJuice {
     if (guarded) { au.clang(!!ev.parried, 1); this.haptics.pulse('block'); this.jolt(f.shake, SHAKE_FREQ[f.pattern]); if (f.recoil) cameraPunch.punch(f.recoil * 0.5); return; }
     if (ev.damage <= 0) return;
     const ang = me && from ? damageAngle(from, me, this.camYaw()) : null;
-    this.overlay?.hurt(f.flash, f.vignetteHue, ang);
+    // with live health: already at half or less shows now (true before or after this hit lands); otherwise wait for the next reading
+    const v = this.o.vitals?.();
+    this.edge(f.flash, f.vignetteHue, ang, this.o.vitals ? (v && v.hp / v.maxHp <= HURT_EDGE_AT ? v.hp : -1) : this.hp >= 0 ? this.hp - ev.damage : -1);
     this.jolt(f.shake, SHAKE_FREQ[f.pattern]); cameraPunch.punch(f.recoil); this.haptics.pulse(f.haptic);
     const s = Math.min(1, ev.damage / Math.max(1, (this.maxHp || 100) * 0.25));
     au.bodyHit(s);
@@ -137,15 +144,33 @@ export class CombatJuice {
 
   /** The player's health from the server (combat_state). A drop no combat hit explains is a boss's area blow. */
   setHp(hp: number): void {
-    if (!Number.isFinite(hp)) return;
-    if (hp > this.maxHp) this.maxHp = hp;
+    if (this.o.vitals) return;   // the live health (update) is the truth; combat_state only comes after your own swings
+    this.observe(hp, Math.max(this.maxHp, hp));
+  }
+
+  /** A hit's edge effects (flash + where it came from): only when health is at or below half. `after` = the health it left, if known (-1 = not yet). */
+  private edge(strength: number, hue: 'red' | 'ghost' | 'magic', angle: number | null, after: number): void {
+    if (!this.overlay) return;
+    const v = this.o.vitals?.(), max = v?.maxHp ?? this.maxHp;
+    if (after >= 0 && max > 0 && after / max <= HURT_EDGE_AT) { this.overlay.hurt(strength, hue, angle); this.pendingEdge = null; return; }
+    this.pendingEdge = { strength, hue, angle, at: this.clock };   // decided when the new health is seen (update)
+  }
+
+  /** A health reading. Above half (healed, respawned): every edge effect off. A drop no combat hit explains is a boss's area blow. */
+  private observe(hp: number, maxHp: number): void {
+    if (!Number.isFinite(hp) || !Number.isFinite(maxHp) || maxHp <= 0) return;
+    this.maxHp = maxHp;
     const prev = this.hp; this.hp = hp;
-    this.overlay?.setLow(lowHealth(hp, this.maxHp));
+    const low = hp / maxHp <= HURT_EDGE_AT;
+    if (this.pendingEdge && low && hp < prev) { const e = this.pendingEdge; this.overlay?.hurt(e.strength, e.hue, e.angle); }
+    if (hp !== prev) this.pendingEdge = null;
+    if (!low || hp <= 0) this.overlay?.clear();
+    else this.overlay?.setLow(lowHealth(hp, maxHp));
     if (prev > 0 && hp < prev && this.sinceHit > 0.35) {
       const b = this.boss, recent = !!b && this.clock - b.strikeAt < 1.2;
       const voice = recent ? bossVoice(b!.id, b!.attack) : null, src: HurtSource = !recent ? 'blunt' : voice!.grab ? 'grab' : voice!.charge === 'earth' || voice!.charge === 'rage' ? 'boss' : 'magic';
       const f = hurtFeel(prev - hp, this.maxHp, src), me = this.o.client.playerPos();
-      this.overlay?.hurt(f.flash, f.vignetteHue, recent && me ? damageAngle(b!, me, this.camYaw()) : null);
+      if (low) this.overlay?.hurt(f.flash, f.vignetteHue, recent && me ? damageAngle(b!, me, this.camYaw()) : null);
       this.jolt(f.shake, SHAKE_FREQ[f.pattern]); cameraPunch.punch(f.recoil); this.haptics.pulse(f.haptic);
       this.o.audio.bodyHit(Math.min(1, (prev - hp) / Math.max(1, this.maxHp * 0.25)));
       if (src === 'grab') this.o.audio.grab(false, 1);
@@ -182,6 +207,13 @@ export class CombatJuice {
 
   update(dt: number): void {
     this.clock += dt; this.sinceHit += dt;
+    if (this.o.vitals) {
+      const v = this.o.vitals();
+      // no health to show (back aboard your own ship, respawned): everything off, and the next reading starts fresh
+      if (!v) { if (this.hp !== -1) { this.hp = -1; this.pendingEdge = null; this.overlay?.clear(); } }
+      else this.observe(v.hp, v.maxHp);
+    }
+    if (this.pendingEdge && this.clock - this.pendingEdge.at > 0.5) this.pendingEdge = null;   // the health never fell to half: no edge
     this.creatures.update(dt);
     this.overlay?.update(dt);
     // the fight's shake reaches the camera through the world shake bus, in its pattern

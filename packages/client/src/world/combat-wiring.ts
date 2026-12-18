@@ -80,7 +80,15 @@ export function mountCombat(o: { scene: THREE.Scene; host: HTMLElement; store: S
   equipment = mountEquipment({ host: o.host, store: o.store, controller: cc.controller, canOpen: () => { const f = getOnFoot(); return stanceCanFight(stance()) && !(f && f.inputBlocked()); } });
   o.scene.add(cc.enemies.group);
   // the feel of the fight: camera, hurt overlay, haptics, creature and boss sounds (combat-juice.ts)
-  const juice = new CombatJuice({ client: cc, audio: installed.audio, slash: installed.slash, camera: o.camera, host: o.host, quality: o.quality() });
+  // your live health: on an enemy deck in a boarding fight, or ashore / in the water; none aboard your own ship (respawned) = the hurt edges go off
+  const vitals = (): { hp: number; maxHp: number } | null => {
+    if (o.store.mode !== 'sea') return null;
+    const you = o.store.snapshot?.you, f = you?.fight, sw = you?.swimmer;
+    if (f && Number.isFinite(f.hp) && f.maxHp > 0) return { hp: f.hp, maxHp: f.maxHp };
+    if (sw && Number.isFinite(sw.hp) && sw.maxHp > 0) return { hp: sw.hp, maxHp: sw.maxHp };
+    return null;
+  };
+  const juice = new CombatJuice({ client: cc, audio: installed.audio, slash: installed.slash, camera: o.camera, host: o.host, quality: o.quality(), vitals });
   if (cc.hud) { cc.hud.el.style.zIndex = '4'; o.host.append(cc.hud.el); }
   let status: CombatStatusView | null = null;
   const off = o.store.onMessage((m) => {
