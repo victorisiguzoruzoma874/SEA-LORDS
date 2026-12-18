@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { QUALITY_PRESETS, FIXED_QUALITY, presetFor } from '../world/quality';
-import { classifyDevice } from './device';
+import { classifyDevice, isTabletWithPointer } from './device';
 import { keyboardInset } from './viewport';
 
 describe('classifyDevice', () => {
@@ -42,5 +42,17 @@ describe('presetFor', () => {
 describe('FIXED_QUALITY', () => {
   it('is the single High profile', () => {
     expect(FIXED_QUALITY).toBe('high');
+  });
+});
+
+describe('tablets with a keyboard or mouse attached still count as touch devices', () => {
+  const nav = (userAgent: string, platform: string, maxTouchPoints: number) => ({ userAgent, platform, maxTouchPoints });
+  it('iPadOS Safari (Mac user agent, several touch points) and Android tablets', () => {
+    expect(isTabletWithPointer(nav('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 5))).toBe(true);
+    expect(isTabletWithPointer(nav('Mozilla/5.0 (Linux; Android 14; SM-X710) Chrome/120', 'Linux armv81', 10))).toBe(true);
+  });
+  it('a real Mac or a Windows laptop is not one', () => {
+    expect(isTabletWithPointer(nav('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', 'MacIntel', 0))).toBe(false);
+    expect(isTabletWithPointer(nav('Mozilla/5.0 (Windows NT 10.0; Win64; x64)', 'Win32', 10))).toBe(false);
   });
 });

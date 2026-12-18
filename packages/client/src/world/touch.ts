@@ -23,6 +23,7 @@ import { CANNON, SPEED5_SAIL_LEVEL, type FireSide } from '@ahoy/shared';
 import type { Store } from '../state/store';
 import { touchLabel } from '../ui/prompt';
 import { combatStance, stanceCanFight } from './combat-context';
+import { isCoarsePointer } from '../platform/device';
 import type { SailingInput } from './input';
 import { getOnboardApi } from './onboard-api';
 import { autoFireState } from '../ui/autofire';
@@ -470,7 +471,9 @@ export class TouchControls {
     onContextActionsChange(() => { this.ctxKey = 'stale'; this.refresh(); });
     // The on-board view / prompt changes between snapshots: refresh on its own change signal too.
     queueMicrotask(() => getOnboardApi()?.onChange(() => this.refresh()));
-    window.addEventListener('blur', () => this.releaseStick());
+    window.addEventListener('blur', () => this.releaseAll());
+    document.addEventListener('visibilitychange', () => { if (document.hidden) this.releaseAll(); });
+    window.addEventListener('orientationchange', () => this.releaseAll());
     this.refresh();
   }
 
@@ -478,7 +481,7 @@ export class TouchControls {
     const s = this.store.settings.touchControls;
     if (s === 'off') return false;
     if (s === 'on') return true;
-    return this.coarse?.matches === true;
+    return this.coarse?.matches === true || isCoarsePointer();
   }
 
   /** Re-evaluate visibility and the contextual layout (called on every store change, ~10 Hz at sea). */
@@ -496,7 +499,7 @@ export class TouchControls {
     if (show !== this.shown) {
       this.shown = show;
       this.root.classList.toggle('on', show);
-      if (!show) this.releaseStick();
+      if (!show) this.releaseAll();
     }
     if (editing) { if (enabled) this.applyLayout(); this.applyHud(); return; }
     this.renderContextActions(show);
@@ -1011,6 +1014,14 @@ export class TouchControls {
     this.input.setTouchStick(nx, ny);
     const ashore = this.input.onFoot?.state === 'on_foot';
     this.stick.classList.toggle('sprint', ashore && this.input.stickIsRunning);
+  }
+
+  /** Let go of everything a finger may be holding (stick, held weapon / guard button): the page lost focus, was hidden, rotated, or the layer went away mid-touch, so no pointerup will come. */
+  private releaseAll(): void {
+    this.releaseStick();
+    for (const [, id] of [...this.heldRole]) { try { contextActions().find((x) => x.id === id)?.onRelease?.(); } catch { /* a release must never throw */ } }
+    this.heldRole.clear();
+    for (const el of Array.from(this.root.querySelectorAll('.pressed'))) el.classList.remove('pressed');
   }
 
   private releaseStick(): void {
