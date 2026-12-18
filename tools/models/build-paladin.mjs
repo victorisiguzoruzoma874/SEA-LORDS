@@ -91,7 +91,7 @@ function readSkin(file) {
   if (!meshes.length) throw new Error(`${file}: no skinned mesh`);
   let hips = meshes[0].skeleton.bones[0];
   while (hips.parent?.isBone && hips.parent.name === hips.name) hips = hips.parent;   // the skin's bone may be one of the zero-offset clones
-  const mapTex = meshes[0].material.map;
+  const mapTex = [].concat(meshes[0].material).find((m) => m.map)?.map;
   const png = mapTex?.userData.url ? resolveObjectURL(mapTex.userData.url) : null;
   if (!png) throw new Error(`${file}: no diffuse texture`);
   return { root, meshes, hips, png };
@@ -99,8 +99,12 @@ function readSkin(file) {
 
 const m4 = (m) => Array.from(m.elements);
 
-/** Builds the document: skeleton nodes, one skin + mesh per FBX mesh (vertices baked into the bind pose's space), the diffuse material. */
-async function buildDocument(skin, label = 'Paladin') {
+/**
+ * Builds the document: skeleton nodes, one skin + mesh per FBX mesh (vertices baked into the bind pose's space), the diffuse material.
+ * `multiMaterial`: every FBX material keeps its own diffuse (a body with skin, clothes and hair on separate textures): one primitive per material group,
+ * a texture with alpha (hair cards) cut out (MASK, double-sided), an untextured material its own colour. Otherwise one material wears the first mesh's diffuse.
+ */
+async function buildDocument(skin, label = 'Paladin', multiMaterial = false) {
   const doc = new Document();
   doc.createBuffer();
   const buffer = doc.getRoot().listBuffers()[0];
@@ -118,6 +122,21 @@ async function buildDocument(skin, label = 'Paladin') {
 
   const tex = doc.createTexture(label.toLowerCase()).setImage(new Uint8Array(await skin.png.arrayBuffer())).setMimeType(skin.png.type || 'image/png');
   const material = doc.createMaterial(label).setBaseColorTexture(tex).setMetallicFactor(0).setRoughnessFactor(0.9);
+  // multiMaterial: one glTF material per FBX material (shared between meshes that share it, e.g. hair and beard), textures shared by image.
+  const mats = new Map(), texByUrl = new Map();
+  const glMaterial = async (m) => {
+    if (!multiMaterial) return material;
+    if (mats.has(m)) return mats.get(m);
+    const g = doc.createMaterial(m.name || label).setMetallicFactor(0).setRoughnessFactor(0.9);
+    const url = m.map?.userData.url;
+    if (url) {
+      let t = texByUrl.get(url);
+      if (!t) { const blob = resolveObjectURL(url); t = doc.createTexture(m.name || label).setImage(new Uint8Array(await blob.arrayBuffer())).setMimeType(blob.type || 'image/png'); texByUrl.set(url, t); }
+      g.setBaseColorTexture(t);
+      if (m.transparent || m.alphaMap) g.setAlphaMode('MASK').setAlphaCutoff(0.5).setDoubleSided(true);
+    } else g.setBaseColorFactor([m.color.r, m.color.g, m.color.b, 1]);
+    mats.set(m, g); return g;
+  };
 
   for (const sm of skin.meshes) {
     const g = sm.geometry, bind = sm.bindMatrix, nrm = new THREE.Matrix3().getNormalMatrix(bind);
@@ -134,15 +153,33 @@ async function buildDocument(skin, label = 'Paladin') {
       if (sum > 0) for (let k = 0; k < 4; k++) W[i * 4 + k] /= sum;
     }
     const acc = (type, arr) => doc.createAccessor().setType(type).setArray(arr).setBuffer(buffer);
-    const prim = doc.createPrimitive().setMaterial(material)
-      .setAttribute('POSITION', acc('VEC3', P)).setAttribute('NORMAL', acc('VEC3', N)).setAttribute('TEXCOORD_0', acc('VEC2', Float32Array.from(uv.array, (x, i) => (i & 1 ? 1 - x : x)))   /* three's V runs up, glTF's down */)
-      .setAttribute('JOINTS_0', acc('VEC4', J)).setAttribute('WEIGHTS_0', acc('VEC4', W));
-    if (g.index) prim.setIndices(acc('SCALAR', new Uint32Array(g.index.array)));
+    const attrs = { POSITION: acc('VEC3', P), NORMAL: acc('VEC3', N), TEXCOORD_0: acc('VEC2', Float32Array.from(uv.array, (x, i) => (i & 1 ? 1 - x : x)))   /* three's V runs up, glTF's down */, JOINTS_0: acc('VEC4', J), WEIGHTS_0: acc('VEC4', W) };
+    const prims = [];
+    const fbxMats = [].concat(sm.material);
+    if (multiMaterial && g.groups.length > 1) {
+      // one primitive per material: the group ranges (index or vertex ranges) gathered per material index
+      const byMat = new Map();
+      for (const gr of g.groups) {
+        const list = byMat.get(gr.materialIndex) ?? []; byMat.set(gr.materialIndex, list);
+        for (let i = gr.start; i < gr.start + gr.count; i++) list.push(g.index ? g.index.getX(i) : i);
+      }
+      for (const [mi, list] of byMat) prims.push({ mat: await glMaterial(fbxMats[mi] ?? fbxMats[0]), idx: new Uint32Array(list) });
+    } else {
+      prims.push({ mat: await glMaterial(fbxMats[0]), idx: g.index ? new Uint32Array(g.index.array) : multiMaterial ? Uint32Array.from({ length: n }, (_, i) => i) : null });
+    }
+    // the primitives (and their index data) before the skin, the order the single-material build always wrote
+    const glPrims = prims.map((pr) => {
+      const prim = doc.createPrimitive().setMaterial(pr.mat);
+      for (const [k, a] of Object.entries(attrs)) prim.setAttribute(k, a);
+      if (pr.idx) prim.setIndices(acc('SCALAR', pr.idx));
+      return prim;
+    });
     const gl = doc.createSkin(sm.name);
     const ibm = new Float32Array(sm.skeleton.bones.length * 16);
     sm.skeleton.bones.forEach((b, i) => { gl.addJoint(named.get(sanitize(b.name))); ibm.set(m4(sm.skeleton.boneInverses[i]), i * 16); });
     gl.setInverseBindMatrices(acc('MAT4', ibm)).setSkeleton(rootNode);
-    const mesh = doc.createMesh(sm.name).addPrimitive(prim);
+    const mesh = doc.createMesh(sm.name);
+    for (const prim of glPrims) mesh.addPrimitive(prim);
     scene.addChild(doc.createNode(sm.name).setMesh(mesh).setSkin(gl));
     const drift = sm.matrixWorld.elements.reduce((s, e, i) => s + Math.abs(e - bind.elements[i]), 0);
     if (drift > 1e-3) console.warn(`  ! ${sm.name}: matrixWorld differs from bindMatrix by ${drift.toFixed(4)}: the baked vertices may sit off the skeleton`);
@@ -328,7 +365,8 @@ async function mannequinTracks(file, targetNodes, targetRestWorld, targetRestPos
 // ───────── simplify ─────────
 
 function simplify(doc, target) {
-  const prims = doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives());
+  // hair cards (cut-out, MASK) keep every triangle: collapsing a thin card tears it
+  const prims = doc.getRoot().listMeshes().flatMap((m) => m.listPrimitives()).filter((p) => p.getMaterial()?.getAlphaMode() !== 'MASK');
   const count = (p) => p.getIndices().getCount() / 3;
   const total = prims.reduce((s, p) => s + count(p), 0);
   console.log(`  welded: ${total} triangles → target ${target}`);
@@ -337,7 +375,7 @@ function simplify(doc, target) {
     const want = Math.max(150, Math.round(count(p) * target / total));
     if (count(p) <= want) continue;
     const pos = new Float32Array(P.getCount() * 3), uv = new Float32Array(P.getCount() * 2), v = [0, 0, 0], t = [0, 0];
-    for (let i = 0; i < P.getCount(); i++) { P.getElement(i, v); pos.set(v, i * 3); UV.getElement(i, t); uv.set(t, i * 2); }
+    for (let i = 0; i < P.getCount(); i++) { P.getElement(i, v); pos.set(v, i * 3); if (UV) { UV.getElement(i, t); uv.set(t, i * 2); } }   // an untextured part has no UVs
     // Positions steer the collapse; the UVs keep texture seams from tearing (weight 1.5 per unit of uv, positions in cm).
     const [out] = MeshoptSimplifier.simplifyWithAttributes(new Uint32Array(I.getArray()), pos, 3, uv, 2, [40, 40], null, want * 3, 0.03, ['LockBorder']);
     p.setIndices(doc.createAccessor().setType('SCALAR').setArray(out).setBuffer(I.getBuffer()));
@@ -354,12 +392,12 @@ function simplify(doc, target) {
  * name of a clip whose first frame they hold (a body whose bind pose has its hair standing up). `foreignSkip`: bones (a regex) whose tracks are taken only from
  * `ownFiles` (the body's own exports): another character's hair chain must not swing this one's.
  */
-export async function buildRigged({ foreignSkip = null, ownFiles = [], src = repo, out, label = 'Paladin', skinFile = SKIN_FILE, clips = CLIPS, mannequinClips = MANNEQUIN_CLIPS, triangles = TRIANGLES, texture = TEXTURE, extend = null, restTracks = false }) {
+export async function buildRigged({ foreignSkip = null, ownFiles = [], src = repo, out, label = 'Paladin', skinFile = SKIN_FILE, clips = CLIPS, mannequinClips = MANNEQUIN_CLIPS, triangles = TRIANGLES, texture = TEXTURE, extend = null, restTracks = false, multiMaterial = false }) {
 const SRC = resolve(src), OUT = resolve(out);
 await MeshoptSimplifier.ready; await MeshoptEncoder.ready;
 const skin = readSkin(join(SRC, skinFile));
 console.log(`skin: ${skin.meshes.map((m) => `${m.name} (${m.geometry.attributes.position.count / 3 | 0} tris)`).join(', ')}`);
-const { doc, nodes, buffer, scene } = await buildDocument(skin, label);
+const { doc, nodes, buffer, scene } = await buildDocument(skin, label, multiMaterial);
 const byName = new Map([...nodes.values()].map((n) => [n.getName(), n]));
 hipsRest = { x: byName.get('mixamorigHips').getTranslation()[0], z: byName.get('mixamorigHips').getTranslation()[2] };
 const hipsRestY = byName.get('mixamorigHips').getTranslation()[1];

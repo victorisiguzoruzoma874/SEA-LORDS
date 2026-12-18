@@ -27,8 +27,9 @@ const HANDS: readonly WorldModelId[] = ['sellsword', 'harbour_cutthroat', 'bount
 
 /** The model that plays a ship character. Pure and stable: the same person is the same model on deck, in the water and in a boarding fight. */
 export function crewModel(role: CharacterRole, owner: FactionId | 'npc' | 'merchant', look: number): WorldModelId {
+  // every merchant, ashore or on a merchant ship's deck, is the Merchant (tools/models/build-merchant.mjs)
+  if (role === 'merchant' || owner === 'merchant') return 'merchant';
   if (role === 'captain') return CAPTAINS[owner];
-  if (role === 'merchant') return 'mercenary_captain';
   // Never the captain's own model, so the captain stands out among the crew.
   const pool = HANDS.filter(m => m !== CAPTAINS[owner]);
   return pool[(Math.imul(look ^ (look >>> 15), 2654435761) >>> 0) % pool.length];

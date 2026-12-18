@@ -205,3 +205,12 @@ Built by `tools/models/build-voidpirate.mjs` from user-supplied downloads kept i
 - The sword is the "Dwarven Sword" from `fantasy-sword-dwarven.zip` (a Collada model with PBR textures): 1,794 triangles, a 512 px albedo and a packed metal/roughness map. It is attached twice, at the right hand and at the left hip.
 
 Source and licence terms are not recorded in the files (the sword's zip carries no licence), and Mixamo characters and animations are Adobe's, so check both before shipping.
+
+## The Merchant (world/characters/merchant.glb: every merchant, ashore and on merchant ships)
+
+Built by `tools/models/build-merchant.mjs` from user-supplied downloads in the `new merchant` folder of the repository root (git-excluded, never shipped; only the built `merchant.glb` is):
+
+- The body is the Mixamo character "Ch40" (`Ch40_nonPBR.fbx`): the bearded, horned trader in a long coat. The body is reduced to about 11,000 triangles. The hair and beard cards keep all of theirs and are cut out of their texture. Each material keeps its own 1024 px WebP texture: skin, coat and hair.
+- The clips come from the Mixamo Locomotion Pack exports in the same folder: `Idle` (`idle.fbx`), `Walk` (`walking.fbx`), `Run` (`running.fbx`), `Jump`, the turns on the spot (`TurnLeft`, `TurnRight`, `TurnLeft90`, `TurnRight90`) and the strafes (`StrafeLeft`, `StrafeRight`, `StrafeWalkLeft`, `StrafeWalkRight`).
+
+Mixamo characters and animations are Adobe's, so check their terms of use before shipping.
