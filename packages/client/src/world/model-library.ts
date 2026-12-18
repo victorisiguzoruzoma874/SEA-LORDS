@@ -55,6 +55,9 @@ export const WORLD_MODELS = {
   // (KneelDown → Repair → KneelUp) and it carries the Paladin's whole clip set besides; the Dwarven Sword rides at its hip (Prop_SwordHip) or in its right hand
   // (Prop_SwordHand). Made by tools/models/build-voidpirate.mjs.
   voidpirate: { path: C + 'voidpirate.glb', size: 2.05, rigged: true, anchor: 'mixamorigHips' },
+  // The Merchant (Mixamo "Ch40": the bearded trader in a long coat): every merchant, the traders ashore (folk.ts) and the hands of merchant ships (crew.ts).
+  // Idle / Walk / Run plus jump, turns and strafes from the Locomotion Pack; hair and beard are cut-out cards. Made by tools/models/build-merchant.mjs.
+  merchant: { path: C + 'merchant.glb', size: 2.1, rigged: true, anchor: 'mixamorigHips' },
   // Creatures without a rig: they stand, sway and turn (world/creatures.ts).
   female_spirit: { path: K + 'female_spirit.glb', size: 2.4 },
   orc_warchief: { path: K + 'orc_warchief.glb', size: 2.8 },

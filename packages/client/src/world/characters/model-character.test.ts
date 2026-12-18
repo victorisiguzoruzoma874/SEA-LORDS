@@ -16,8 +16,9 @@ describe('ship characters from the world models', () => {
           const m = crewModel(role, owner, look);
           expect(VILLAGER_MODELS).toContain(m);
           expect(crewModel(role, owner, look)).toBe(m);
-          // The captain stands out: no hand wears the captain's model.
-          if (role !== 'merchant') expect(m).not.toBe(cap);
+          // The captain stands out: no hand wears the captain's model (aboard a merchant ship everyone is the Merchant, captain included).
+          if (role !== 'merchant' && owner !== 'merchant') expect(m).not.toBe(cap);
+          if (role === 'merchant' || owner === 'merchant') expect(m).toBe('merchant');
         }
       }
     }

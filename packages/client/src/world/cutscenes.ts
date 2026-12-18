@@ -105,7 +105,8 @@ const STAGE_3_INTRO: Cutscene = {
 const STAGE_3_CLEAR: Cutscene = {
   id: 'clear-3',
   stage: [
-    { model: 'cast:merchant-captain', at: v(1, 0, 2.5), facing: Math.PI * 0.7, clip: 'trade', shots: [0, 0] },
+    // Fenn is a merchant: the Merchant model every trader wears (merchant.glb is in centimetres, about 1.82 tall: 0.0115 makes him the game's 2.1 m)
+    { model: 'world:merchant', at: v(1, 0, 2.5), facing: Math.PI * 0.7, scale: 0.0115, clip: 'Idle', shots: [0, 0] },
     { model: 'prop:fenn-coin', at: v(0, 0.1, 1.4), scale: 3, clip: 'flip', shots: [1, 1], once: true },
   ],
   shots: [

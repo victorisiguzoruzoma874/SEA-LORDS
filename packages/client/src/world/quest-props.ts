@@ -25,7 +25,7 @@ const VOYAGE_MODEL: Record<string, WorldModelId> = { 'tavern-guide': 'sellsword'
 const TOWN_FOLK: readonly WorldModelId[] = ['sellsword', 'bounty_hunter', 'harbour_cutthroat', 'crimson_pirate', 'dwarf_runesmith'];
 /** Model for a Saltborn quest NPC: merchants and trainers keep a fitting look, everyone else is cast by id. */
 function questNpcModel(n: (typeof SALTBORN_NPCS)[number]): WorldModelId {
-  if (n.services.includes('merchant')) return 'mercenary_captain';
+  if (n.services.includes('merchant')) return 'merchant';
   if (n.services.includes('training')) return 'crimson_warlord';
   return TOWN_FOLK[Math.floor(hashStr(n.id, 3) * TOWN_FOLK.length)];
 }
