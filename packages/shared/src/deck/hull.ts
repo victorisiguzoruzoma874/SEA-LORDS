@@ -5,6 +5,7 @@
 import { SHIP_CLASSES } from '../balance.js';
 import { hullFreeboard } from '../rules/index.js';
 import type { ShipClassId } from '../types.js';
+import { SHIP_DESIGNS, type ShipDesignId } from '../ship-designs.js';
 import type { CastleBox, HullInfo } from './layout.js';
 import { BOW_GUN_Z, gunBreechX, gunDims, gunSlotT } from '../ship-guns.js';
 
@@ -19,6 +20,15 @@ export const DECK_RIG: Record<ShipClassId, { masts: number; castle: boolean }> =
   iron_frigate: { masts: 3, castle: true },
   sovereign: { masts: 4, castle: true },
 };
+
+/**
+ * Whether a ship has the raised stern castle (the small deck the helm stands on). THE rule for both the drawn hull (client ships.ts classConfig)
+ * and every walking layout (player, NPC crew, server): a design decides it on any hull of 14 m or more, otherwise the class does. The two used
+ * to disagree (the skiff drawn with a castle its walkers knew nothing about, so they walked through it).
+ */
+export function hasCastle(shipClass: ShipClassId, design?: ShipDesignId): boolean {
+  return design && SHIP_DESIGNS[design] ? SHIP_CLASSES[shipClass].length >= 14 && SHIP_DESIGNS[design].castle : DECK_RIG[shipClass].castle;
+}
 
 /** Hull half-width profile, t = 0 at the stern .. 1 at the bow, as a fraction of beam/2 (= ships.ts halfWidth). */
 export function halfWidth(t: number): number {
@@ -36,8 +46,8 @@ export function deckSurface(length: number, fb: number, localZ: number): number 
   return fb + 0.35 * fb * Math.pow(1 - t, 3) + 0.5 * fb * Math.pow(t, 3) - GUNWALE_ABOVE_DECK;
 }
 
-/** HullInfo for a player ship class (input of buildDeckLayout). */
-export function hullInfo(shipClass: ShipClassId): HullInfo {
+/** HullInfo for a player ship class (input of buildDeckLayout); `design` decides the stern castle (hasCastle). */
+export function hullInfo(shipClass: ShipClassId, design?: ShipDesignId): HullInfo {
   const s = SHIP_CLASSES[shipClass];
   const rig = DECK_RIG[shipClass];
   const L = s.length, B = s.beam;
@@ -64,7 +74,7 @@ export function hullInfo(shipClass: ShipClassId): HullInfo {
   }
 
   let castle: CastleBox | null = null;
-  if (rig.castle) {
+  if (hasCastle(shipClass, design)) {
     const cl = L * 0.2, ch = Math.max(1, freeboard * 0.6);
     castle = { z0: -L / 2 + 0.2, z1: -L / 2 + 0.2 + cl, halfW: (B * 0.74) / 2, top: deckY(0.1) + ch - 0.2 };
   }

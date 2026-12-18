@@ -342,7 +342,7 @@ export class EntityManager implements EffectsLookup {
         const instant = this.fresh || s.id === this.ownShipId;
         const crew = new DeckCrew(vis, SHIP_CLASSES[s.shipClass]?.crewCapacity ?? 3, STATION_SPOTS[s.shipClass]);
         // Deck props follow the class (a class change re-creates the entity: `key` includes the class).
-        const props = s.isNpc ? null : new DeckProps(s.shipClass, vis.deck);
+        const props = s.isNpc ? null : new DeckProps(s.shipClass, vis.deck, s.shipDesign ?? 'classic');
         e = { vis, key, sinkStart: null, pose: { ...pose, speed: s.speed }, data: s, fade: new FadeState(instant), crew, crewFor: null, dmg: new HullDamage(vis.damageHost), dmgHost: vis.damageHost, turnHeel: 0, list: 0, heelSm: 0, props, accDt: 0, slot: this.shipSlots++ };
         this.ships.set(s.id, e);
       }
@@ -512,7 +512,7 @@ export class EntityManager implements EffectsLookup {
       if (e.crewFor !== e.data) {
         const first = e.crewFor === null; // first crew list: no per-figure fade (the ship's own fade covers it)
         e.crewFor = e.data;
-        e.crew.setSpecs(shipCrewSpecs(e.data, this.myPlayerId, ownAboard && you!.shipId === id), first);
+        e.crew.setSpecs(shipCrewSpecs(e.data, this.myPlayerId, ownAboard && you!.shipId === id, undefined, id === this.ownShipId), first);
       }
       entries.push({ id: `s:${id}`, dist: Math.hypot(e.pose.x - this.focus.x, e.pose.z - this.focus.z), own: id === this.ownShipId });
     }

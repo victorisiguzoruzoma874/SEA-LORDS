@@ -10,7 +10,8 @@
 //   3. every clip is read from its own FBX, its horizontal root motion removed (the body is placed by the game), rotation tracks kept at 30 fps;
 //   4. the textures are shrunk with ffmpeg (1024 px colour / normal maps for the body and axe, 512 px for the rest; cut-out hair and lashes keep their alpha);
 //   5. the clip lengths, travel speeds and the cut points of the combos are written to the data file.
-// Usage: node scripts/build-axe-captain.mjs
+// Usage: node scripts/build-axe-captain.mjs                 full rebuild (every source file above must be in the repository root)
+//        node scripts/build-axe-captain.mjs --add block      convert only the named clips and put them into the existing GLB (replacing a clip of the same name)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -18,7 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { BinBuilder, writeGlb } from './lib/glb-tools.mjs';
+import { BinBuilder, compact, readGlb, writeGlb } from './lib/glb-tools.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GLB = path.join(ROOT, 'packages/client/public/models/characters/axe-captain.glb');
@@ -51,6 +52,7 @@ const CLIPS = [
   { id: 'react', file: 'Standing React Large From Right.fbx', loop: false },
   { id: 'taunt', file: 'Standing Taunt Chest Thump.fbx', loop: false },
   { id: 'blockReact', file: 'Standing Block React Large.fbx', loop: false, gun: true },
+  { id: 'block', file: 'Standing Block Idle.fbx', loop: true },
   { id: 'swim', file: 'Swimming.fbx', loop: true, gun: true },
   { id: 'tread', file: 'Treading Water.fbx', loop: true, gun: true },
 ];
@@ -260,7 +262,58 @@ ${rows}
 `;
 }
 
-if (process.argv[1] === fileURLToPath(import.meta.url)) {
+/**
+ * Convert the named clips exactly as build() does and write them into the GLB that is already there: the body, skin and other clips stay as they are.
+ * The clip's own FBX (a "Brute" export with the character in it) supplies the bind pose, which is the same in every export of this character.
+ */
+export function addClips(ids) {
+  const { j, bin } = readGlb(GLB);
+  const nodeOf = new Map(j.nodes.map((n, i) => [n.name, i]));
+  const b = new BinBuilder(j, bin);
+  const added = {};
+  for (const id of ids) {
+    const c = CLIPS.find((x) => x.id === id); if (!c) throw new Error(`unknown clip ${id}`);
+    const fbx = readFbx(c.file); fbx.updateMatrixWorld(true); blobs.clear();
+    const clip = fbx.animations[0]; if (!clip) throw new Error(`${c.file}: no animation`);
+    // the same scale and foot height as build(): the bind-pose box of the body meshes
+    const hipsBone = fbx.children.find((o) => o.isBone && o.name === 'mixamorigHips');   // the top-level skeleton is the character's
+    const box = new THREE.Box3(); fbx.traverse((o) => { if (o.isSkinnedMesh && o.name !== 'BattleAxe_GEO' && !/Earrings/.test(o.name)) box.expandByObject(o); });
+    const F = HEIGHT_M / (box.max.y - box.min.y), footY = box.min.y;
+    // check: the GLB's hips rest height must be what this bind pose gives (same character, same scale)
+    const glbHips = j.nodes[nodeOf.get('mixamorigHips')].translation[1], want = hipsBone.position.y * F - footY * F;
+    if (Math.abs(glbHips - want) > 0.01) throw new Error(`${c.file}: hips rest ${want.toFixed(3)} m, GLB has ${glbHips.toFixed(3)} m (not the same character?)`);
+    const hipsTrack = clip.tracks.find((t) => /Hips\.position$/.test(t.name));
+    const n = hipsTrack.times.length, times = Float32Array.from(hipsTrack.times, (x) => Math.round(x * 1e4) / 1e4);
+    const tIn = b.add(times, 'SCALAR', 5126, { min: [times[0]], max: [times[n - 1]] });
+    const samplers = [], channels = [];
+    for (const t of clip.tracks) {
+      const node = nodeOf.get(t.name.split('.')[0]); if (node === undefined || !/quaternion$/.test(t.name)) continue;
+      const own = t.times.length === n ? tIn : b.add(Float32Array.from(t.times, (x) => Math.round(x * 1e4) / 1e4), 'SCALAR', 5126, { min: [t.times[0]], max: [t.times[t.times.length - 1]] });
+      samplers.push({ input: own, output: b.add(Float32Array.from(t.values, r6), 'VEC4', 5126), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node, path: 'rotation' } });
+    }
+    const v = hipsTrack.values, out = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) { out[i * 3] = hipsBone.position.x * F; out[i * 3 + 1] = v[i * 3 + 1] * F - footY * F; out[i * 3 + 2] = hipsBone.position.z * F; }
+    samplers.push({ input: tIn, output: b.add(Float32Array.from(out, r6), 'VEC3', 5126), interpolation: 'LINEAR' });
+    channels.push({ sampler: samplers.length - 1, target: { node: nodeOf.get('mixamorigHips'), path: 'translation' } });
+    const anim = { name: c.id, samplers, channels }, at = j.animations.findIndex((a) => a.name === c.id);
+    if (at >= 0) j.animations[at] = anim; else j.animations.push(anim);
+    const duration = times[n - 1], travel = Math.hypot(v[(n - 1) * 3] - v[0], v[(n - 1) * 3 + 2] - v[2]) * F;
+    added[c.id] = { duration: +duration.toFixed(3), loop: c.loop, travel: +travel.toFixed(3) };
+  }
+  writeGlb(GLB, j, compact(j, b.finish()));   // compact drops the replaced clip's data
+  // the data file: the clips already listed keep their rows, the added ones are put in clip-list order
+  const text = fs.readFileSync(DATA, 'utf8'), info = {};
+  for (const m of text.matchAll(/^  (\w+): \{ duration: ([\d.]+), loop: (true|false), travel: ([\d.]+)(?:, grab: ([\d.]+))? \},$/gm)) info[m[1]] = { duration: +m[2], loop: m[3] === 'true', travel: +m[4], ...(m[5] ? { grab: +m[5] } : {}) };
+  Object.assign(info, added);
+  const ordered = {}; for (const c of CLIPS) if (info[c.id]) ordered[c.id] = info[c.id];
+  fs.writeFileSync(DATA, dataFile(ordered));
+  return added;
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url) && process.argv[2] === '--add') {
+  const r = addClips(process.argv.slice(3));
+  console.log(`added ${Object.keys(r).join(', ')} to ${path.relative(ROOT, GLB)} (${(fs.statSync(GLB).size / 1e6).toFixed(2)} MB)`, r);
+} else if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const r = await build();
   fs.mkdirSync(path.dirname(GLB), { recursive: true });
   writeGlb(GLB, r.j, r.bin);

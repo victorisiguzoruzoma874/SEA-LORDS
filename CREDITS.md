@@ -138,6 +138,7 @@ Source and licence terms are not recorded in the files; Mixamo animations are Ad
 - `jack_sparrow_ready_for_animation.glb` (Sketchfab download in the repository root, git-excluded): only the tricorn hat, the red bandana and the two hands are used. `scripts/bake-captain-scan.mjs` bakes their texture colours into vertices and writes `characters/captain-scan-data.ts`. Author and licence are not recorded in the file: not confirmed.
 - `face.glb` (same kind of download): the head and face of the player character, baked by the same script. Author and licence not confirmed.
 - `Recording 2026-12-14 034425.mp4` (screen recording of a 3D viewer, git-excluded): reference only. The black leather coat, grey shirt, breeches, belts and boots are rebuilt from the game's own garment code to match it (`captain-body.ts`).
+- The Axe Captain (`public/models/characters/axe-captain.glb`, `scripts/build-axe-captain.mjs`): Mixamo "Brute" character and Mixamo animations (Adobe Mixamo, free for use in games). `Standing Block Idle.fbx` is his block, held while the player guards (added with `node scripts/build-axe-captain.mjs --add block`); `Standing Melee Run Jump Attack.fbx` is his leap attack.
 
 ## Whisper Steps boss cave, ghosts and the Moonbound Oracle
 
@@ -193,3 +194,14 @@ Built by `tools/models/build-paladin.mjs` from user-supplied Mixamo downloads ke
 - `paladin.zip` and `knight-of-the-blood-order.zip` were looked at and not used: their skeletons are not Mixamo's, so the Mixamo clips cannot drive them.
 
 Source and licence terms are not recorded in the files; Mixamo characters and animations are Adobe's, so check their terms of use before shipping.
+
+## The Void Pirate (world/characters/voidpirate.glb: the NPC sailors of the player's own ship)
+
+Built by `tools/models/build-voidpirate.mjs` from user-supplied downloads kept in the repository root (git-excluded, never shipped; only the built `voidpirate.glb` is):
+
+- The body is the Mixamo character "VoidPirate" (hooded, cloaked), whose skin, mesh and texture come from `Kneel.fbx`. It is reduced to about 8,700 triangles and a 1024 px WebP texture.
+- Its own clips make the repair: `KneelDown` and `KneelUp` are cut from `Kneel.fbx`, and `Repair` is the whole of `Working On Device.fbx`. It also carries every Paladin clip (same files, same cuts); their hair and cloak tracks are dropped so another character's hair never swings this one's.
+- Fishing: `FishCast` is the whole of `Fishing Cast.fbx` and `FishIdle` the whole of `Fishing Idle.fbx` (both made on the VoidPirate). The rod is `fishing_rod.glb` (a Sketchfab export: the rod, and a hook on a line), held in the right hand while fishing.
+- The sword is the "Dwarven Sword" from `fantasy-sword-dwarven.zip` (a Collada model with PBR textures): 1,794 triangles, a 512 px albedo and a packed metal/roughness map. It is attached twice, at the right hand and at the left hip.
+
+Source and licence terms are not recorded in the files (the sword's zip carries no licence), and Mixamo characters and animations are Adobe's, so check both before shipping.

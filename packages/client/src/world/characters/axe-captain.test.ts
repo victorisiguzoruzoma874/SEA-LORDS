@@ -73,13 +73,13 @@ describe('the model', () => {
     expect(head.z - hips.z).toBeGreaterThan(0.05);   // the head leads the hips: he faces +Z
     c.dispose();
   });
-  it('idle at rest, walk and run by speed, the guard crouches, and he never leaves the ground plane', () => {
+  it('idle at rest, walk and run by speed, the guard holds the block, and he never leaves the ground plane', () => {
     const c = make(); let t = run(c, 0.5);
     expect(c.debug().base).toBe('idle');
     c.setPose('walk'); c.setLocomotion(walkLoco(1.3)); t = run(c, 0.6, t); expect(c.debug().base).toBe('walk');
     c.setPose('run'); c.setLocomotion(walkLoco(4.5)); t = run(c, 0.6, t); expect(c.debug().base).toBe('run');
-    c.setLocomotion(null); c.setPose('guard'); t = run(c, 0.6, t); expect(c.debug().base).toBe('crouch');
-    expect(world(c.bone('mixamorigHead')!).y).toBeLessThan(1.7);   // lower than standing
+    c.setLocomotion(null); c.setPose('guard'); t = run(c, 0.6, t); expect(c.debug().block).toBeGreaterThan(0.95);
+    expect(world(c.bone('mixamorigHead')!).y).toBeLessThan(1.9);   // braced, lower than standing
     c.dispose();
   });
   it('runs when the player runs, even though the game only ever says walk ashore: the walk/run switch follows locomotion.ts', () => {
@@ -117,7 +117,7 @@ describe('the model', () => {
   it('a run of presses walks the chain of swings, then starts over after a pause', () => {
     const c = make(); c.setCarry('cutlass'); c.setDrawn(true); let t = run(c, 2);
     const seen: string[] = [];
-    for (let i = 0; i < AXE_CHAIN.length + 1; i++) { c.play('slash', 0.6); seen.push(c.debug().clip!); expect(c.playing()).toBe('slash'); t = run(c, 0.7, t); expect(c.playing()).toBeNull(); }
+    for (let i = 0; i < AXE_CHAIN.length + 1; i++) { c.play('slash', 0.6); seen.push(c.debug().clip!); expect(c.playing()).toBe('slash'); t = run(c, 1.05, t); expect(c.playing()).toBeNull(); }
     expect(seen.slice(0, AXE_CHAIN.length)).toEqual(AXE_CHAIN.map((id) => AXE_CUTS[id].clip));
     t = run(c, 2.5, t); c.play('slash', 0.6); expect(c.debug().clip).toBe(AXE_CUTS[AXE_CHAIN[0]!].clip);
     c.dispose();
@@ -142,6 +142,77 @@ describe('the model', () => {
     const around = Math.max(...speeds.slice(18, 33));   // 0.3 .. 0.55 s of the 1 s swing; the blow is placed at 0.4
     expect(around).toBeGreaterThan(3);
     expect(speeds.slice(52).every((v) => v < around)).toBe(true);   // and it has settled by the end
+    c.dispose();
+  });
+});
+
+describe('the block (guard key / right mouse button)', () => {
+  const standingHipsY = (): number => { const c = make(); run(c, 1); const y = world(c.bone('mixamorigHips')!).y; c.dispose(); return y; };
+  it('is the Standing Block Idle clip: held for as long as the guard is, the axe in hand, and let go when the guard is', () => {
+    const hips0 = standingHipsY();
+    const c = make(); c.setCarry('cutlass'); c.setDrawn(true); let t = run(c, 2);
+    c.play('guard', 3600, true); t = run(c, 0.5, t);
+    expect(c.debug().block).toBeGreaterThan(0.95); expect(c.debug().axe).toBe('mixamorigRightHand');
+    const braced = world(c.bone('mixamorigHips')!).y; expect(braced).toBeLessThan(hips0 - 0.06);   // knees bent, braced behind the axe
+    const lh = world(c.bone('mixamorigLeftHand')!), rh = world(c.bone('mixamorigRightHand')!);
+    expect(lh.distanceTo(rh)).toBeLessThan(0.75);   // both hands up on the haft
+    expect(rh.z).toBeGreaterThan(0.25); expect(rh.y).toBeGreaterThan(1.15);   // held up in front of him
+    t = run(c, 3, t); expect(c.debug().block).toBeGreaterThan(0.95);   // it loops, it does not end
+    c.stopPlay(); t = run(c, 0.5, t); expect(c.debug().block).toBe(0);
+    expect(world(c.bone('mixamorigHips')!).y).toBeGreaterThan(braced + 0.06);
+    c.dispose();
+  });
+  it('walking while guarding keeps the walk in the legs and the block in the arms', () => {
+    const c = make(); c.setCarry('cutlass'); c.setDrawn(true); let t = run(c, 2);
+    c.play('guard', 3600, true); c.setPose('walk'); c.setLocomotion(walkLoco(1.3)); t = run(c, 0.8, t);
+    expect(c.debug().base).toBe('walk'); expect(c.debug().blockUpper).toBeGreaterThan(0.9); expect(c.debug().block).toBeLessThan(0.1);
+    // the feet still step: the left foot's height changes through a stride
+    let lo = 9, hi = -9; for (let i = 0; i < 60; i++) { t += 1 / 60; c.update(1 / 60, t); const y = world(c.bone('mixamorigLeftFoot')!).y; lo = Math.min(lo, y); hi = Math.max(hi, y); }
+    expect(hi - lo).toBeGreaterThan(0.05);
+    const lh = world(c.bone('mixamorigLeftHand')!), rh = world(c.bone('mixamorigRightHand')!); expect(lh.distanceTo(rh)).toBeLessThan(0.75);
+    c.dispose();
+  });
+  it('a blocked blow plays the block reaction, then he is back in the block while the guard is still held', () => {
+    const c = make(); c.setCarry('cutlass'); c.setDrawn(true); let t = run(c, 2);
+    c.play('guard', 3600, true); t = run(c, 0.5, t);
+    c.play('parry', 0.7); expect(c.debug().clip).toBe('blockReact'); t = run(c, 0.3, t); expect(c.debug().block).toBeLessThan(0.5);
+    t = run(c, 0.9, t); expect(c.playing()).toBeNull(); expect(c.debug().block).toBeGreaterThan(0.95);
+    c.dispose();
+  });
+});
+
+describe('the run-jump attack', () => {
+  const feet = (c: AxeCaptain): number => Math.min(world(c.bone('mixamorigLeftToeBase')!).y, world(c.bone('mixamorigRightToeBase')!).y) + c.jumpLift();
+  it('a swing at a run leaps: he leaves the ground, comes down on the blow, and lands before the swing ends', () => {
+    const c = make(); c.setCarry('cutlass'); c.setDrawn(true); let t = run(c, 2);
+    c.setPose('run'); c.setLocomotion(walkLoco(4.5)); t = run(c, 0.5, t);
+    c.play('slash', 0.6); expect(c.debug().clip).toBe('leap'); expect(c.playing()).toBe('slash'); expect(c.debug().axe).toBe('mixamorigRightHand');
+    let max = 0, peakAt = 0, landAt = -1; const t0 = t;
+    for (let i = 0; i < 70; i++) { t += 1 / 60; c.update(1 / 60, t); const y = feet(c); if (y > max) { max = y; peakAt = t - t0; } if (landAt < 0 && max > 0.5 && y < 0.15) landAt = t - t0; }
+    expect(max).toBeGreaterThan(1.2); expect(max).toBeLessThan(2.4);   // the clip's own leap
+    expect(peakAt).toBeGreaterThan(0.1); expect(landAt).toBeGreaterThan(peakAt); expect(landAt).toBeLessThan(0.75);   // down by the blow (impact ~0.6 of the shot)
+    t = run(c, 0.4, t); expect(c.playing()).toBeNull(); expect(feet(c)).toBeLessThan(0.15);
+    c.dispose();
+  });
+  it('a swing standing still is not a leap (it walks the chain); a press mid-leap keeps the leap; a press after landing does not leap again', () => {
+    const c = make(); c.setCarry('cutlass'); c.setDrawn(true); let t = run(c, 2);
+    c.play('slash', 0.6); expect(c.debug().clip).not.toBe('leap'); let max = 0;
+    for (let i = 0; i < 40; i++) { t += 1 / 60; c.update(1 / 60, t); max = Math.max(max, feet(c)); }
+    expect(max).toBeLessThan(0.3);
+    t = run(c, 1, t);
+    c.setPose('run'); c.setLocomotion(walkLoco(4.5)); c.play('slash', 0.6); expect(c.debug().clip).toBe('leap');
+    t = run(c, 0.3, t); const mid = feet(c); expect(mid).toBeGreaterThan(0.5);
+    c.play('slash', 0.6); t += 1 / 60; c.update(1 / 60, t); expect(Math.abs(feet(c) - mid)).toBeLessThan(0.2);   // not restarted on the ground
+    t = run(c, 0.5, t); c.setLocomotion(null); c.setPose('idle'); c.play('slash', 0.6);   // landed: a standing swing
+    expect(c.debug().clip).not.toBe('leap');
+    c.dispose();
+  });
+  it('a swing in the air after a jump turns the hop into the leap attack, from where he is, and lands', () => {
+    const c = make(); c.setCarry('cutlass'); c.setDrawn(true); let t = run(c, 2);
+    expect(c.jump()).toBe(true); t = run(c, 0.35, t); const h = feet(c); expect(h).toBeGreaterThan(0.3);
+    c.play('slash', 0.6); expect(c.debug().clip).toBe('leap');
+    t += 1 / 60; c.update(1 / 60, t); expect(Math.abs(feet(c) - h)).toBeLessThan(0.25);   // no snap to the ground or into the sky
+    t = run(c, 1.2, t); expect(c.jumpLift()).toBe(0); expect(feet(c)).toBeLessThan(0.15);
     c.dispose();
   });
 });
@@ -190,7 +261,7 @@ describe('the rest of the Character contract', () => {
     c.dispose();
   });
   it('knows every clip the data file lists', () => {
-    const c = make(); const names = Object.keys(AXE_CLIPS); expect(names.length).toBe(25);
+    const c = make(); const names = Object.keys(AXE_CLIPS); expect(names.length).toBe(26);
     for (const cut of Object.values(AXE_CUTS)) { expect(AXE_CLIPS[cut.clip]).toBeTruthy(); expect(cut.t1).toBeLessThanOrEqual(AXE_CLIPS[cut.clip].duration + 0.01); }
     c.dispose();
   });

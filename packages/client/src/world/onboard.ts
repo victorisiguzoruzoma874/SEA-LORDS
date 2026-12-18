@@ -203,7 +203,7 @@ export class OnBoardController implements OnboardApi, OnboardInput {
       this.notify();
       return;
     }
-    const layout = deckLayoutFor(ship.shipClass);
+    const layout = deckLayoutFor(ship.shipClass, ship.shipDesign ?? 'classic');
     const server = serverState(d);
     if (this.now >= this.pendingLeaveUntil || server === 'walking' || server === 'loading') this.pendingLeaveUntil = 0;
     if (this.now >= this.pendingClaimUntil || server !== 'walking') this.pendingClaimUntil = 0;
@@ -266,7 +266,7 @@ export class OnBoardController implements OnboardApi, OnboardInput {
       }
       return;
     }
-    const layout = deckLayoutFor(ship.shipClass);
+    const layout = deckLayoutFor(ship.shipClass, ship.shipDesign ?? 'classic');
     // First live frame (the leap just landed) and every server correction: start from the server's position (never from stale state).
     if (!this.walker || (this.fightCorr !== null && f.corr !== this.fightCorr)) {
       const [x, z, yaw] = f.pos;
@@ -342,7 +342,7 @@ export class OnBoardController implements OnboardApi, OnboardInput {
     const mv0 = this._view === 'onboard' ? this.moveVector() : { x: 0, z: 0, run: false };
     const mv = moveScale === 1 ? mv0 : { x: 0, z: 0, run: false };
     // Your own ship's props block the way; an enemy deck has none of them, but its living crew and captain are solid (world/fight-solids.ts).
-    const step = stepWalker(layout, w, mv, dt, ownDeck ? deckPropsFor(ship.shipClass).walkObstacles : fightSolids(ship));
+    const step = stepWalker(layout, w, mv, dt, ownDeck ? deckPropsFor(ship.shipClass, ship.shipDesign ?? 'classic').walkObstacles : fightSolids(ship));
     const moved = Math.hypot(step.x - w.x, step.z - w.z) > 1e-4;
     this.walker = { x: step.x, z: step.z, y: step.y, yaw: step.yaw };
     this.entities.ownDrive = { x: step.x, z: step.z, y: step.y, yaw: step.yaw, moving: moved };
@@ -447,7 +447,7 @@ export class OnBoardController implements OnboardApi, OnboardInput {
       const pp = patchPoint(layout, h);
       consider(pp.x, pp.z, 0, 1, () => ({ target: { kind: 'patch', holeId: h.id, label: 'F: Patch hole' }, full: false, occupant: null }));
     }
-    const props = deckPropsFor(ship.shipClass);
+    const props = deckPropsFor(ship.shipClass, ship.shipDesign ?? 'classic');
     const priv = you.ship;
     consider(props.ammoCrate.x, props.ammoCrate.z, props.ammoCrate.r, 2, () => ({
       target: { kind: 'prop', prop: 'ammo_crate', label: AMMO_RACK.enabled ? 'F: Load guns (hold)' : `Ammo crate — ${priv?.ammo ?? 0} rounds` },

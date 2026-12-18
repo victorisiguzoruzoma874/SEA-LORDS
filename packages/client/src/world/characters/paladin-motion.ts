@@ -14,7 +14,7 @@ import type { Pose } from './index';
 import { clipImpactU } from './poses';
 
 /** The models that play by clip name instead of through the five base acts. */
-export const RICH_MODELS: ReadonlySet<string> = new Set(['paladin']);
+export const RICH_MODELS: ReadonlySet<string> = new Set(['paladin', 'voidpirate']);   // the Void Pirate carries the same clip set (tools/models/build-voidpirate.mjs)
 export const isRichModel = (id: string): boolean => RICH_MODELS.has(id);
 
 /** Cuts that stand for a generic swing (the sword-and-shield cuts and the combos' single blows), lightest first. */
