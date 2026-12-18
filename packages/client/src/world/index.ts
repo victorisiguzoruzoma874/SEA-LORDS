@@ -71,7 +71,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   const pixelRatio = () => quality.pixelRatio(window.devicePixelRatio || 1);
 
   // Antialias is fixed at context creation: enable it unless we start on a dense (≥2x) screen or at 'low'.
-  const renderer = new THREE.WebGLRenderer({ antialias: pixelRatio() < 2, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(pixelRatio());
   // Shader-status queries (getShaderInfoLog/getProgramInfoLog) are synchronous GPU round trips that stall the main
   // thread on every program link; only pay for them when debugging shaders (?debugShaders).
@@ -277,6 +277,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   void import('./post').then(({ installPostFx }) => installPostFx({
     renderer, scene, camera, store, quality, focus: () => rig.focus, delayMs: () => entities.delayMs,
     beforeScene: () => warmup.tick(),
+    lean: () => quality.shadowTier > 0,
     cutscene: () => { const c = director.state(); return { shard: c.shard, ripple: c.ripple, active: c.active }; },
   }));
   // ── cutscenes (docs/CUTSCENES.md) ──

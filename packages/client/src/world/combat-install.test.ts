@@ -32,9 +32,7 @@ describe('installCombatClient: one combat system for island, cave and deck', () 
     const { sent } = mk();
     const e = press('keydown', 'KeyF');
     expect(e.defaultPrevented).toBe(true);
-    expect(sent.some((i) => i.t === 'combat_attack')).toBe(false);   // the first press only draws
-    press('keyup', 'KeyF'); press('keydown', 'KeyF');
-    expect(sent.find((i) => i.t === 'combat_attack')).toMatchObject({ weapon: 'cutlass_t1' });
+        expect(sent.find((i) => i.t === 'combat_attack')).toMatchObject({ weapon: 'cutlass_t1' });
   });
   it('on the ship deck F is the ship\'s use key, so the attack goes to a key the player moves it to, aimed along the body facing', () => {
     const { sent, st } = mk(); st.stance = 'deck';

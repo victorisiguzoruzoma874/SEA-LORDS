@@ -3,6 +3,7 @@
 //   phone   = coarse primary pointer and a short screen side under PHONE_MAX_SHORT_SIDE CSS px
 //   tablet  = coarse primary pointer, short side >= PHONE_MAX_SHORT_SIDE
 //   desktop = everything else (fine pointer: mouse/trackpad, incl. touchscreen laptops whose primary pointer is fine)
+// An iPad or Android tablet with a keyboard / trackpad attached still counts as coarse (isTabletWithPointer): tablets play like phones.
 
 export type DeviceClass = 'phone' | 'tablet' | 'desktop';
 
@@ -14,9 +15,17 @@ export function classifyDevice(coarsePointer: boolean, shortSide: number): Devic
   return shortSide < PHONE_MAX_SHORT_SIDE ? 'phone' : 'tablet';
 }
 
-/** True when the primary pointer is coarse (finger). */
+/** A tablet whose PRIMARY pointer reads as fine because a keyboard / trackpad / mouse is attached (iPadOS Safari reports a Mac UA, 'MacIntel' and several touch points; Android tablets say Android). */
+export function isTabletWithPointer(nav: Pick<Navigator, 'userAgent' | 'platform' | 'maxTouchPoints'> | undefined = typeof navigator === 'undefined' ? undefined : navigator): boolean {
+  if (!nav) return false;
+  const touch = nav.maxTouchPoints ?? 0;
+  return (/Android/i.test(nav.userAgent ?? '') && touch > 0) || (nav.platform === 'MacIntel' && touch > 1) || /iPad/i.test(nav.userAgent ?? '');
+}
+
+/** True when the device is driven by a finger: a coarse primary pointer, or a tablet that has a keyboard / mouse attached too (it must keep its touch controls). */
 export function isCoarsePointer(): boolean {
-  try { return window.matchMedia?.('(pointer: coarse)').matches === true; } catch { return false; }
+  try { if (window.matchMedia?.('(pointer: coarse)').matches === true) return true; } catch { /* no matchMedia */ }
+  return isTabletWithPointer();
 }
 
 /**

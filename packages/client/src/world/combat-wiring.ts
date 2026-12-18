@@ -66,7 +66,7 @@ export function mountCombat(o: { scene: THREE.Scene; host: HTMLElement; store: S
   const installed = installCombatClient({
     toggleEquipment: () => equipment?.toggle(),
     quality: o.quality(), localId: () => o.store.playerId ?? '', send: (i) => o.net.send(i as never), local: o.local,
-    stance, deckPose, found: () => foundFrom(getQuestWorld()?.progress),
+    stance, deckPose, boarding: () => { const p = o.store.mode === 'sea' ? o.store.snapshot?.you?.fight?.phase : undefined; return p === 'fight' || p === 'boss_intro' || p === 'boss'; }, found: () => foundFrom(getQuestWorld()?.progress),
     tiers: () => tiersFrom(getQuestWorld()?.progress), equipped: () => getQuestWorld()?.progress.equipped, groundY: walkY, project,
     onDenied: (r) => { if (r !== 'cooldown') o.store.toast(DENY_TEXT[r] ?? stanceNote(stance()) ?? 'Cannot do that', 'info'); },
   });

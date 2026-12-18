@@ -2,7 +2,8 @@
 import { fileURLToPath } from 'node:url';
 import { join, resolve, extname, sep } from 'node:path';
 import { createServer } from 'node:http';
-import { createReadStream, existsSync, realpathSync, statSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
+import { brotliCompressSync, gzipSync, constants as zc } from 'node:zlib';
 import { WebSocketServer, WebSocket } from 'ws';
 import { DEFAULT_SERVER_PORT, NETWORK, encode, type ServerMessage } from '@ahoy/shared';
 import { SERVER } from './config.js';
@@ -18,6 +19,22 @@ const dist = resolve(fileURLToPath(new URL('../../client/dist/', import.meta.url
 const allowedOrigins = parseOriginRules(process.env.AHOY_ALLOWED_ORIGINS);
 const trustProxy = process.env.AHOY_TRUST_PROXY === '1';
 const mime: Record<string, string> = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.json': 'application/json', '.svg': 'image/svg+xml', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.webp': 'image/webp', '.ico': 'image/x-icon', '.woff': 'font/woff', '.woff2': 'font/woff2', '.wasm': 'application/wasm', '.mp3': 'audio/mpeg', '.ogg': 'audio/ogg', '.glb': 'model/gltf-binary' };
+
+/** Text-like and uncompressed-model files worth compressing (png/jpg/mp3/ogg/wasm-free formats are already compressed). */
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.json', '.svg', '.glb', '.webmanifest']);
+const pickEncoding = (accept: string): 'br' | 'gzip' | null => /\bbr\b/.test(accept) ? 'br' : /\bgzip\b/.test(accept) ? 'gzip' : null;
+const compressedCache = new Map<string, Buffer>();
+/** Compress once per file version and keep it (the client dist is a few dozen files; a changed file has a new mtime, hence a new key). */
+function compressed(file: string, mtimeMs: number, enc: 'br' | 'gzip'): Buffer {
+  const key = `${enc}|${file}|${mtimeMs}`;
+  let b = compressedCache.get(key);
+  if (!b) {
+    const raw = readFileSync(file);
+    b = enc === 'br' ? brotliCompressSync(raw, { params: { [zc.BROTLI_PARAM_QUALITY]: 5, [zc.BROTLI_PARAM_SIZE_HINT]: raw.length } }) : gzipSync(raw, { level: 6 });
+    compressedCache.set(key, b);
+  }
+  return b;
+}
 let shuttingDown = false;
 const http = createServer((req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -39,7 +56,18 @@ const http = createServer((req, res) => {
   const real = realpathSync(file), realRoot = realpathSync(dist);
   if (!real.startsWith(realRoot + sep)) { res.writeHead(403).end(); return; }
   const cache = /[\/\\]assets[\/\\].+[-.][A-Za-z0-9_-]{8,}\.[^.]+$/.test(file) ? 'public, max-age=31536000, immutable' : 'no-cache';
-  res.writeHead(200, { 'Content-Type': mime[extname(file)] ?? 'application/octet-stream', 'Content-Length': statSync(file).size, 'Cache-Control': cache });
+  const st = statSync(file), ext = extname(file);
+  // Unhashed files (models, textures, index.html) revalidate: Last-Modified + ETag turn a repeat visit into a 304 instead of a full re-download.
+  const etag = `W/"${st.size.toString(16)}-${Math.floor(st.mtimeMs).toString(16)}"`;
+  const headers: Record<string, string | number> = { 'Content-Type': mime[ext] ?? 'application/octet-stream', 'Cache-Control': cache, ETag: etag, 'Last-Modified': st.mtime.toUTCString(), Vary: 'Accept-Encoding' };
+  if (req.headers['if-none-match'] === etag) { res.writeHead(304, headers).end(); return; }
+  const enc = COMPRESSIBLE.has(ext) && st.size > 1024 ? pickEncoding(String(req.headers['accept-encoding'] ?? '')) : null;
+  if (enc) {
+    const body = compressed(file, st.mtimeMs, enc);
+    res.writeHead(200, { ...headers, 'Content-Encoding': enc, 'Content-Length': body.length });
+    res.end(req.method === 'HEAD' ? undefined : body); return;
+  }
+  res.writeHead(200, { ...headers, 'Content-Length': st.size });
   if (req.method === 'HEAD') { res.end(); return; }
   createReadStream(file).on('error', () => res.destroy()).pipe(res);
 });

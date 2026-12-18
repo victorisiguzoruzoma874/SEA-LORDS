@@ -363,6 +363,8 @@ export interface PostFrame {
   /** Cutscene look: 0..1 shard strength and the ripple transition progress (-1 = off). */
   shard: number;
   ripple: number;
+  /** Lean look for a machine that cannot hold its frame rate even at the lowest resolution: the ambient-occlusion passes (half-res depth + 8-sample denoise) are skipped. */
+  lean?: boolean;
 }
 
 class HighStack {
@@ -433,8 +435,11 @@ class HighStack {
     renderScene();
     renderer.autoClear = false;
     try {
-      this.gtao.camera = camera;
-      this.gtao.render(renderer, null as unknown as THREE.WebGLRenderTarget, this.sceneRT, 0, false);
+      if (!frame.lean) {
+        this.gtao.camera = camera;
+        this.gtao.render(renderer, null as unknown as THREE.WebGLRenderTarget, this.sceneRT, 0, false);
+      }
+      u.aoStrength.value = frame.lean ? 0 : 0.75;
       this.bloom.render(renderer, this.sceneRT.texture, this.w, this.h);
       // Depth of field eases in/out with the lobby so the mode switch is not a hard cut.
       this.dof += ((frame.lobby ? 1 : 0) - this.dof) * 0.08;
@@ -644,6 +649,8 @@ export interface PostFxDeps {
   focus: () => THREE.Vector3;
   /** Runs right before the scene is drawn (inside the post pipeline, with the draw's own render target set): used by the shader warm-up. */
   beforeScene?: () => void;
+  /** True once the adaptive scaler has run out of resolution to trim (quality.ts): the post stack then goes lean (latched for the session, so it never flip-flops). */
+  lean?: () => boolean;
   /** Effect delay (ms) so camera jolts land with the visible muzzle flash / hit. */
   delayMs: () => number;
   /** Cutscene look for this frame, and whether combat camera shake should be suspended while one plays. */
@@ -670,6 +677,7 @@ export function installPostFx(d: PostFxDeps): PostFx {
   let last = start;
   let inside = false;
   let lastMode = store.mode;
+  let lean = false;
   renderer.render = (s: THREE.Object3D, c: THREE.Camera) => {
     if (inside || s !== scene || !(c instanceof THREE.PerspectiveCamera) || renderer.getRenderTarget() !== null) { original(s, c); return; }
     inside = true;
@@ -682,7 +690,7 @@ export function installPostFx(d: PostFxDeps): PostFx {
     camFx.update(now, dt);
     if (!cut.active) camFx.apply(c, focus);
     try {
-      post.render(() => { d.beforeScene?.(); original(s, c); }, c, { lobby: store.mode === 'lobby', focus, time: (now - start) / 1000, shard: cut.shard, ripple: cut.ripple });
+      post.render(() => { d.beforeScene?.(); original(s, c); }, c, { lobby: store.mode === 'lobby', focus, time: (now - start) / 1000, shard: cut.shard, ripple: cut.ripple, lean: (lean ||= d.lean?.() ?? false) });
     } finally {
       camFx.restore(c);
       inside = false;
