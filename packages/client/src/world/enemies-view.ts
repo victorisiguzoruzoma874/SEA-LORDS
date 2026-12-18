@@ -21,7 +21,7 @@ import { BOARDING_ARCHETYPES, CAPTAIN_ACCENT, CREW_ACCENT, enemyAttackClipFor, e
 import { BloodFx } from './blood-fx';
 import { MaterialFlash } from './hit-flash';
 import { GaitFilter, anticipation, animDue, animStride, followThrough, staggerLean } from './anim-blend';
-import { bloodKind, dropletCount, isHeavy, isSuccessfulHit, staggerCurve, staggerPlan, type StaggerPlan } from './hit-fx-plan';
+import { bloodKind, dropletCount, isHeavy, isSuccessfulHit, staggerCurve, staggerForce, staggerPlan, type StaggerPlan } from './hit-fx-plan';
 import type { Quality } from '../state/store';
 
 /**
@@ -204,7 +204,8 @@ export class EnemyViews {
     const n = dropletCount(kind, this.quality, h.crit);
     this.hits++; this.bloodId = e.id;
     this.bloodFx().splash(r.position.x - e.off.x - dx * 0.1, r.position.y + e.ch.height * e.scale * 0.65, r.position.z - e.off.z - dz * 0.1, dx, dz, kind, n, this.hits * 1.7 + e.id.length);
-    if (!e.dying && !h.killed) e.knock = { age: 0, plan: staggerPlan(e.heavy), dx, dz };
+    // the reel follows the blow: harder for a crit, a staggering hit or a big knockback; the killing blow shoves the body back as it falls
+    if (!e.dying || h.killed) e.knock = { age: 0, plan: staggerPlan(e.heavy, staggerForce(h)), dx, dz };
   }
   /** World position (x, z) of an enemy, for float text / health bars. */
   position(id: string): { x: number; y: number; z: number } | null {
@@ -217,6 +218,16 @@ export class EnemyViews {
   /** The one-shot clip currently playing on an enemy (tests / debugging). */
   playingOf(id: string): Pose | null { return this.entries.get(id)?.ch.playing() ?? null; }
   /** The live views. The list is reused between calls (refilled each time): read it right away, do not keep it. */
+  /** An enemy's figure (its slash trail follows the figure's own blade), or null. */
+  figure(id: string): Character | null { return this.entries.get(id)?.ch ?? null; }
+  /** The shared dust / debris kit of the fight (creature-fx.ts: pounce launches and landings, ghost wisps). */
+  dustKit(): DustFx { return this.dustFx(); }
+  /** Droplets on someone who is not an enemy (the player bitten or clawed): same pool as the enemies' blood. */
+  bleed(x: number, y: number, z: number, dx: number, dz: number, kind: 'blood' | 'ecto' | 'sap', count: number): void {
+    this.bloodId = ''; this.hits++; this.bloodFx().splash(x, y, z, dx, dz, kind, count, this.hits * 1.7);
+  }
+  /** Ground height under (x, z) as the fight sees it. */
+  groundAt(x: number, z: number): number { return this.gy('', x, z); }
   views(): readonly EnemyView[] { const b = this.viewBuf; b.length = 0; for (const e of this.entries.values()) b.push(e.view); return b; }
   private readonly viewBuf: EnemyView[] = [];
 

@@ -38,7 +38,18 @@ export function dropletPlan(n: number, dx: number, dz: number, seed: number): Dr
 }
 
 export interface StaggerPlan { dur: number; /** metres stepped back at the peak */ step: number; /** radians leaned back at the peak */ lean: number }
-export const staggerPlan = (heavy: boolean): StaggerPlan => (heavy ? { dur: 0.26, step: 0.34 / 3, lean: 0.24 / 3 } : { dur: 0.26, step: 0.34, lean: 0.24 });
+/**
+ * `force` 1 = an ordinary blow; a crit, a blow the server says staggered, a hard knockback and the killing blow push further and longer
+ * (staggerForce). Heavy creatures still only rock a third as much.
+ */
+export function staggerPlan(heavy: boolean, force = 1): StaggerPlan {
+  const f = Math.max(0.5, Math.min(2.6, force)), d = heavy ? 3 : 1;
+  return { dur: 0.26 * Math.min(1.8, 0.85 + 0.15 * f), step: (0.34 * f) / d, lean: (0.24 * Math.min(1.9, f)) / d };
+}
+/** How hard a hit shoves its victim (for staggerPlan). `knockback` is the server's (metres). */
+export function staggerForce(h: { crit?: boolean; staggered?: boolean; killed?: boolean; knockback?: number }): number {
+  return 1 + (h.crit ? 0.35 : 0) + (h.staggered ? 0.6 : 0) + Math.min(0.8, Math.max(0, h.knockback ?? 0) * 0.25) + (h.killed ? 0.8 : 0);
+}
 
 /** 0..1 displacement over a stagger of length `dur`: a fast eased rise to the peak (first 30 %), then an eased return to 0. */
 export function staggerCurve(age: number, dur: number): number {

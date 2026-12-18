@@ -1,5 +1,6 @@
 // Pure mapping from combat data/events to animation, look and feedback. No THREE, no DOM: unit-testable.
 import { impactFeel, impactKind, HITSTOP_CAP } from './impact-plan';
+import { slowMoScale } from './combat-feel';
 import { APPEARANCE_OPTIONS, IMPACT_U, enemyTiming, weaponTiming, BEARD_STYLES, COAT_STYLES, HAT_STYLES, encodeAppearance, hashSeed, type EnemyAttack, type EnemyDef, type EnemyView, type HitEvent, type WeaponDef } from '@ahoy/shared';
 import type { CombatProp, Pose } from './characters';
 import { clipImpactU } from './characters/poses';
@@ -82,8 +83,16 @@ export const kitProp = (kit: EnemyDef['kit']): CombatProp => (kit.prop === 'dagg
 
 // ───────── hit feedback ─────────
 export interface FloatText { id: number; x: number; z: number; text: string; kind: 'dmg' | 'crit' | 'block' | 'parry' | 'hurt'; age: number; ttl: number }
-export interface FxState { texts: FloatText[]; shake: number; hitStop: number; flash: Map<string, number> }
-export const newFx = (): FxState => ({ texts: [], shake: 0, hitStop: 0, flash: new Map() });
+export interface FxState {
+  texts: FloatText[]; shake: number; hitStop: number; flash: Map<string, number>;
+  /** Shake pattern frequency of the latest jolt (combat-feel.ts SHAKE_FREQ). */
+  shakeFreq: number;
+  /** Brief slow motion (perfect parry, guard break, a boss's last blow): seconds left of `slowTotal`. */
+  slowMo: number; slowTotal: number;
+}
+export const newFx = (): FxState => ({ texts: [], shake: 0, hitStop: 0, flash: new Map(), shakeFreq: 1, slowMo: 0, slowTotal: 0 });
+/** Start (or extend) a slow motion of `sec` seconds. */
+export function slowMotion(fx: FxState, sec: number): void { if (sec > fx.slowMo) { fx.slowMo = sec; fx.slowTotal = sec; } }
 let nextText = 1;
 /** Registers feedback for one hit. `pos` is the victim's world position; `mine` = the local player is involved. */
 export function addHitFeedback(fx: FxState, e: HitEvent, pos: { x: number; z: number }, mineHit: boolean, mineVictim: boolean, tier = 1, heavy = false): void {
@@ -103,11 +112,11 @@ export function addHitFeedback(fx: FxState, e: HitEvent, pos: { x: number; z: nu
 export function stepFx(fx: FxState, dt: number): void {
   for (const t of fx.texts) t.age += dt;
   fx.texts = fx.texts.filter((t) => t.age < t.ttl);
-  fx.shake = Math.max(0, fx.shake - dt * 2.5); fx.hitStop = Math.max(0, fx.hitStop - dt);
+  fx.shake = Math.max(0, fx.shake - dt * 2.5); fx.hitStop = Math.max(0, fx.hitStop - dt); fx.slowMo = Math.max(0, fx.slowMo - dt);
   for (const [k, v] of fx.flash) { if (v - dt <= 0) fx.flash.delete(k); else fx.flash.set(k, v - dt); }
 }
 /** Time scale to apply to animation during hit-stop (brief freeze that sells impact). */
-export const timeScale = (fx: FxState): number => (fx.hitStop > 0 ? 0.08 : 1);
+export const timeScale = (fx: FxState): number => (fx.hitStop > 0 ? 0.08 : slowMoScale(fx.slowMo, fx.slowTotal));
 
 /** Health bar visibility: only damaged or alerted enemies, never corpses. */
 export const showHealthBar = (v: EnemyView): boolean => v.state !== 'dead' && v.state !== 'idle' ? true : v.state === 'idle' && v.hp < v.maxHp;

@@ -44,6 +44,8 @@ export class CombatClient {
   remoteChar: ((playerId: string) => Character | null) | null = null;
   /** A melee attack clip just started on a figure (the local player's predicted swing, or a remote player's swing): the slash trail hooks in here. */
   onAttackClip?: (ch: Character, w: WeaponDef, comboIndex: number, clip: { pose: string; sec: number }) => void;
+  /** Every combat event from the server, after the views have taken it (combat-juice.ts: sounds, haptics, hurt feedback). */
+  onCombatEvent?: (ev: CombatEvent) => void;
   /** A melee blow was dealt (a validated hit event from the server): the impact sound hooks here. `mine`: the local player's. */
   onMeleeHit?: (ev: HitEvent, w: WeaponDef, mine: boolean) => void;
   /** Remote fighters with a weapon out: seconds until it goes back in the sheath. */
@@ -94,6 +96,7 @@ export class CombatClient {
       if (victimIsMe) { const r = reactionClip(ev); if (r && !r.hold) this.o.local()?.play(r.pose, r.sec); }
       else if (ev.attackerId !== me && ev.targetKind === 'enemy') { /* ally hit: enemy reaction already played */ }
     }
+    if (this.onCombatEvent) for (const ev of evs) { try { this.onCombatEvent(ev); } catch { /* feedback only: never break the fight */ } }
   }
   /** A validated swing from the server. Everyone but the swinger plays it (the swinger already predicted theirs). */
   private onSwing(ev: SwingEvent): void {
@@ -113,6 +116,12 @@ export class CombatClient {
       this.remoteDrawn.delete(id); this.remoteChar?.(id)?.setDrawn(false);
     }
   }
+  /** The local player's id. */
+  me(): string { return typeof this.o.localId === 'function' ? this.o.localId() : this.o.localId; }
+  /** Where the local player stands (on foot or on the deck), or null. */
+  playerPos(): { x: number; z: number; facing: number } | null { return this.o.walker(); }
+  /** The local figure. */
+  localFigure(): Character | null { return this.o.local(); }
   /** Screen shake amount 0..1 for the camera owner to apply. */
   get shake(): number { return this.fx.shake; }
   private carryGrace = 0;

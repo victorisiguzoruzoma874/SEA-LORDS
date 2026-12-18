@@ -217,6 +217,29 @@ describe('the run-jump attack', () => {
   });
 });
 
+describe('the slash trail follows the real axe', () => {
+  it('in hand, the blade anchor runs from the upper haft to the head, and moves with the swing; sheathed, there is none', () => {
+    const c = make(); c.setCarry('cutlass'); let t = run(c, 1);
+    expect(c.bladeAnchor()).toBeNull();   // on his back
+    c.setDrawn(true); t = run(c, 2, t);
+    const a = c.bladeAnchor()!; expect(a).toBeTruthy(); expect(a.obj.name).toBe('Axe');
+    const tipW = () => { a.obj.updateWorldMatrix(true, false); return new THREE.Vector3(...a.tip).applyMatrix4(a.obj.matrixWorld); };
+    const hand = world(c.bone('mixamorigRightHand')!), tip0 = tipW();
+    expect(tip0.distanceTo(hand)).toBeGreaterThan(0.5);   // the head is out at the end of the haft
+    expect(new THREE.Vector3(...a.base).length()).toBeLessThan(new THREE.Vector3(...a.tip).length());
+    c.play('slash', 0.6); t = run(c, 0.3, t); expect(tipW().distanceTo(tip0)).toBeGreaterThan(0.3);   // it swings
+    c.dispose();
+  });
+  it('the cut window is the swing\'s own: a leap attack\'s blow comes later than a plain cut\'s', () => {
+    const c = make(); c.setCarry('cutlass'); c.setDrawn(true); let t = run(c, 2);
+    c.play('slash', 0.6); const plain = c.strikeTiming()!;
+    t = run(c, 1.2, t); c.setPose('run'); c.setLocomotion(walkLoco(4.5)); c.play('slash', 0.6); const leap = c.strikeTiming()!;
+    expect(plain.end).toBeGreaterThan(plain.start); expect(leap.start).toBeGreaterThan(plain.start + 0.15);
+    t = run(c, 1.5, t); expect(c.strikeTiming()).toBeNull();
+    c.dispose();
+  });
+});
+
 describe('the battle axe', () => {
   it('rides on the back, comes to the hand when he draws it, and goes back when he sheathes it', () => {
     const c = make(); c.setCarry('cutlass'); let t = run(c, 1);

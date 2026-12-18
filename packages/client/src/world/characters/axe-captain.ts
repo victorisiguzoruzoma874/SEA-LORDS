@@ -18,6 +18,7 @@ import { canLoadWorldModels } from '../model-library';
 import { AXE_CAPTAIN_HEIGHT_M, AXE_CAPTAIN_URL, AXE_CLIPS, type AxeClipId } from './axe-captain-data';
 import { characterMaterial, ownCharacterMaterial } from './materials';
 import { jumpArc } from './poses';
+import { propBlade, type BladeAnchor } from './blade-anchor';
 import { propGeometry, type PropId } from './props';
 import { RUN_ENTER, RUN_EXIT, type Locomotion } from './locomotion';
 import type { Character, CombatProp, Pose } from './index';
@@ -212,6 +213,18 @@ export class AxeCaptain implements Character {
     // only the airborne part of the leap (the run-up and the landing blow are not a hop): shrink the cut to it
     this.shot.cut = { clip: 'leap', t0: 0.78, hit: 1.2, t1: 1.62 };
     return true;
+  }
+  /** The battle axe while it is in his hand: the trail runs from the upper haft to the edge of the head. */
+  bladeAnchor(): BladeAnchor | null {
+    const axe = this.rig?.axe as THREE.Mesh | null | undefined;
+    if (!axe || !this.axeInHand || !axe.isMesh) return null;
+    const a = propBlade(axe, 0.5); return a ? { obj: axe, base: a.base, tip: a.tip } : null;
+  }
+  /** The cut of the swing playing now, from its own timing (the leap's blow comes when he lands). */
+  strikeTiming(): { start: number; end: number } | null {
+    const s = this.shot; if (!s || !s.cut || s.pose === 'jump' || s.hold) return null;
+    const hit = s.impactU * s.dur, start = hit - Math.min(0.24, hit * 0.6), end = hit + Math.min(0.18, (s.dur - hit) * 0.6);
+    return { start: Math.max(0, start - s.t), end: Math.max(0, end - s.t) };
   }
   jumpLift(): number {
     const s = this.shot;

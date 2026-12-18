@@ -20,7 +20,10 @@ import { SlashFx } from './slash-fx';
 import { impactKind } from './impact-plan';
 import { isHeavy } from './hit-fx-plan';
 import { ENEMIES } from '@ahoy/shared';
-import { createSlashAudio } from './slash-audio';
+import { createCombatAudio, type CombatAudio } from './combat-audio';
+import { surfaceOf } from './creature-fx-plan';
+import { SHAKE_FREQ } from './combat-feel';
+import { AxeCaptain } from './characters/axe-captain';
 import { registerContextAction } from '../ui/context-actions';
 
 export interface InstallOpts {
@@ -48,7 +51,7 @@ const ICONS = { attack: SVG('M5 19L17 7M14 5h5v5M5 19l2-2'), guard: SVG('M12 3l7
   // Sword: blade running to the top right, crossguard, grip and pommel.
   sword: SVG('M20 4l-9.5 9.5M20 4h-4M20 4v4M8 11l5 5M6 18l-2 2M9 15l-3 3') };
 
-export interface InstalledCombat { client: CombatClient; update(dt: number, t: number): void; dispose(): void; stance(): CombatStance }
+export interface InstalledCombat { client: CombatClient; /** The fight's sound kit (combat-audio.ts). */ audio: CombatAudio; /** Slash trails and impacts (slash-fx.ts). */ slash: SlashFx; update(dt: number, t: number): void; dispose(): void; stance(): CombatStance }
 
 const typing = (): boolean => { if (typeof document === 'undefined') return false; const el = document.activeElement; return el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)); };
 
@@ -73,25 +76,33 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   // Bright slash trails for every melee swing (the local player's and remote players'); the ribbons live in the enemies' group so the scene mounts them with it.
   const slash = new SlashFx(o.quality);
   client.enemies.group.add(slash.group);
-  const sfx = createSlashAudio();
+  const sfx = createCombatAudio();
+  // the axe head biting the ground (a chop or the leap's landing blow): a thud and a short, heavy jolt
+  slash.onGroundStrike = (_x, _y, _z, heavy) => { sfx.thud(heavy ? 1 : 0.6, 1); const fx = client.fx; if ((heavy ? 0.36 : 0.22) >= fx.shake) fx.shakeFreq = SHAKE_FREQ.heavy; fx.shake = Math.max(fx.shake, heavy ? 0.36 : 0.22); };
   const timers = new Set<ReturnType<typeof setTimeout>>();
   client.onAttackClip = (ch, w, combo, clip) => {
-    slash.start(ch, w, combo, clip);
+    slash.start(ch, w, combo, clip, ch instanceof AxeCaptain ? 'axe' : undefined);
     // The swish of the blade, timed to the cut (not the wind-up); the finisher of a combo is heavier. Other players' swings are quieter.
     const me = client.controller.weapon === w.id && ch === o.local();
     const wait = Math.max(0, weaponTiming(w, combo).impactSec - 0.22);
-    const t = setTimeout(() => { timers.delete(t); sfx.swish(w.comboLength > 1 ? combo / (w.comboLength - 1) : 0.5, me ? 1 : 0.45); }, wait * 1000);
+    // the Sea Lord swings his battle axe whatever weapon the rules say he holds: it sounds like an axe
+    const look = ch instanceof AxeCaptain ? 'axe' : w.family === 'dagger' ? 'dagger' : 'sword';
+    const t = setTimeout(() => { timers.delete(t); sfx.swish(w.comboLength > 1 ? combo / (w.comboLength - 1) : 0.5, me ? 1 : 0.45, look); }, wait * 1000);
     timers.add(t);
   };
   client.onMeleeHit = (ev, w, mine) => {
-    sfx.impact(ev.crit || ev.killed ? 1 : Math.min(0.8, ev.damage / 40), mine ? 1 : 0.5);
+    // the blow sounds like what it struck: flesh, armour, hide, a ghost (blocks and parries ring as steel: combat-juice.ts)
+    const hitView = ev.targetKind === 'enemy' ? client.enemies.views().find((v) => v.id === ev.targetId) : undefined;
+    if (!ev.blocked && !ev.parried) sfx.impact(ev.crit || ev.killed ? 1 : Math.min(0.8, ev.damage / 40), mine ? 1 : 0.5, hitView ? surfaceOf(hitView.archetype) : 'flesh');
     // The flash, glint, spark fan and shock ring at the point of contact, flying the way the blow travelled (attacker -> victim).
     try {
       const at = client.enemies.chestPos(ev.targetId), from = client.enemies.attackerPos?.(ev.attackerId);
       if (!at || ev.targetKind !== 'enemy') return;
       let dx = from ? at.x - from.x : 0, dz = from ? at.z - from.z : 1; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
       const view = client.enemies.views().find((v) => v.id === ev.targetId), heavy = !!view && isHeavy(view.archetype, ENEMIES[view.archetype]?.kit.scale ?? 1);
-      slash.impacts.hit(at.x - dx * 0.25, at.y, at.z - dz * 0.25, dx, dz, impactKind(ev), w.tier, heavy);
+      // what was struck and with what: the Sea Lord's axe (the figure that swung it) hits harder than a sword
+      const axe = (mine ? o.local() : client.remoteChar?.(ev.attackerId)) instanceof AxeCaptain;
+      slash.impacts.hit(at.x - dx * 0.25, at.y, at.z - dz * 0.25, dx, dz, impactKind(ev), w.tier, heavy, view ? surfaceOf(view.archetype) : 'flesh', axe ? 1.3 : 1);
     } catch { /* visuals only: never let an effect break the fight */ }
   };
   client.controller.setToggleEquipment(() => o.toggleEquipment?.());
@@ -124,7 +135,7 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   win?.addEventListener('keydown', down as EventListener, { capture: true }); win?.addEventListener('keyup', up as EventListener);
   win?.addEventListener('mousedown', pdown as EventListener); win?.addEventListener('mouseup', pup as EventListener); win?.addEventListener('contextmenu', ctx); win?.addEventListener('blur', blur);
   return {
-    client, stance,
+    client, stance, audio: sfx, slash,
     update(dt, t) { client.update(dt, t); slash.update(dt); },
     dispose() {
       for (const off of offs) off();

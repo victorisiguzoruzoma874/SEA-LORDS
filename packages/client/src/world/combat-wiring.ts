@@ -4,6 +4,8 @@ import { setFightEnemies } from './fight-solids';
 import * as THREE from 'three';
 import { FOUND_WEAPONS, WEAPON_FAMILIES, WEAPON_TIERS, WEAPONS, walkY, weaponId, type CombatEvent, type EnemyView, type WeaponFamily, type WeaponId } from '@ahoy/shared';
 import { combatStance, stanceCanFight, stanceNote } from './combat-context';
+import { CombatJuice } from './combat-juice';
+import { SHAKE_FREQ } from './combat-feel';
 import type { Connection } from '../net/connection';
 import type { Store } from '../state/store';
 import { installCombatClient, type InstalledCombat } from './combat-install';
@@ -77,17 +79,21 @@ export function mountCombat(o: { scene: THREE.Scene; host: HTMLElement; store: S
   });   // the Jump button and the jump key
   equipment = mountEquipment({ host: o.host, store: o.store, controller: cc.controller, canOpen: () => { const f = getOnFoot(); return stanceCanFight(stance()) && !(f && f.inputBlocked()); } });
   o.scene.add(cc.enemies.group);
+  // the feel of the fight: camera, hurt overlay, haptics, creature and boss sounds (combat-juice.ts)
+  const juice = new CombatJuice({ client: cc, audio: installed.audio, slash: installed.slash, camera: o.camera, host: o.host, quality: o.quality() });
   if (cc.hud) { cc.hud.el.style.zIndex = '4'; o.host.append(cc.hud.el); }
   let status: CombatStatusView | null = null;
   const off = o.store.onMessage((m) => {
     const t = (m as { t: string }).t;
     if (t === 'quest_state' || t === 'isl_tx' || t === 'combat_state') equipment?.refresh();   // ownership / equipped changed
+    if (t === 'isl_boss') juice.onBossMessage(m);
     if (t === 'combat_result') cc.onResult(m as never);
     else if (EVENT_TYPES.has(t)) cc.onEvents([m as unknown as CombatEvent]);
     else if (t === 'combat_enemies') { const list = (m as unknown as { enemies: EnemyView[] }).enemies; setFightEnemies(list); cc.onEnemies(list); }
     else if (t === 'combat_state') {
       const s = m as unknown as { playerId: string; hp: number; stamina: number; weapon: string; guarding: boolean };
       if (s.playerId !== o.store.playerId) return;
+      juice.setHp(s.hp);
       const def = WEAPONS[s.weapon];
       status = { weapon: def?.name ?? s.weapon, hp: s.hp, stamina: s.stamina, guarding: s.guarding };
     }
@@ -95,7 +101,7 @@ export function mountCombat(o: { scene: THREE.Scene; host: HTMLElement; store: S
   return {
     installed,
     /** A jolt from a scripted blow (Gorgath): raises the combat camera shake. */
-    shake(amp: number) { cc.fx.shake = Math.max(cc.fx.shake, Math.min(0.8, amp)); },
+    shake(amp: number) { if (amp >= cc.fx.shake) cc.fx.shakeFreq = SHAKE_FREQ.boss; cc.fx.shake = Math.max(cc.fx.shake, Math.min(0.8, amp)); },
     update(dt, t, width, height) {
       w = width; h = height;
       const onFoot = stanceCanFight(stance());   // on land or walking the deck: the combat HUD and enemy views follow
@@ -104,9 +110,10 @@ export function mountCombat(o: { scene: THREE.Scene; host: HTMLElement; store: S
       if (!onFoot && cc.enemies.count() > 0) { setFightEnemies([]); cc.onEnemies([]); }
       cc.hud?.setStatus(onFoot && status && cc.controller.weapon ? status : null);
       installed.update(dt, t);
+      juice.update(dt);
       cc.stepRemote(dt);
     },
-    dispose() { off(); offJump(); equipment?.dispose(); installed.dispose(); o.scene.remove(cc.enemies.group); },
+    dispose() { off(); offJump(); equipment?.dispose(); juice.dispose(); installed.dispose(); o.scene.remove(cc.enemies.group); },
   };
 }
 const DENY_TEXT: Record<string, string> = { helm: 'Let go of the helm to fight', at_post: 'Leave your station to fight', swimming: 'No fighting in the water', stamina: 'Out of stamina', empty: 'Magazine empty: press R', no_ammo: 'No ammo', reloading: 'Reloading', locked: 'Weapon not unlocked', not_ashore: 'Only on land', staggered: 'Staggered', cannot_guard: 'This weapon cannot guard', recovering: 'Recovering', bad_ammo: 'That ammo does not fit', full: 'Magazine full' };

@@ -85,6 +85,10 @@ export interface Character {
   jump?(): boolean;
   /** Metres the body is lifted by a jump right now; the caller adds it to the root height. */
   jumpLift?(): number;
+  /** Optional: the weapon edge the slash trail follows (characters/blade-anchor.ts), or null while no blade is in hand. */
+  bladeAnchor?(): import('./blade-anchor').BladeAnchor | null;
+  /** Optional: seconds from now when the current swing's cut starts and ends (its own timing, e.g. a leap attack), or null. */
+  strikeTiming?(): { start: number; end: number } | null;
   /**
    * Play a combat clip once over `durationSec` (its whole 0..1 phase), then return to the pose set with setPose.
    * `hold` freezes it at the clip's held frame (e.g. lying after 'fall') until stopPlay(). Replaces any current clip.

@@ -8,6 +8,7 @@
 // What a model does NOT carry over from the figure: the player's chosen look, faction outfit colours and held props
 // (each model wears its own gear). Captains are cast per faction so allegiance still reads.
 import * as THREE from 'three';
+import { jointBlade, propBlade, type BladeAnchor } from './blade-anchor';
 import type { CharacterRole, FactionId } from '@ahoy/shared';
 import { createFolk, type FolkAct, type FolkFigure } from '../folk';
 import { canLoadWorldModels, loadWorldModel, worldModelReady, type WorldModelId } from '../model-library';
@@ -104,6 +105,8 @@ class ModelCharacter implements Character {
   /** A model that carries its weapon as two props (the Void Pirate's sword): in the hand while fighting, at the hip otherwise. */
   private swordHand: THREE.Object3D | null = null;
   private swordHip: THREE.Object3D | null = null;
+  /** A skinned sword on its own joint (the Paladin's), for the slash trail. */
+  private swordJoint: { mesh: THREE.SkinnedMesh; joint: THREE.Bone } | null = null;
   /** A model with its own fishing clips and rod (the Void Pirate: FishCast, FishIdle, Prop_Rod with its line on a pivot at the tip): where it is in the routine, and
    *  how long until it reels in and casts again. */
   private fish: 'cast' | 'wait' | null = null;
@@ -120,6 +123,15 @@ class ModelCharacter implements Character {
     else void loadWorldModel(modelId).then(ok => { if (ok && !this.disposed) this.adopt(); });
   }
 
+  /** The weapon edge for the slash trail: the pirate's sword while it is in her hand, the Paladin's sword on its joint. */
+  bladeAnchor(): BladeAnchor | null {
+    const h = this.swordHand as THREE.Mesh | null;
+    if (h && h.visible && h.isMesh) { const a = propBlade(h, 0.3); return a ? { obj: h, ...a } : null; }
+    const j = this.swordJoint;
+    if (j && j.mesh.visible) { const a = jointBlade(j.mesh, j.joint); return a ? { obj: j.joint, ...a } : null; }
+    return null;
+  }
+
   /** The model has loaded: it takes over from the code-built figure. */
   private adopt(): void {
     const fig = createFolk(this.modelId, this.seed);
@@ -131,6 +143,9 @@ class ModelCharacter implements Character {
     if (this.rich) fig.setSpeed(1);   // a fight is timed to the server's clock: no 0.9..1.1 variance
     this.swordHand = fig.root.getObjectByName('Prop_SwordHand') ?? null;
     this.swordHip = fig.root.getObjectByName('Prop_SwordHip') ?? null;
+    const joint = fig.root.getObjectByName('mixamorigSword_joint') as THREE.Bone | undefined;
+    let blade: THREE.SkinnedMesh | null = null; fig.root.traverse((o) => { if (!blade && (o as THREE.SkinnedMesh).isSkinnedMesh && /sword/i.test(o.name)) blade = o as THREE.SkinnedMesh; });
+    this.swordJoint = joint && blade ? { mesh: blade, joint } : null;
     this.rod = fig.root.getObjectByName('Prop_Rod') ?? null;
     this.rodLine = fig.root.getObjectByName('Prop_RodLine') ?? null;
     if (this.rod) this.rod.visible = false;

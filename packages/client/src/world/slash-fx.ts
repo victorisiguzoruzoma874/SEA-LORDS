@@ -11,14 +11,14 @@ import { bladeAnchors } from './characters/swords';
 import { ImpactFx } from './impact-fx';
 import { gatherK } from './impact-plan';
 import { softTexture } from './hushwater-fx';
-import { columnFade, columnRows, fanAnchors, isSlashPose, slashStyle, strikeWindow, type SlashPose, type SlashStyle, type V3 } from './slash-plan';
+import { columnFade, columnRows, fanAnchors, isSlashPose, slashStyle, strikeWindow, type SlashPose, type SlashStyle, type TrailLook, type V3 } from './slash-plan';
 
 const ROWS = 3;
 interface Sample { b: V3; t: V3; at: number }
 interface Session {
   on: boolean; mesh: THREE.Mesh; geo: THREE.BufferGeometry; pos: Float32Array; col: Float32Array;
   ch: Character | null; blade: THREE.Mesh | null; pose: SlashPose; style: SlashStyle; reach: number;
-  clock: number; start: number; end: number; samples: Sample[]; sparked: boolean; edge: THREE.Color; core: THREE.Color;
+  clock: number; start: number; end: number; samples: Sample[]; sparked: boolean; edge: THREE.Color; core: THREE.Color; look: TrailLook; foe: boolean;
   /** Softer, wider afterimage of the same cut (absent on low quality) and the windup glow on the blade of a heavy finisher. */
   halo: { mesh: THREE.Mesh; geo: THREE.BufferGeometry; pos: Float32Array; col: Float32Array } | null; glow: THREE.Sprite;
 }
@@ -60,11 +60,11 @@ export class SlashFx {
       const mesh = new THREE.Mesh(geo, this.mat); mesh.frustumCulled = false; mesh.renderOrder = 6; mesh.visible = false; this.group.add(mesh);
       return { mesh, geo, pos, col };
     };
-    for (let i = 0; i < (low ? 2 : 4); i++) {
+    for (let i = 0; i < (low ? 3 : 6); i++) {
       const main = layer(), halo = low ? null : layer();
       if (halo) { halo.mesh.material = this.haloMat; halo.mesh.renderOrder = 5; }
       const glow = new THREE.Sprite(this.glowMat.clone()); glow.visible = false; glow.frustumCulled = false; glow.renderOrder = 8; this.group.add(glow);
-      this.sessions.push({ on: false, mesh: main.mesh, geo: main.geo, pos: main.pos, col: main.col, ch: null, blade: null, pose: 'slash', style: slashStyle(0, 1, 1), reach: 1.4, clock: 0, start: 0, end: 0, samples: [], sparked: false, edge: new THREE.Color(), core: new THREE.Color(), halo, glow });
+      this.sessions.push({ on: false, mesh: main.mesh, geo: main.geo, pos: main.pos, col: main.col, ch: null, blade: null, pose: 'slash', style: slashStyle(0, 1, 1), reach: 1.4, clock: 0, start: 0, end: 0, samples: [], sparked: false, edge: new THREE.Color(), core: new THREE.Color(), look: 'sword', foe: false, halo, glow });
     }
     this.impacts = new ImpactFx(quality); this.group.add(this.impacts.group);
     const ns = low ? 0 : 48;
@@ -76,14 +76,33 @@ export class SlashFx {
     for (let i = 0; i < ns; i++) this.sp.push({ x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, age: 0, life: 1, r: 1, g: 1, b: 1, on: false });
   }
 
-  /** A melee swing starts now (call from the attack clip hook). Fists, guns and unknown clips are ignored. */
-  start(ch: Character, w: Pick<WeaponDef, 'kind' | 'family' | 'tier' | 'reach' | 'comboLength'>, comboIndex: number, clip: { pose: string; sec: number }): void {
+  /** The blade of an axe (the look 'axe') came down to the ground at (x, y, z): the owner adds the thud and the jolt. */
+  onGroundStrike?: (x: number, y: number, z: number, heavy: boolean) => void;
+
+  /** A melee swing starts now (call from the attack clip hook). Fists, guns and unknown clips are ignored. `look` = what the figure swings (default: from the weapon). */
+  start(ch: Character, w: Pick<WeaponDef, 'kind' | 'family' | 'tier' | 'reach' | 'comboLength'>, comboIndex: number, clip: { pose: string; sec: number }, look?: TrailLook): void {
     if (this.disposed || w.kind !== 'melee' || w.family === 'fists' || !isSlashPose(clip.pose)) return;
+    // the swing's own timing when the figure knows it (the Sea Lord's leap lands its blow later than a plain cut)
+    const own = ch.strikeTiming?.(), win = own ?? strikeWindow(clip.pose, clip.sec);
+    this.open(ch, clip.pose, slashStyle(comboIndex, w.comboLength, w.tier, look ?? (w.family === 'dagger' ? 'dagger' : 'sword')), w.reach, win.start, win.end, look ?? 'sword', false);
+  }
+
+  /** An enemy's blade blow going out in `windupSec` (its telegraph): a dimmer, cold steel trail on its real sword or axe, if it has one. */
+  startFoe(ch: Character, windupSec: number, look: TrailLook = 'sword', reach = 1.6): void {
+    // only figures that know where their blade is (the sword may still be sheathed now: it is looked up again as the cut begins)
+    if (this.disposed || !ch.bladeAnchor) return;
+    this.open(ch, 'slash', slashStyle(0, 1, 1, look, true), reach, Math.max(0, windupSec - 0.22), windupSec + 0.16, look, true);
+  }
+
+  private open(ch: Character, pose: SlashPose, style: SlashStyle, reach: number, start: number, end: number, look: TrailLook, foe: boolean): void {
     let s = this.sessions.find((x) => !x.on);
-    if (!s) s = this.sessions.reduce((a, b) => (a.clock > b.clock ? a : b));   // all busy: recycle the oldest
-    const win = strikeWindow(clip.pose, clip.sec);
-    s.on = true; s.ch = ch; s.blade = null; s.pose = clip.pose; s.style = slashStyle(comboIndex, w.comboLength, w.tier); s.reach = w.reach;
-    s.clock = 0; s.start = win.start; s.end = win.end; s.samples.length = 0; s.sparked = false;
+    if (!s) {
+      // all busy: an enemy's trail gives way first, then the oldest
+      s = this.sessions.find((x) => x.foe) ?? this.sessions.reduce((a, b) => (a.clock > b.clock ? a : b));
+      if (foe && !s.foe) return;   // never push the player's own cut off for an enemy's
+    }
+    s.on = true; s.ch = ch; s.blade = null; s.pose = pose; s.style = style; s.reach = reach; s.look = look; s.foe = foe;
+    s.clock = 0; s.start = start; s.end = end; s.samples.length = 0; s.sparked = false;
     s.edge.setHex(s.style.edge); s.core.setHex(s.style.core); s.mesh.visible = true; if (s.halo) s.halo.mesh.visible = true;
   }
 
@@ -99,6 +118,14 @@ export class SlashFx {
 
   private sample(s: Session): Sample | null {
     const ch = s.ch; if (!ch || !ch.root.parent) return null;
+    // a model that knows where its weapon is (the Sea Lord's axe in his hand, a Paladin's or pirate's sword): follow that exactly
+    const ba = ch.bladeAnchor?.();
+    if (ba) {
+      ba.obj.updateWorldMatrix(true, false);
+      _a.set(...ba.base).applyMatrix4(ba.obj.matrixWorld); _b.set(...ba.tip).applyMatrix4(ba.obj.matrixWorld);
+      return { b: [_a.x, _a.y, _a.z], t: [_b.x, _b.y, _b.z], at: s.clock };
+    }
+    if (s.foe) return null;   // an enemy with no blade in hand leaves no trail (no fixed fan for them)
     if (!s.blade || !s.blade.visible || s.blade.parent !== ch.root) s.blade = findBlade(ch);
     ch.root.updateWorldMatrix(true, false);
     const a = s.blade ? bladeAnchors(s.blade.geometry) : null;
@@ -114,6 +141,8 @@ export class SlashFx {
 
   private step(s: Session, dt: number): void {
     s.clock += dt;
+    // the swing was cut short (a stagger, a block, a refused attack): the trail stops growing at once and fades out, it never lingers on
+    if (!s.foe && s.clock > s.start && s.clock < s.end && s.ch && typeof s.ch.playing === 'function' && !s.ch.playing()) s.end = s.clock;
     // The heavy finisher gathers light on the blade just before the cut.
     if (s.style.step === 2 && s.clock < s.start) {
       const k = gatherK(s.clock, s.start), sm = k > 0 ? this.sample(s) : null;
@@ -161,9 +190,20 @@ export class SlashFx {
   }
 
   private burst(s: Session): void {
-    if ((s.style.step === 2 || s.pose === 'lunge') && s.ch) {   // a finisher or lunge bites the ground: a low dust kick ahead of the fighter
-      const r = s.ch.root.position, yaw = s.ch.root.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
-      this.impacts.dust(r.x + fx * s.reach * 0.7, r.y, r.z + fz * s.reach * 0.7, fx, fz, s.style.step === 2 ? 8 : 5);
+    const tip0 = s.samples[0]!.t;
+    if (s.ch) {
+      s.ch.root.updateWorldMatrix(true, false); _a.setFromMatrixPosition(s.ch.root.matrixWorld);
+      const yaw = Math.atan2(tip0[0] - _a.x, tip0[2] - _a.z), fx = Math.sin(yaw), fz = Math.cos(yaw);
+      // an axe whose head came down near the ground bit into it: a heavy dust burst and chips where it struck, and a thud
+      const low = tip0[1] - _a.y < 0.6;
+      if (s.look === 'axe' && low && !s.foe) {
+        const heavy = s.style.step === 2 || s.style.width > 1.9;
+        this.impacts.dust(tip0[0], _a.y, tip0[2], fx, fz, heavy ? 12 : 8);
+        this.impacts.hit(tip0[0], _a.y + 0.08, tip0[2], fx, fz, 'block', 1, heavy);
+        this.onGroundStrike?.(tip0[0], _a.y, tip0[2], heavy);
+      } else if ((s.style.step === 2 || s.pose === 'lunge') && !s.foe) {   // a finisher or lunge bites the ground: a low dust kick ahead of the fighter
+        this.impacts.dust(_a.x + fx * s.reach * 0.7, _a.y, _a.z + fz * s.reach * 0.7, fx, fz, s.style.step === 2 ? 8 : 5);
+      }
     }
     const n = Math.min(s.style.sparks, this.sp.length); if (!n) return;
     const tip = s.samples[0].t, e = s.samples[Math.min(2, s.samples.length - 1)].t;
