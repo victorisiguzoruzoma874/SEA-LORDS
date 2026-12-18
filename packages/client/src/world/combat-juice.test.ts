@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { CombatJuice } from './combat-juice';
 import { ENEMIES } from '@ahoy/shared';
 import { HAPTIC, SHAKE_FREQ, damageAngle, heartbeatGap, hurtFeel, lowHealth, slowMoScale, strikeFeel } from './combat-feel';
 import { bossVoice, creatureFx, earshot, surfaceOf } from './creature-fx-plan';
@@ -42,8 +44,9 @@ describe('combat feel (combat-feel.ts)', () => {
     expect(Math.abs(damageAngle({ x: 0, z: -5 }, { x: 0, z: 0 }, 0))).toBeCloseTo(Math.PI);
     expect(damageAngle({ x: 5, z: 0 }, { x: 0, z: 0 }, Math.PI / 2)).toBeCloseTo(0);   // the camera turned to face it
   });
-  it('low health warns below 35 % and the heart races as it falls', () => {
-    expect(lowHealth(50, 100)).toBe(0); expect(lowHealth(30, 100)).toBeGreaterThan(0); expect(lowHealth(5, 100)).toBe(1); expect(lowHealth(0, 100)).toBe(0);
+  it('low health warns from half health down and the heart races as it falls', () => {
+    expect(lowHealth(51, 100)).toBe(0); expect(lowHealth(50, 100)).toBeGreaterThan(0); expect(lowHealth(30, 100)).toBeGreaterThan(lowHealth(50, 100));
+    expect(lowHealth(5, 100)).toBe(1); expect(lowHealth(0, 100)).toBe(0);
     expect(heartbeatGap(1)).toBeLessThan(heartbeatGap(0));
   });
   it('every haptic pulse is short and within the motors\' range; the boss and grab are the strongest', () => {
@@ -151,5 +154,48 @@ describe('weapon identity in impacts and trails', () => {
     expect(crit.step).toBeGreaterThan(base.step); expect(staggerPlan(true, 2).step).toBeLessThan(staggerPlan(false, 2).step);
     expect(staggerForce({ killed: true })).toBeGreaterThan(staggerForce({ crit: true }));
     expect(staggerPlan(false, 99).step).toBeLessThan(1);   // capped
+  });
+});
+
+describe('the hurt edges only show at half health or less, and go off when health is back (combat-juice.ts)', () => {
+  type V = { hp: number; maxHp: number } | null;
+  const make = () => {
+    // a few divs are all the overlay makes: a minimal fake document (no DOM library in this repo)
+    const el = (): Record<string, unknown> => {
+      const o: Record<string, unknown> = { style: { setProperty() {}, opacity: '', transform: '' }, className: '', textContent: '', children: [] as unknown[] };
+      o.setAttribute = () => {}; o.append = (...c: unknown[]) => { (o.children as unknown[]).push(...c); }; o.remove = () => {};
+      return o;
+    };
+    const doc = { createElement: el, defaultView: null } as unknown as Document;
+    const host = { ...el(), ownerDocument: doc } as unknown as HTMLElement;
+    (globalThis as { document?: unknown }).document ??= doc;
+    let vitals: V = { hp: 100, maxHp: 100 };
+    const fx = newFx();
+    const audio = new Proxy({}, { get: () => () => {} }) as never;
+    const enemies = { views: () => [{ id: 'w1', archetype: 'wolf', heading: 0 }], position: () => ({ x: 0, y: 1, z: 3 }), dustKit: () => new Proxy({}, { get: () => () => {} }), groundAt: () => 0, bleed: () => {} };
+    const client = { fx, enemies, me: () => 'me', playerPos: () => ({ x: 0, z: 0 }), localFigure: () => null, onCombatEvent: undefined as unknown } as never;
+    const camera = new THREE.PerspectiveCamera();
+    const juice = new CombatJuice({ client, audio, camera, host, quality: 'high', vitals: () => vitals });
+    const hit = (damage: number) => (client as { onCombatEvent: (e: unknown) => void }).onCombatEvent({ t: 'combat_hit', attackerId: 'w1', targetId: 'me', targetKind: 'player', damage, crit: false, blocked: false, parried: false, killed: false, attackId: 'bite' });
+    return { juice, hit, set: (v: V) => { vitals = v; }, showing: () => juice.overlay!.showing() };
+  };
+  it('a hit above half health leaves the edges clear; at half or below they show', () => {
+    const t = make(); t.juice.update(0.016);
+    t.hit(20); t.set({ hp: 80, maxHp: 100 }); t.juice.update(0.016); expect(t.showing()).toBe(false);
+    t.hit(25); t.set({ hp: 55, maxHp: 100 }); t.juice.update(0.016); expect(t.showing()).toBe(false);
+    t.hit(10); t.set({ hp: 45, maxHp: 100 }); t.juice.update(0.016); expect(t.showing()).toBe(true);
+  });
+  it('a hit whose health arrived first still shows once at half or less', () => {
+    const t = make(); t.juice.update(0.016);
+    t.set({ hp: 40, maxHp: 100 }); t.juice.update(0.016); t.hit(60); t.juice.update(0.016); expect(t.showing()).toBe(true);
+  });
+  it('respawned aboard (no health to show) or healed above half: everything goes off at once', () => {
+    const t = make(); t.set({ hp: 30, maxHp: 100 }); t.juice.update(0.016); t.hit(10); t.set({ hp: 20, maxHp: 100 }); t.juice.update(0.016);
+    expect(t.showing()).toBe(true);
+    t.set(null); t.juice.update(0.016); expect(t.showing()).toBe(false);                    // respawned on your ship
+    t.set({ hp: 100, maxHp: 100 }); t.juice.update(0.016); expect(t.showing()).toBe(false); // back ashore at full health
+    t.set({ hp: 30, maxHp: 100 }); t.juice.update(0.016); expect(t.showing()).toBe(true);
+    t.set({ hp: 80, maxHp: 100 }); t.juice.update(0.016); expect(t.showing()).toBe(false);  // healed above half
+    t.set({ hp: 0, maxHp: 100 }); t.juice.update(0.016); expect(t.showing()).toBe(false);   // killed
   });
 });

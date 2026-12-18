@@ -39,6 +39,14 @@ export class HurtOverlay {
   }
   /** Low-health level 0..1 (combat-feel.ts lowHealth). */
   setLow(k: number): void { this.low = Math.max(0, Math.min(1, k)); }
+  /** Health is back (healed above half, or respawned aboard): every edge effect goes off at once. */
+  clear(): void {
+    this.flash = 0; this.flashEl.style.opacity = '0';
+    for (const a of this.arcs) { a.left = 0; a.el.style.opacity = '0'; }
+    this.low = 0; this.beat = 0; this.lowEl.style.opacity = '0';
+  }
+  /** Anything showing right now (tests). */
+  showing(): boolean { return this.flash > 0 || this.low > 0 || this.arcs.some((a) => a.left > 0); }
 
   update(dt: number): void {
     this.clock += dt;

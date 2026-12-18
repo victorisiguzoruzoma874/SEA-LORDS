@@ -76,11 +76,13 @@ export function damageAngle(from: { x: number; z: number }, me: { x: number; z: 
   return Math.atan2(Math.sin(a), Math.cos(a));
 }
 
-/** Low-health warning 0..1: nothing above 35 % health, full at 10 % or less. */
+/** The screen-edge hurt effects (flash, damage arcs, vignette) only show at or below this share of health. */
+export const HURT_EDGE_AT = 0.5;
+/** Low-health warning 0..1: nothing above half health, a faint edge at half, full at 10 % or less. */
 export function lowHealth(hp: number, maxHp: number): number {
   if (maxHp <= 0 || hp <= 0) return 0;
   const f = hp / maxHp;
-  return f >= 0.35 ? 0 : Math.min(1, (0.35 - f) / 0.25);
+  return f > HURT_EDGE_AT ? 0 : Math.min(1, 0.15 + (HURT_EDGE_AT - f) / 0.4);
 }
 /** Seconds between heartbeats at warning level `k` (0..1): 1.0 s slow thump to 0.55 s racing. */
 export const heartbeatGap = (k: number): number => 1.0 - 0.45 * Math.max(0, Math.min(1, k));
