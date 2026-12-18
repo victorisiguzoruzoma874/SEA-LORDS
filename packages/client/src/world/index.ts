@@ -71,7 +71,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   const pixelRatio = () => quality.pixelRatio(window.devicePixelRatio || 1);
 
   // Antialias is fixed at context creation: enable it unless we start on a dense (≥2x) screen or at 'low'.
-  const renderer = new THREE.WebGLRenderer({ antialias: pixelRatio() < 2, powerPreference: 'high-performance' });
+  const renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
   renderer.setPixelRatio(pixelRatio());
   // Shader-status queries (getShaderInfoLog/getProgramInfoLog) are synchronous GPU round trips that stall the main
   // thread on every program link; only pay for them when debugging shaders (?debugShaders).

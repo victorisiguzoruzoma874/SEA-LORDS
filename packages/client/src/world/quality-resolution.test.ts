@@ -38,7 +38,7 @@ describe('headroom boost', () => {
   afterEach(() => vi.unstubAllGlobals());
   const feed = (q: QualityManager, fps: number, secs: number) => { for (let i = 0; i < fps * secs; i++) q.sample(1 / fps); };
   const calm = (q: QualityManager, windows: number) => { for (let i = 0; i < windows; i++) feed(q, 60, 8); };
-  const screen = (dpr: number, extra: object = {}) => { vi.stubGlobal('document', { hidden: false }); vi.stubGlobal('window', { devicePixelRatio: dpr, ...extra }); };
+  const screen = (dpr: number, extra: object = {}) => { vi.stubGlobal('document', { hidden: false }); vi.stubGlobal('window', { devicePixelRatio: dpr, __ahoyBoost: true, ...extra }); };
 
   it('the ratio may rise to the preset’s and the screen’s own ratio, never past either', () => {
     expect(pixelRatioFor(2, 2, 4 / 3)).toBeCloseTo(2);
@@ -54,6 +54,10 @@ describe('headroom boost', () => {
     expect(q.resolutionScale).toBeCloseTo(4 / 3, 2); expect(q.pixelRatio(2)).toBeCloseTo(2, 1);
     expect(seen.every((v, i) => i === 0 || Math.abs(v - seen[i - 1]!) <= 0.05 + 1e-9)).toBe(true);   // small steps only
     const n = seen.length; calm(q, 10); expect(seen.length).toBe(n);                                  // settled: no more resizes
+  });
+  it('is off by default (opt in with ?boost=1): a Retina laptop stays at the capped ratio', () => {
+    vi.stubGlobal('document', { hidden: false }); vi.stubGlobal('window', { devicePixelRatio: 2 });
+    const q = new QualityManager(); feed(q, 60, 4); calm(q, 30); expect(q.resolutionScale).toBe(1); expect(q.pixelRatio(2)).toBeCloseTo(1.5);
   });
   it('does nothing on a 1x screen, with `?boost=0`, with an explicit ratio or on a slow machine', () => {
     screen(1); let q = new QualityManager(); feed(q, 60, 4); calm(q, 20); expect(q.resolutionScale).toBe(1);

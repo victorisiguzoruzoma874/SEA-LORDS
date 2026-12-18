@@ -191,15 +191,21 @@ Islands rise out of the shared ocean. Ships collide with them, moor at their pie
 
 | Key | Action |
 |---|---|
-| Space or left click | Attack |
-| Z or right click | Guard |
-| Q / E | Cycle weapons |
-| 1 to 4 | Weapon slots |
+| W A S D / arrows | Move (Shift sprints) |
+| Space | Jump |
+| E | Interact / use |
+| F | Attack (draws the weapon and swings in one press; hold to keep swinging) |
+| Q or right click | Guard (hold) |
+| Z | Draw / sheathe weapon |
+| `[` / `]` or mouse wheel | Previous / next weapon |
+| 1 to 5 | Weapon slots |
 | I | Gear |
-| Y | Draw weapon |
+| X | Switch camera shoulder |
+| Left click | Attack, once the weapon is drawn |
 
-On the ship's deck only Space, Z, I and Y control weapons, because the other keys belong to the ship.
-Touch controls appear automatically on phones and tablets. Cutscenes are skipped by holding Esc.
+On the ship's deck the ship keeps its keys (F use, 1 to 5 stations, X extract), so only Q (guard), Z (draw) and I (gear) fight there. In a boarding fight on an enemy ship the ship's keys are off, so F attacks and 1 to 5 switch weapons.
+Every key can be changed in Settings > Controls. On touch devices the on-screen buttons do the same jobs.
+Touch controls appear automatically on phones and tablets (or turn them on in Settings). Cutscenes are skipped by holding Esc.
 
 ## Getting started
 

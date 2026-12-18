@@ -48,8 +48,8 @@ describe('draw / sheathe tied to combat state', () => {
   });
   it('J and K no longer double as attack / guard (they belong to the Journal and Skills)', () => {
     const r = rig(); expect(r.c.key('KeyJ', true)).toBe(false); expect(r.c.key('KeyK', true)).toBe(false);
-    expect(r.c.key('KeyF', true)).toBe(true); expect(r.c.drawn).toBe(true);   // the attack key acts like the FIGHT button: the first press draws
-    r.c.key('KeyF', false); r.c.step(0.8); r.c.key('KeyF', true); expect(r.sent.some((s) => s.t === 'combat_attack')).toBe(true);
+    expect(r.c.key('KeyF', true)).toBe(true); expect(r.c.drawn).toBe(true);   // the attack key draws and swings in one press
+    expect(r.sent.some((s) => s.t === 'combat_attack')).toBe(true);
   });
 });
 

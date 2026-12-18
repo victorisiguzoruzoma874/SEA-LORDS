@@ -123,8 +123,6 @@ html, body {
   border: 1px solid var(--panel-border);
   border-radius: var(--radius);
   box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35), inset 0 0 0 1px rgba(0, 0, 0, 0.4);
-  backdrop-filter: blur(4px);
-  -webkit-backdrop-filter: blur(4px);
 }
 .ahoy-ui .panel-head {
   display: flex; align-items: center; gap: 8px;

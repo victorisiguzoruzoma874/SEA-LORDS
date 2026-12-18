@@ -14,6 +14,8 @@ export interface CombatPorts {
   active(): boolean;
   /** Where the fighter is: 'deck' limits keys to the few that do not clash with ship controls. Absent = 'island'. */
   mode?(): 'island' | 'deck';
+  /** True during a boarding fight (enemy deck). The ship's own keys are dead there, so every combat key (F attack, 1-5 slots) may fight. */
+  boarding?(): boolean;
   /** Found (single-tier) weapons the player holds, e.g. the Old Rusty Sword. */
   found?(): WeaponId[];
   /** Highest unlocked tier per family (LandProgress.weaponTiers). */
@@ -124,6 +126,13 @@ export class CombatController {
     if (w.id !== FISTS_ID && this.drawLeft <= 0) { this.ready(); return; }
     this.attackDown();
   }
+  /** The attack key: a sheathed weapon is drawn and swung in the same press (a player who pressed F and saw nothing happen thought the key was broken). */
+  strike(): void {
+    if (!this.weapon && this.owned().length === 0 && !this.fists) { this.fightDown(); return; }
+    const w = this.def(); if (!w) return;
+    if (w.id !== FISTS_ID && this.drawLeft <= 0) this.ready();
+    this.attackDown();
+  }
   fightUp(): void { this.attackUp(); }
   /** Sheathe now (menus, leaving land, weapon swap). */
   sheathe(): void { if (this.drawLeft > 0) { this.drawLeft = 0; this.ports.setDrawn?.(false); } }
@@ -194,8 +203,8 @@ export class CombatController {
   key(code: string, down: boolean): boolean {
     if (!this.ports.active()) return false;
     const is = (id: string): boolean => controls.matches(id, code);
-    if (this.ports.mode?.() === 'deck' && down && !deckKeyFree(code)) return false;
-    if (is('onfoot.attack')) { down ? this.fightDown() : this.fightUp(); return true; }   // like the FIGHT button: the first press only draws
+    if (this.ports.mode?.() === 'deck' && !this.ports.boarding?.() && down && !deckKeyFree(code)) return false;
+    if (is('onfoot.attack')) { if (down) this.strike(); else this.fightUp(); return true; }   // the attack KEY draws and swings in one press (the on-screen FIGHT button draws first, its label says so)
     if (is('onfoot.guard')) { down ? this.guardDown() : this.guardUp(); return true; }
     if (is('onfoot.equipment')) { if (down) this.ports.toggleEquipment?.(); return true; }
     if (is('onfoot.draw')) { if (down) this.toggleDraw(); return true; }

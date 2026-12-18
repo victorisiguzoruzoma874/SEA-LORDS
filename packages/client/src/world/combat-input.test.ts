@@ -105,11 +105,11 @@ describe('module surface', () => {
 });
 
 describe('CombatController: Old Rusty Sword and deck mode', () => {
-  function swordRig(mode: 'island' | 'deck' = 'island') {
+  function swordRig(mode: 'island' | 'deck' = 'island', boarding = false) {
     const sent: CombatIntent[] = [], clips: Clip[] = [];
     let active = true, m = mode;
     const ports: CombatPorts = {
-      send: (i) => sent.push(i), aim: () => 0.5, active: () => active, mode: () => m, tiers: () => ({}), found: () => ['old_rusty_sword'],
+      send: (i) => sent.push(i), aim: () => 0.5, active: () => active, mode: () => m, boarding: () => boarding, tiers: () => ({}), found: () => ['old_rusty_sword'],
       playClip: (c) => clips.push(c), stopClip: () => {}, setStance: () => {}, setWeaponProp: () => {},
     };
     const c = new CombatController(ports); c.sync();
@@ -129,13 +129,17 @@ describe('CombatController: Old Rusty Sword and deck mode', () => {
     expect(r.c.key('KeyQ', true)).toBe(true); expect(r.c.key('KeyQ', false)).toBe(true);
     expect(r.c.pointer(0, true)).toBe(false);   // the deck mouse belongs to the camera
   });
+  it('in a boarding fight the ship keys are dead, so F attacks and the digits switch weapons', () => {
+    const r = swordRig('deck', true); r.sent.length = 0;
+    expect(r.c.key('KeyF', true)).toBe(true); expect(r.sent[0]).toMatchObject({ t: 'combat_attack', weapon: 'old_rusty_sword' });
+  });
   it('on the deck the attack key works once the player moves it to a key the ship does not use', () => {
     const r = swordRig('deck'); r.sent.length = 0;
     try {
       expect(controls.setKey('onfoot.attack', 'KeyZ')).toMatchObject({ ok: true });
       expect(r.c.key('KeyF', true)).toBe(false);
-      expect(r.c.key('KeyZ', true)).toBe(true); expect(r.sent).toEqual([]);   // the first press only draws
-      r.c.key('KeyZ', false); r.c.step(0.8); r.c.key('KeyZ', true); expect(r.sent[0]).toMatchObject({ t: 'combat_attack', weapon: 'old_rusty_sword' });
+      expect(r.c.key('KeyZ', true)).toBe(true);   // the attack key draws AND swings in one press
+      expect(r.sent[0]).toMatchObject({ t: 'combat_attack', weapon: 'old_rusty_sword' });
     } finally { controls.resetAll(); }
   });
   it('ignores every input while weapons are not usable (helm, water, modal)', () => {

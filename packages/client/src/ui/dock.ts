@@ -57,7 +57,8 @@ export class DockUI {
   private touchBtn: HTMLButtonElement;
   private lastState: DockInfo['state'] | null = null;
   private lastVillage = '';
-  private coarse = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+  /** Touch controls are showing (world/touch.ts publishes the setting + device on <html>), so a hybrid device or a forced-On setting gets these buttons too. */
+  private get coarse(): boolean { return typeof document !== 'undefined' && document.documentElement.dataset.touchControls === 'on'; }
 
   constructor(private store: Store, private net: Connection) {
     this.hint = h('div', 'dock-hint');

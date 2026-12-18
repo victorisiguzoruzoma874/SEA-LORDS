@@ -25,6 +25,8 @@ export interface CombatClientOpts {
   active(): boolean;
   /** 'deck' while walking the ship's deck (fewer keys, no mouse attack). */
   mode?(): 'island' | 'deck';
+  /** True during a boarding fight (see CombatPorts.boarding). */
+  boarding?(): boolean;
   tiers(): Partial<Record<WeaponFamily, number>>;
   found?(): WeaponId[];
   equipped?(): string | undefined;
@@ -65,7 +67,7 @@ export class CombatClient {
     this.controller = installCombat({
       send: o.send,
       aim: () => o.aim?.() ?? o.walker()?.facing ?? null,
-      active: o.active, mode: o.mode, tiers: o.tiers, found: o.found, equipped: o.equipped,
+      active: o.active, mode: o.mode, boarding: o.boarding, tiers: o.tiers, found: o.found, equipped: o.equipped,
       playClip: (c) => {
         const l = o.local(); l?.play(c.pose, c.sec, c.hold);
         const w = this.controller.weapon ? weaponDef(this.controller.weapon) : null;

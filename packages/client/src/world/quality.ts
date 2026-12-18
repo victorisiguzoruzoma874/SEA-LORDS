@@ -133,12 +133,16 @@ const BOOST_UP_FPS = 58;
 const BOOST_DROP_FPS = 54;
 const BOOST_WAIT_SEC = 60;
 const BOOST_WAIT_MAX_SEC = 600;
-/** `?boost=0` (or `window.__ahoyNoBoost`) keeps the render resolution at the capped ratio. */
+/** The headroom boost (render above the capped ratio when frames are to spare) is OFF by default: on a Retina laptop it pushed 1.8x the pixels, dipped, and cycled
+ *  (a ~7 s lag each time, plus a full re-allocation of every post target per step). Opt in with `?boost=1` or `window.__ahoyBoost`; `?boost=0` / `__ahoyNoBoost` force it off. */
 function boostDisabled(): boolean {
-  try {
-    if ((window as unknown as { __ahoyNoBoost?: boolean }).__ahoyNoBoost) return true;
-    return new URLSearchParams(location.search).get('boost') === '0';
-  } catch { return false; }
+  let w: { __ahoyNoBoost?: boolean; __ahoyBoost?: boolean } = {};
+  try { w = window as unknown as typeof w; } catch { /* no window */ }
+  if (w.__ahoyNoBoost) return true;
+  let q: string | null = null;
+  try { q = new URLSearchParams(location.search).get('boost'); } catch { /* no location */ }
+  if (q === '0') return true;
+  return q !== '1' && !w.__ahoyBoost;
 }
 function deviceRatioNow(): number { try { return window.devicePixelRatio || 1; } catch { return 1; } }
 

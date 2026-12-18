@@ -44,6 +44,8 @@ export interface InstallOpts {
   stance?(): CombatStance;
   /** World pose of the body while walking the deck (the on-foot walker is null there). */
   deckPose?(): { x: number; z: number; facing: number } | null;
+  /** True during a boarding fight (see CombatPorts.boarding). */
+  boarding?(): boolean;
 }
 
 const SVG = (d: string) => `<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="${d}"/></svg>`;
@@ -72,6 +74,7 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
     },
     active: live,
     mode: () => (stance() === 'deck' ? 'deck' : 'island'),
+    boarding: o.boarding,
   });
   // Bright slash trails for every melee swing (the local player's and remote players'); the ribbons live in the enemies' group so the scene mounts them with it.
   const slash = new SlashFx(o.quality);
@@ -123,11 +126,14 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   ];
   // Window listeners (capture, so a handled key never also fires a ship control such as the bow cannon on Space).
   const down = (e: KeyboardEvent) => {
+    // macOS never sends the keyup of a key that was already held when Cmd went down: let go of a held swing / guard instead of leaving it stuck.
+    if (e.metaKey && (e.code === 'MetaLeft' || e.code === 'MetaRight')) { c.attackUp(); c.guardUp(); }
     if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing() || !live()) return;
     if (c.key(e.code, true)) { e.preventDefault(); e.stopImmediatePropagation(); }
   };
   const up = (e: KeyboardEvent) => { c.key(e.code, false); };   // releases always pass: a held attack / guard must not stick
-  const pdown = (e: MouseEvent) => { if ((e.target as HTMLElement | null)?.tagName === 'CANVAS' && live() && c.pointer(e.button, true)) e.preventDefault(); };
+  const pdown = (e: MouseEvent) => { if ((e.target as HTMLElement | null)?.tagName === 'CANVAS' && typing()) (document.activeElement as HTMLElement).blur();   // a click on the world takes the keyboard back from the chat box
+    if ((e.target as HTMLElement | null)?.tagName === 'CANVAS' && live() && c.pointer(e.button, true)) e.preventDefault(); };
   const pup = (e: MouseEvent) => { c.pointer(e.button, false); };
   const ctx = (e: Event) => { if ((e.target as HTMLElement | null)?.tagName === 'CANVAS' && stance() === 'island') e.preventDefault(); };
   const blur = () => { c.attackUp(); c.guardUp(); };
