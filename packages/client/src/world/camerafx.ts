@@ -12,7 +12,7 @@
 // Respects `prefers-reduced-motion: reduce` (live): no shake and no FOV kick.
 import * as THREE from 'three';
 import type { GameEvent } from '@ahoy/shared';
-import { worldShake } from './camera-shake';
+import { cameraPunch, worldShake } from './camera-shake';
 
 /** Peak angular displacement (radians) at trauma = 1. */
 const MAX_ANGLE = 0.03;
@@ -41,6 +41,8 @@ export class CameraFx {
   private reduced = false;
   private seed = Math.random() * 100;
   private time = 0;
+  /** Shake phase: advanced at the strongest source's pattern frequency, so a change of pattern never jumps the camera. */
+  private phase = 0;
   private applied = false;
   private savedPos = new THREE.Vector3();
   private savedFov = 0;
@@ -98,6 +100,7 @@ export class CameraFx {
 
   update(now: number, dt: number): void {
     this.time += dt;
+    this.phase += dt * worldShake.freq();
     if (this.pending.length) {
       for (let i = this.pending.length - 1; i >= 0; i--) {
         const p = this.pending[i];
@@ -110,6 +113,8 @@ export class CameraFx {
     this.trauma = Math.max(0, this.trauma - DECAY * dt);
     // World shakes (the Mound's eruption, camera-shake.ts): the strongest live source holds the trauma up while it lasts.
     if (!this.reduced) this.trauma = Math.max(this.trauma, worldShake.level(dt));
+    // Combat punch-ins / recoils (camera-shake.ts cameraPunch): straight into the kick target, which springs back.
+    const punch = cameraPunch.drain(); if (!this.reduced && punch !== 0) this.kickTarget += punch;
     this.kickTarget = THREE.MathUtils.clamp(this.kickTarget, -2.5, 2.5) * Math.exp(-dt * 7);
     this.kick += (this.kickTarget - this.kick) * (1 - Math.exp(-dt * 28));
     if (Math.abs(this.kick) < 1e-3 && Math.abs(this.kickTarget) < 1e-3) this.kick = this.kickTarget = 0;
@@ -127,7 +132,7 @@ export class CameraFx {
     this.savedFov = camera.fov;
     if (this.trauma > 0) {
       const s = this.trauma * this.trauma * MAX_ANGLE * Math.max(4, camera.position.distanceTo(focus));
-      const t = this.time + this.seed;
+      const t = this.phase + this.seed;
       // Sum of incommensurate sines: smooth, non-repeating, zero-mean noise at a "cannon jolt" frequency.
       const nx = Math.sin(t * 61.3) * 0.6 + Math.sin(t * 37.1 + 1.7) * 0.4;
       const ny = Math.sin(t * 53.9 + 0.6) * 0.6 + Math.sin(t * 29.3 + 2.9) * 0.4;

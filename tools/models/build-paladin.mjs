@@ -16,7 +16,7 @@
 import fs from 'node:fs';
 import { resolveObjectURL } from 'node:buffer';
 import { dirname, join, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
 import { Document, NodeIO } from '@gltf-transform/core';
@@ -27,8 +27,6 @@ import sharp from 'sharp';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const repo = resolve(here, '..', '..');
-const SRC = resolve(process.argv[2] ?? repo);
-const OUT = resolve(process.argv[3] ?? join(repo, 'packages/client/public/models/world/characters/paladin.glb'));
 
 export const SKIN_FILE = 'Fast Run.fbx';
 /** Triangles for the whole figure (body + helmet + sword + shield): up to ~10 fight on screen at once. */
@@ -102,11 +100,11 @@ function readSkin(file) {
 const m4 = (m) => Array.from(m.elements);
 
 /** Builds the document: skeleton nodes, one skin + mesh per FBX mesh (vertices baked into the bind pose's space), the diffuse material. */
-async function buildDocument(skin) {
+async function buildDocument(skin, label = 'Paladin') {
   const doc = new Document();
   doc.createBuffer();
   const buffer = doc.getRoot().listBuffers()[0];
-  const scene = doc.createScene('Paladin');
+  const scene = doc.createScene(label);
   const nodes = new Map(), named = new Map();
   const make = (bone) => {
     const n = doc.createNode(sanitize(bone.name)).setTranslation(bone.position.toArray()).setRotation(bone.quaternion.toArray()).setScale(bone.scale.toArray());
@@ -118,8 +116,8 @@ async function buildDocument(skin) {
   const rootNode = make(skin.hips);
   scene.addChild(rootNode);
 
-  const tex = doc.createTexture('paladin').setImage(new Uint8Array(await skin.png.arrayBuffer())).setMimeType('image/png');
-  const material = doc.createMaterial('Paladin').setBaseColorTexture(tex).setMetallicFactor(0).setRoughnessFactor(0.9);
+  const tex = doc.createTexture(label.toLowerCase()).setImage(new Uint8Array(await skin.png.arrayBuffer())).setMimeType(skin.png.type || 'image/png');
+  const material = doc.createMaterial(label).setBaseColorTexture(tex).setMetallicFactor(0).setRoughnessFactor(0.9);
 
   for (const sm of skin.meshes) {
     const g = sm.geometry, bind = sm.bindMatrix, nrm = new THREE.Matrix3().getNormalMatrix(bind);
@@ -149,7 +147,7 @@ async function buildDocument(skin) {
     const drift = sm.matrixWorld.elements.reduce((s, e, i) => s + Math.abs(e - bind.elements[i]), 0);
     if (drift > 1e-3) console.warn(`  ! ${sm.name}: matrixWorld differs from bindMatrix by ${drift.toFixed(4)}: the baked vertices may sit off the skeleton`);
   }
-  return { doc, nodes, named, rootNode, buffer };
+  return { doc, nodes, named, rootNode, buffer, scene };
 }
 
 // ───────── clips ─────────
@@ -200,13 +198,13 @@ function timeCache(doc, buffer) {
   };
 }
 
-function addClip(doc, buffer, nodes, name, loop, src, hipsRestY, input, t0 = 0, t1 = src.duration, impact = null) {
+function addClip(doc, buffer, nodes, name, loop, src, hipsRestY, input, t0 = 0, t1 = src.duration, impact = null, skip = null) {
   const anim = doc.createAnimation(name);
   let channels = 0, speed = 0;
   const target = (bone) => nodes.get(bone);
   for (const [bone, e] of src.tracks) {
     const node = target(bone);
-    if (!node) continue;       // a bone this body does not have (hair, eyes, weapon): skipped
+    if (!node || skip?.test(bone)) continue;       // a bone this body does not have (hair, eyes, weapon), or another body's hair / cloak: skipped
     if (e.q) {
       const q = cutTrack(e.q, 4, t0, t1);
       const s = doc.createAnimationSampler().setInput(input(q.times)).setOutput(doc.createAccessor().setType('VEC4').setArray(new Float32Array(q.values)).setBuffer(buffer)).setInterpolation('LINEAR');
@@ -349,10 +347,19 @@ function simplify(doc, target) {
 
 // ───────── main ─────────
 
+/**
+ * The whole pipeline for one Mixamo character: skin from `skinFile`, every clip of `clips` / `mannequinClips` (files looked up in `src`), simplified to `triangles`,
+ * `texture` px diffuse. `extend(ctx)` runs after the body is simplified and before compression: it may add props (meshes parented to bones) that keep their own detail.
+ * `restTracks`: bones a clip does not animate (a cloak, hair) get a constant track in it, so they never keep the last pose of another clip: `true` = the bind pose, or the
+ * name of a clip whose first frame they hold (a body whose bind pose has its hair standing up). `foreignSkip`: bones (a regex) whose tracks are taken only from
+ * `ownFiles` (the body's own exports): another character's hair chain must not swing this one's.
+ */
+export async function buildRigged({ foreignSkip = null, ownFiles = [], src = repo, out, label = 'Paladin', skinFile = SKIN_FILE, clips = CLIPS, mannequinClips = MANNEQUIN_CLIPS, triangles = TRIANGLES, texture = TEXTURE, extend = null, restTracks = false }) {
+const SRC = resolve(src), OUT = resolve(out);
 await MeshoptSimplifier.ready; await MeshoptEncoder.ready;
-const skin = readSkin(join(SRC, SKIN_FILE));
+const skin = readSkin(join(SRC, skinFile));
 console.log(`skin: ${skin.meshes.map((m) => `${m.name} (${m.geometry.attributes.position.count / 3 | 0} tris)`).join(', ')}`);
-const { doc, nodes, buffer } = await buildDocument(skin);
+const { doc, nodes, buffer, scene } = await buildDocument(skin, label);
 const byName = new Map([...nodes.values()].map((n) => [n.getName(), n]));
 hipsRest = { x: byName.get('mixamorigHips').getTranslation()[0], z: byName.get('mixamorigHips').getTranslation()[2] };
 const hipsRestY = byName.get('mixamorigHips').getTranslation()[1];
@@ -362,14 +369,14 @@ skin.root.updateMatrixWorld(true);
 const restWorld = new Map();
 const restPos = new Map();
 for (const [bone, n] of nodes) { restWorld.set(n.getName(), bone.getWorldQuaternion(new THREE.Quaternion())); restPos.set(n.getName(), bone.getWorldPosition(new THREE.Vector3())); }
-for (const [name, file, loop, w0, w1, imp] of CLIPS) {
+for (const [name, file, loop, w0, w1, imp] of clips) {
   const path = join(SRC, file);
   if (!fs.existsSync(path)) { console.warn(`  - ${name}: ${file} not found, skipped`); continue; }
   const src = fbxTracks(path);
-  const r = addClip(doc, buffer, byName, name, loop, src, hipsRestY, input, w0 ?? 0, w1 ?? src.duration, imp ?? null);
+  const r = addClip(doc, buffer, byName, name, loop, src, hipsRestY, input, w0 ?? 0, w1 ?? src.duration, imp ?? null, ownFiles.includes(file) ? null : foreignSkip);
   console.log(`clip ${name.padEnd(12)} ${r.duration.toFixed(2).padStart(5)}s  ${String(r.channels).padStart(3)} channels  ${r.speed ? `speed ${(r.speed).toFixed(0)} cm/s` : 'in place'}   ← ${file}`);
 }
-for (const [name, file, loop, , , imp] of MANNEQUIN_CLIPS) {
+for (const [name, file, loop, , , imp] of mannequinClips) {
   const path = join(SRC, file);
   if (!fs.existsSync(path)) { console.warn(`  - ${name}: ${file} not found, skipped`); continue; }
   const m = await mannequinTracks(path, byName, restWorld, restPos, hipsRestY);
@@ -388,10 +395,36 @@ for (const [name, file, loop, , , imp] of MANNEQUIN_CLIPS) {
   console.log(`clip ${name.padEnd(12)} ${m.times.at(-1).toFixed(2).padStart(5)}s  ${m.tracks.size + 1} channels  (Unreal mannequin retarget)   ← ${file}`);
 }
 
+if (restTracks) addRestTracks(doc, buffer, byName, typeof restTracks === 'string' ? restTracks : null);
 await doc.transform(weld({ tolerance: 0.0001 }), dedup(), prune());
-simplify(doc, TRIANGLES);
+simplify(doc, triangles);
+if (extend) await extend({ doc, buffer, scene, byName, restWorld, restPos, hipsRestY });
 const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
-await doc.transform(prune(), resample({ tolerance: 0.0005 }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [TEXTURE, TEXTURE], quality: 85 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
+await doc.transform(prune(), resample({ tolerance: 0.0005 }), textureCompress({ encoder: sharp, targetFormat: 'webp', resize: [texture, texture], quality: 85 }), meshopt({ encoder: MeshoptEncoder, level: 'medium' }));
 fs.mkdirSync(dirname(OUT), { recursive: true });
 await io.write(OUT, doc);
 console.log(`wrote ${OUT} (${(fs.statSync(OUT).size / 1048576).toFixed(2)} MB)`);
+}
+
+/** Bones no channel of a clip drives get two keys of a held rotation in it (see buildRigged's restTracks): the first frame of `fromClip`, else the bind pose. */
+function addRestTracks(doc, buffer, byName, fromClip) {
+  const isBone = (n) => n.getName().startsWith('mixamorig');
+  const held = new Map();
+  const from = fromClip && doc.getRoot().listAnimations().find((a) => a.getName() === fromClip);
+  if (from) for (const c of from.listChannels()) if (c.getTargetPath() === 'rotation') held.set(c.getTargetNode(), Array.from(c.getSampler().getOutput().getArray().slice(0, 4)));
+  for (const anim of doc.getRoot().listAnimations()) {
+    const driven = new Set(anim.listChannels().filter((c) => c.getTargetPath() === 'rotation').map((c) => c.getTargetNode()));
+    const d = anim.getExtras().duration ?? 1;
+    const input = doc.createAccessor().setType('SCALAR').setArray(new Float32Array([0, d])).setBuffer(buffer);
+    for (const node of byName.values()) {
+      if (!isBone(node) || driven.has(node)) continue;
+      const q = held.get(node) ?? node.getRotation();
+      const s = doc.createAnimationSampler().setInput(input).setOutput(doc.createAccessor().setType('VEC4').setArray(new Float32Array([...q, ...q])).setBuffer(buffer)).setInterpolation('LINEAR');
+      anim.addSampler(s).addChannel(doc.createAnimationChannel().setTargetNode(node).setTargetPath('rotation').setSampler(s));
+    }
+  }
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  await buildRigged({ src: process.argv[2] ?? repo, out: process.argv[3] ?? join(repo, 'packages/client/public/models/world/characters/paladin.glb') });
+}

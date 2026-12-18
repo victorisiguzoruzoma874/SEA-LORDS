@@ -2,17 +2,24 @@
 // deck props (ammo crate, cargo hatch, food store) and the server's coarse deck box. Pure math, no THREE.
 import { DECK, SHIP_CLASSES } from '../balance.js';
 import { SHIP_CLASS_ORDER, type Hole, type ShipClassId, type Station } from '../types.js';
-import { halfWidth, hullInfo } from './hull.js';
+import { halfWidth, hasCastle, hullInfo } from './hull.js';
+import type { ShipDesignId } from '../ship-designs.js';
 import { buildDeckLayout, type DeckLayout, type DeckObstacle, type DeckSpot } from './layout.js';
 
 const PORT = Math.PI / 2, STBD = -Math.PI / 2;
 
-const layouts = new Map<ShipClassId, DeckLayout>();
+const layouts = new Map<string, DeckLayout>();
+/** Cache key: the class and whether it has a castle (the only thing a design changes on the deck). */
+const deckKey = (shipClass: ShipClassId, design?: ShipDesignId): string => `${shipClass}:${hasCastle(shipClass, design) ? 1 : 0}`;
 
-/** Deck layout of a player ship class (memoised: five layouts, built once). */
-export function deckLayoutFor(shipClass: ShipClassId): DeckLayout {
-  let l = layouts.get(shipClass);
-  if (!l) { l = buildDeckLayout(hullInfo(shipClass)); layouts.set(shipClass, l); }
+/**
+ * Deck layout of a player ship (memoised per class and castle). Pass the ship's `design`: it decides whether the hull carries the stern castle
+ * (hasCastle), and with it the castle's walls, stairs and raised top that every walker keeps to. Without it, the class default.
+ */
+export function deckLayoutFor(shipClass: ShipClassId, design?: ShipDesignId): DeckLayout {
+  const key = deckKey(shipClass, design);
+  let l = layouts.get(key);
+  if (!l) { l = buildDeckLayout(hullInfo(shipClass, design)); layouts.set(key, l); }
   return l;
 }
 
@@ -66,14 +73,15 @@ export interface DeckProps {
 
 /** Props keep this far from every anchor (+ half their radius); a small deck (the skiff) falls back to the tight value. */
 const PROP_ANCHOR_CLEAR = 0.9, PROP_ANCHOR_CLEAR_TIGHT = 0.6;
-const propsCache = new Map<ShipClassId, DeckProps>();
+const propsCache = new Map<string, DeckProps>();
 
 /** Props placed AFTER every anchor, in free deck space, so the calibrated anchors never move. */
-export function deckPropsFor(shipClass: ShipClassId): DeckProps {
-  const hit = propsCache.get(shipClass);
+export function deckPropsFor(shipClass: ShipClassId, design?: ShipDesignId): DeckProps {
+  const key = deckKey(shipClass, design);
+  const hit = propsCache.get(key);
   if (hit) return hit;
-  const layout = deckLayoutFor(shipClass);
-  const h = hullInfo(shipClass);
+  const layout = deckLayoutFor(shipClass, design);
+  const h = hullInfo(shipClass, design);
   const L = layout.length;
   const anchors: DeckSpot[] = [...layout.helm, ...layout.cannons, ...layout.repair, ...layout.bail, ...layout.fishing, ...layout.idle, layout.showcase];
   const placed: DeckProp[] = [];
@@ -158,6 +166,6 @@ export function deckPropsFor(shipClass: ShipClassId): DeckProps {
   }
   const walkObstacles: DeckObstacle[] = placed.map((p) => ({ x: p.x, z: p.z, r: p.r }));
   const props: DeckProps = { ammoCrate, cargoHatch, foodStore, walkObstacles };
-  propsCache.set(shipClass, props);
+  propsCache.set(key, props);
   return props;
 }

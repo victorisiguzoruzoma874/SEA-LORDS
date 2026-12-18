@@ -50,12 +50,12 @@ const r05 = (v: number) => Math.round(v * 20) / 20;
 const r01 = (v: number) => Math.round(v * 100) / 100;
 
 export function spotList(ship: ServerShip, station: Station): DeckSpot[] {
-  const list = spotsFor(deckLayoutFor(ship.shipClass), station);
+  const list = spotsFor(deckLayoutFor(ship.shipClass, ship.shipDesign), station);
   return list.slice(0, Math.min(list.length, STATION_SPOTS[ship.shipClass][station]));
 }
 
 export function holePoint(ship: ServerShip, hole: Pick<Hole, 'side' | 'along'>): DeckSpot {
-  return patchPoint(deckLayoutFor(ship.shipClass), hole);
+  return patchPoint(deckLayoutFor(ship.shipClass, ship.shipDesign), hole);
 }
 
 /** Current position: interpolated along a quick-travel, else the last accepted one. Settles arrived travels. */
@@ -129,7 +129,7 @@ function anchorPt(ship: ServerShip, station: Station, spot: number | null): Pt |
 
 /** Fallback standing point when a station has no free anchor (unreachable with the current tables). */
 function fallbackPt(ship: ServerShip): Pt {
-  const l = deckLayoutFor(ship.shipClass);
+  const l = deckLayoutFor(ship.shipClass, ship.shipDesign);
   const s = l.idle[0] ?? l.helm[0];
   return { x: s.x, z: s.z, yaw: s.yaw };
 }
@@ -334,7 +334,7 @@ export function acceptDeckPos(w: DeckWorld, ship: ServerShip, playerId: string, 
   }
   p.x = r01(x); p.z = r01(z); p.yaw = r01(Math.atan2(Math.sin(yaw), Math.cos(yaw))); p.posAt = now;
   if (p.loading) {
-    const crate = deckPropsFor(ship.shipClass).ammoCrate;
+    const crate = deckPropsFor(ship.shipClass, ship.shipDesign).ammoCrate;
     if (Math.hypot(p.x - crate.x, p.z - crate.z) > DECK.crateStopDist + claimTolFor(ship.shipClass)) p.loading = false;
   }
   return 'ok';
@@ -347,7 +347,7 @@ export type LoadError = 'far' | 'busy';
 /** interact ammo_crate on: within claimTol of the crate and no other loader. You hold no spot while loading. */
 export function startLoading(w: DeckWorld, ship: ServerShip, playerId: string, now: number): LoadError | null {
   const p = ensurePresence(w, ship, playerId, now);
-  const crate = deckPropsFor(ship.shipClass).ammoCrate;
+  const crate = deckPropsFor(ship.shipClass, ship.shipDesign).ammoCrate;
   const here = presencePos(p, now);
   if (Math.hypot(here.x - crate.x, here.z - crate.z) > claimTolFor(ship.shipClass)) return 'far';
   if (loaderOf(w, ship, playerId)) return 'busy';

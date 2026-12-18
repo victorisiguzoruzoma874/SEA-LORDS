@@ -8,6 +8,7 @@
 // What a model does NOT carry over from the figure: the player's chosen look, faction outfit colours and held props
 // (each model wears its own gear). Captains are cast per faction so allegiance still reads.
 import * as THREE from 'three';
+import { jointBlade, propBlade, type BladeAnchor } from './blade-anchor';
 import type { CharacterRole, FactionId } from '@ahoy/shared';
 import { createFolk, type FolkAct, type FolkFigure } from '../folk';
 import { canLoadWorldModels, loadWorldModel, worldModelReady, type WorldModelId } from '../model-library';
@@ -32,6 +33,8 @@ export function crewModel(role: CharacterRole, owner: FactionId | 'npc' | 'merch
   const pool = HANDS.filter(m => m !== CAPTAINS[owner]);
   return pool[(Math.imul(look ^ (look >>> 15), 2654435761) >>> 0) % pool.length];
 }
+
+const PLUMB = new THREE.Quaternion();
 
 /** How a model stands in for a pose: what it plays, and how the whole body is tilted / sunk (metres, radians). */
 export interface PoseStandIn { act: FolkAct; pitch: number; y: number; z: number }
@@ -97,6 +100,19 @@ class ModelCharacter implements Character {
   private loopSpeed = 1;
   private tint: THREE.Color | null = null;
   private glow = 0;
+  /** A model with its own repair clips (the Void Pirate: KneelDown → Repair → KneelUp): where it is in that sequence. */
+  private kneel: 'down' | 'work' | 'up' | null = null;
+  /** A model that carries its weapon as two props (the Void Pirate's sword): in the hand while fighting, at the hip otherwise. */
+  private swordHand: THREE.Object3D | null = null;
+  private swordHip: THREE.Object3D | null = null;
+  /** A skinned sword on its own joint (the Paladin's), for the slash trail. */
+  private swordJoint: { mesh: THREE.SkinnedMesh; joint: THREE.Bone } | null = null;
+  /** A model with its own fishing clips and rod (the Void Pirate: FishCast, FishIdle, Prop_Rod with its line on a pivot at the tip): where it is in the routine, and
+   *  how long until it reels in and casts again. */
+  private fish: 'cast' | 'wait' | null = null;
+  private recastIn = 0;
+  private rod: THREE.Object3D | null = null;
+  private rodLine: THREE.Object3D | null = null;
 
   constructor(private readonly inner: Character, private readonly modelId: WorldModelId, private readonly seed = 0.5) {
     this.height = inner.height;
@@ -105,6 +121,15 @@ class ModelCharacter implements Character {
     this.root.add(inner.root);
     if (worldModelReady(modelId)) this.adopt();
     else void loadWorldModel(modelId).then(ok => { if (ok && !this.disposed) this.adopt(); });
+  }
+
+  /** The weapon edge for the slash trail: the pirate's sword while it is in her hand, the Paladin's sword on its joint. */
+  bladeAnchor(): BladeAnchor | null {
+    const h = this.swordHand as THREE.Mesh | null;
+    if (h && h.visible && h.isMesh) { const a = propBlade(h, 0.3); return a ? { obj: h, ...a } : null; }
+    const j = this.swordJoint;
+    if (j && j.mesh.visible) { const a = jointBlade(j.mesh, j.joint); return a ? { obj: j.joint, ...a } : null; }
+    return null;
   }
 
   /** The model has loaded: it takes over from the code-built figure. */
@@ -116,6 +141,14 @@ class ModelCharacter implements Character {
     this.root.add(fig.root);
     this.fig = fig;
     if (this.rich) fig.setSpeed(1);   // a fight is timed to the server's clock: no 0.9..1.1 variance
+    this.swordHand = fig.root.getObjectByName('Prop_SwordHand') ?? null;
+    this.swordHip = fig.root.getObjectByName('Prop_SwordHip') ?? null;
+    const joint = fig.root.getObjectByName('mixamorigSword_joint') as THREE.Bone | undefined;
+    let blade: THREE.SkinnedMesh | null = null; fig.root.traverse((o) => { if (!blade && (o as THREE.SkinnedMesh).isSkinnedMesh && /sword/i.test(o.name)) blade = o as THREE.SkinnedMesh; });
+    this.swordJoint = joint && blade ? { mesh: blade, joint } : null;
+    this.rod = fig.root.getObjectByName('Prop_Rod') ?? null;
+    this.rodLine = fig.root.getObjectByName('Prop_RodLine') ?? null;
+    if (this.rod) this.rod.visible = false;
     this.shown = null; this.eased = false;
     this.restyle();
   }
@@ -143,6 +176,12 @@ class ModelCharacter implements Character {
     if (figureShows) { this.inner.update(dt, t); return; }
     if (pose !== this.shown) { this.shown = pose; this.stand = poseStandIn(pose, fig.height); if (!this.rich) fig.setAct(this.stand.act); }
     if (this.rich) this.driveClips(fig, dt);
+    if (this.swordHand) {
+      // Drawn to fight (or swinging); sheathed for the chores, and always while kneeling at a repair.
+      const armed = this.kneel === null && this.fish === null && (this.inner.isDrawn() || isAttackPose(pose));
+      this.swordHand.visible = armed;
+      if (this.swordHip) this.swordHip.visible = !armed;
+    }
     // Tilt and sink ease to the pose (fast for a fall, a little slower otherwise); treading water bobs on top; everything else is the clip's own motion.
     const s = this.stand, bob = pose === 'tread' || pose === 'swim' || pose === 'swimFast' ? 0.05 * Math.sin(t * 2.4) : 0;
     if (!this.eased) { this.eased = true; this.ep.snap(s.pitch); this.ey.snap(s.y + bob); this.ez.snap(s.z); }
@@ -150,6 +189,14 @@ class ModelCharacter implements Character {
     fig.root.rotation.x = this.ep.update(s.pitch, w, dt);
     fig.root.position.set(0, this.ey.update(s.y + bob, w, dt), this.ez.update(s.z, w, dt));
     fig.update(dt, t);
+    if (this.rod) {
+      this.rod.visible = this.fish !== null;
+      if (this.fish !== null && this.rodLine?.parent) {
+        // The line hangs plumb from the tip, whatever the rod and the ship are doing.
+        this.rodLine.parent.updateWorldMatrix(true, false);
+        this.rodLine.quaternion.copy(this.rodLine.parent.getWorldQuaternion(PLUMB)).invert();
+      }
+    }
   }
 
   /** The speed (m/s) the body is moving over the ground: a walk or run keeps its feet in step with it. */
@@ -178,13 +225,14 @@ class ModelCharacter implements Character {
       if (clip) {
         const plan = planShot(c.pose, clip, c.dur, fig.clipInfo(clip), c.hold);
         fig.playClip(clip, { once: true, speed: plan.speed, freezeAt: plan.freezeAt, fade: isAttackPose(c.pose) ? 0.08 : 0.1, restart: true });
-        this.shotClip = clip; this.loopName = null; this.chainPose = null;
+        this.shotClip = clip; this.loopName = null; this.chainPose = null; this.kneel = null; this.fish = null;
       }
     }
     if (!c && this.started) { this.started = null; this.shotClip = null; this.loopName = null; }   // the shot is over: back to the pose
     if (this.shotClip && c) return;                                                                   // playing (a held one stays on its last pose)
     // An attack state: swing, breathe, swing again.
     if (isAttackPose(this.pose)) {
+      this.kneel = null; this.fish = null;
       if (this.chainPose !== this.pose) { this.chainPose = this.pose; this.shotClip = null; this.chainGap = 0; }
       if (this.shotClip && !fig.clipFinished()) return;
       if (this.shotClip) { this.shotClip = null; this.chainGap = 0.25 + 0.5 * ((this.shotNo * 0.618) % 1); this.loopName = null; }
@@ -192,7 +240,56 @@ class ModelCharacter implements Character {
       const clip = pickShot(this.pose, this.shotNo++);
       if (clip) { fig.playClip(clip, { once: true, speed: 1, fade: 0.12, restart: true }); this.shotClip = clip; this.loopName = null; return; }
     } else this.chainPose = null;
+    if (this.repairSequence(fig)) return;
+    if (this.fishingSequence(fig, dt)) return;
     this.playLoop(fig, loopClip(this.pose));
+  }
+
+  /**
+   * A model with its own fishing clips: casts (FishCast: swing back, throw, reel a little), then holds the rod (FishIdle, looped) and every 12-30 s reels in and casts
+   * again, for as long as the pose is `fishing`. The rod shows only meanwhile. True while the routine owns the body.
+   */
+  private fishingSequence(fig: FolkFigure, dt: number): boolean {
+    if (this.pose !== 'fishing' || !fig.clipInfo('FishIdle')) { this.fish = null; return false; }
+    if (this.fish === null || (this.fish === 'wait' && (this.recastIn -= dt) <= 0)) {
+      fig.playClip(fig.clipInfo('FishCast') ? 'FishCast' : 'FishIdle', { once: !!fig.clipInfo('FishCast'), fade: 0.3, restart: true });
+      this.fish = 'cast'; this.loopName = null;
+    } else if (this.fish === 'cast' && fig.clipFinished()) {
+      fig.playClip('FishIdle', { fade: 0.4 });
+      this.fish = 'wait'; this.loopName = 'FishIdle';
+      this.recastIn = 12 + 18 * ((this.shotNo++ * 0.618) % 1);
+    }
+    return true;
+  }
+
+  /**
+   * A model with its own repair clips: kneels (KneelDown), works at the hull (Repair, looped) for as long as the pose is `repair`, and gets back up (KneelUp) when it
+   * is over, unless it walks straight off (then the walk takes over at once). True while the sequence owns the body.
+   */
+  private repairSequence(fig: FolkFigure): boolean {
+    if (!fig.clipInfo('Repair')) return false;
+    const standing = loopClip(this.pose) === 'Idle';
+    if (this.pose === 'repair') {
+      if (this.kneel === null || this.kneel === 'up') {
+        fig.playClip('KneelDown', { once: true, fade: 0.25, restart: true });
+        this.kneel = 'down'; this.loopName = null;
+      } else if (this.kneel === 'down' && fig.clipFinished()) {
+        fig.playClip('Repair', { fade: 0.35 });
+        this.kneel = 'work'; this.loopName = 'Repair';
+      }
+      return true;
+    }
+    if (this.kneel === 'down' || this.kneel === 'work') {
+      if (!standing) { this.kneel = null; return false; }
+      fig.playClip('KneelUp', { once: true, fade: 0.3, restart: true });
+      this.kneel = 'up'; this.loopName = null;
+      return true;
+    }
+    if (this.kneel === 'up') {
+      if (standing && !fig.clipFinished()) return true;
+      this.kneel = null;
+    }
+    return false;
   }
 
   private playLoop(fig: FolkFigure, want: string): void {
@@ -259,6 +356,19 @@ export function createPaladinCharacter(opts: CharacterOptions): Character {
   const inner = createCharacter(opts.role === 'captain' ? { ...opts, role: 'crew' } : opts);
   if (!canLoadWorldModels()) return inner;
   return new ModelCharacter(inner, 'paladin', (Math.imul(opts.look ^ (opts.look >>> 13), 2246822519) >>> 0) / 4294967296);
+}
+
+/** Start (or reuse) the load of the Void Pirate, so your ship's sailors are never seen as the code-built stand-in for long. A no-op where models cannot load. */
+export function preloadPirate(): void { if (canLoadWorldModels()) void loadWorldModel('voidpirate'); }
+
+/**
+ * An NPC sailor of the player's own ship: the Void Pirate, with its kneeling repair and the Dwarven Sword (at the hip; in hand once drawn to fight) and the
+ * Paladin's whole clip set for everything else. Where models cannot load (tests, the server) or until the file has arrived it is the code-built figure.
+ */
+export function createPirateCharacter(opts: CharacterOptions): Character {
+  const inner = createCharacter(opts);
+  if (!canLoadWorldModels()) return inner;
+  return new ModelCharacter(inner, 'voidpirate', (Math.imul(opts.look ^ (opts.look >>> 13), 2246822519) >>> 0) / 4294967296);
 }
 
 export function createCrewCharacter(opts: CharacterOptions, model?: WorldModelId): Character {

@@ -5,6 +5,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildDeckLayout as clientBuild, type DeckLayout as ClientLayout } from '../../../client/src/world/deck';
 import { SHIP_CLASS_ORDER, type ShipClassId } from '../types.js';
+import { SHIP_DESIGNS, type ShipDesignId } from '../ship-designs.js';
 import { hullInfo } from './hull.js';
 import { buildDeckLayout, type DeckLayout } from './layout.js';
 import { deckLayoutFor } from './spots.js';
@@ -56,4 +57,28 @@ describe('deck parity: shared copy vs client deck.ts', () => {
     }
     } finally { if (!hadDocument) delete g.document; }
   }, 30_000);
+
+  it('every design: the walking layout has the stern castle (walls, stairs, raised top) exactly where the drawn ship has one', async () => {
+    const shipsPath = '../../../client/src/world/ships';
+    const g = globalThis as { document?: unknown };
+    const hadDocument = 'document' in g;
+    if (!hadDocument) {
+      const noop: unknown = new Proxy(function () { /* no-op */ }, { get: () => noop, apply: () => noop });
+      g.document = { createElement: () => ({ width: 0, height: 0, getContext: () => noop }) };
+    }
+    try {
+      const { ShipVisual } = (await import(/* @vite-ignore */ shipsPath)) as { ShipVisual: { forClass(c: ShipClassId, look: { kind: 'neutral' }, design: ShipDesignId): { layout: ClientLayout } } };
+      const castleOf = (l: AnyLayout) => { const f = flat(l); return Object.fromEntries(Object.entries(f).filter(([k]) => k.startsWith('castle.') || k.startsWith('stairs['))); };
+      let skiffCastles = 0;
+      for (const cls of SHIP_CLASS_ORDER) for (const design of Object.keys(SHIP_DESIGNS) as ShipDesignId[]) {
+        const drawn = ShipVisual.forClass(cls, { kind: 'neutral' }, design).layout, walked = deckLayoutFor(cls, design);
+        expect(!!walked.castle, `${cls}/${design}`).toBe(!!drawn.castle);
+        const a = castleOf(walked), b = castleOf(drawn);
+        expect(Object.keys(a).sort(), `${cls}/${design}`).toEqual(Object.keys(b).sort());
+        for (const k of Object.keys(a)) expect(Math.abs(a[k] - b[k]), `${cls}/${design} ${k}`).toBeLessThanOrEqual(1e-3);
+        if (cls === 'light_skiff' && walked.castle) skiffCastles++;
+      }
+      expect(skiffCastles).toBeGreaterThan(0);   // the case that used to be walked through: a skiff drawn with a castle
+    } finally { if (!hadDocument) delete g.document; }
+  }, 60_000);
 });

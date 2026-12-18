@@ -21,6 +21,12 @@ export function comboStep(comboIndex: number, comboLength: number): 0 | 1 | 2 {
 
 /** [core, edge] colours per step: cyan with a gold-white-hot core, gold, magenta; every core is near-white gold so the cut burns hot in the middle. */
 export const STEP_COLORS: readonly (readonly [number, number])[] = [[0xf4fdff, 0x2fd0ff], [0xfff6d0, 0xffb020], [0xfff0ec, 0xff3fd0]];
+/** The battle axe burns in embers rather than the sword's cool steel: hot gold-white cores, amber to deep forge-orange edges. */
+export const AXE_COLORS: readonly (readonly [number, number])[] = [[0xfff4e2, 0xff8a2a], [0xfff2d6, 0xffb347], [0xffeadc, 0xff4214]];
+/** An enemy's sword: plain cold steel, dimmer than the player's own cuts so the fight stays readable. */
+export const FOE_COLORS: readonly [number, number] = [0xe8f1ff, 0x8fa6c8];
+/** What swings: the Sea Lord's battle axe, a sword, a dagger; `foe` = an enemy's blow (cold steel, no combo colours). */
+export type TrailLook = 'axe' | 'sword' | 'dagger';
 
 export interface SlashStyle {
   step: 0 | 1 | 2; core: number; edge: number;
@@ -29,13 +35,16 @@ export interface SlashStyle {
   /** Seconds a column of the trail lives, and the spark count at its end. */
   life: number; sparks: number;
 }
-export function slashStyle(comboIndex: number, comboLength: number, tier: number): SlashStyle {
+export function slashStyle(comboIndex: number, comboLength: number, tier: number, look: TrailLook = 'sword', foe = false): SlashStyle {
   const step = comboStep(comboIndex, comboLength), t = Math.max(1, Math.min(4, Math.round(tier)));
   const fin = step === 2;
+  const pal = foe ? FOE_COLORS : (look === 'axe' ? AXE_COLORS : STEP_COLORS)[step];
+  // an axe's heavy head leaves a broader, longer-lived smear; a dagger a quick thin flick
+  const wMul = look === 'axe' ? 1.25 : look === 'dagger' ? 0.75 : 1, lMul = look === 'axe' ? 1.3 : look === 'dagger' ? 0.8 : 1;
   return {
-    step, core: STEP_COLORS[step][0], edge: STEP_COLORS[step][1],
-    width: (fin ? 1.6 : 1.3) * (1 + 0.07 * (t - 1)), alpha: Math.min(1, (fin ? 1 : 0.92) + 0.04 * (t - 1)),
-    life: fin ? 0.26 : 0.22 + 0.005 * t, sparks: fin ? 16 : 8,
+    step, core: pal[0], edge: pal[1],
+    width: (fin ? 1.6 : 1.3) * (1 + 0.07 * (t - 1)) * wMul, alpha: foe ? 0.62 : Math.min(1, (fin ? 1 : 0.92) + 0.04 * (t - 1)),
+    life: (fin ? 0.26 : 0.22 + 0.005 * t) * lMul, sparks: foe ? 4 : (fin ? 16 : 8) + (look === 'axe' ? 4 : 0),
   };
 }
 

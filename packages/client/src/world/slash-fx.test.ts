@@ -39,8 +39,14 @@ describe('SlashFx', () => {
   it('is pooled: more swings than slots recycle, low quality has fewer slots and no sparks', () => {
     const lo = new SlashFx('low'), f = fake();
     for (let i = 0; i < 6; i++) lo.start(f.ch, W, i, { pose: 'slash', sec: 0.4 });
-    expect(lo.active()).toBe(2); lo.dispose();
+    expect(lo.active()).toBe(3); lo.dispose();
     const hi = new SlashFx('high'); for (let i = 0; i < 9; i++) hi.start(f.ch, W, i, { pose: 'slash', sec: 0.4 });
-    expect(hi.active()).toBe(4); hi.dispose();
+    expect(hi.active()).toBe(6); hi.dispose();
+  });
+  it('an enemy\'s trail never pushes the player\'s own cut out, and needs a figure that knows its blade', () => {
+    const fx = new SlashFx('low'), f = fake();
+    for (let i = 0; i < 3; i++) fx.start(f.ch, W, i, { pose: 'slash', sec: 0.4 });
+    fx.startFoe(f.ch, 0.4); expect(fx.active()).toBe(3);   // the fake has no bladeAnchor: refused, and the pool is full of the player's cuts anyway
+    fx.dispose();
   });
 });

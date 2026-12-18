@@ -29,13 +29,29 @@ const BASE: Record<ImpactKind, { core: number; edge: number; sparks: number; spr
   block: { core: 0xd8dde6, edge: 0x7f8896, sparks: 6, spread: 0.9, speed: 3.0, ring: false, ringR: 1.0, glint: false, flash: 0.6 },
   break: { core: 0xffffff, edge: 0xff4020, sparks: 20, spread: 1.7, speed: 6.8, ring: true, ringR: 2.5, glint: true, flash: 2.1 },
 };
-/** The look of one impact. `tier` 1..4 = weapon tier (bigger, brighter), `heavy` = a big target (sparks fly harder, the flash is larger). Low quality trims counts and drops the glint. */
-export function impactStyle(kind: ImpactKind, tier: number, heavy: boolean, quality: Quality): ImpactStyle {
+/** What the blow struck (combat-audio.ts Surface): armour throws bright steel sparks, flesh a duller red-hot flash (the blood is blood-fx.ts),
+ *  hide and stone grey grit, a ghost a pale cold flash and no sparks at all. */
+export type ImpactSurface = 'flesh' | 'armor' | 'wood' | 'stone' | 'ethereal';
+const SURFACE: Record<ImpactSurface, { sparks: number; speed: number; flash: number; core?: number; edge?: number; glint: boolean }> = {
+  flesh: { sparks: 0.55, speed: 0.85, flash: 0.9, edge: 0xff5a2a, glint: false },
+  armor: { sparks: 1.5, speed: 1.25, flash: 1.05, core: 0xffffff, edge: 0xffd27a, glint: true },
+  wood: { sparks: 0.7, speed: 0.8, flash: 0.85, core: 0xfff0d0, edge: 0xc08a4a, glint: false },
+  stone: { sparks: 0.9, speed: 0.9, flash: 0.9, core: 0xf2ece0, edge: 0x9a8e7a, glint: false },
+  ethereal: { sparks: 0, speed: 1, flash: 1.25, core: 0xf2ffff, edge: 0x7fe0f0, glint: true },
+};
+/**
+ * The look of one impact. `tier` 1..4 = weapon tier (bigger, brighter), `heavy` = a big target (sparks fly harder, the flash is larger), `weight` = the
+ * weapon's heft (1 a sword, ~1.3 the Sea Lord's axe: a bigger flash, more and faster sparks). Low quality trims counts and drops the glint.
+ * A parry, block or guard break is always steel on steel, whatever the body behind it.
+ */
+export function impactStyle(kind: ImpactKind, tier: number, heavy: boolean, quality: Quality, surface: ImpactSurface = 'flesh', weight = 1): ImpactStyle {
   const b = BASE[kind], t = Math.max(1, Math.min(4, Math.round(tier || 1))), q = quality === 'low' ? 0.5 : quality === 'medium' ? 0.8 : 1;
-  const k = (1 + 0.08 * (t - 1)) * (heavy ? 1.25 : 1);
+  const steel = kind === 'parry' || kind === 'block' || kind === 'break', sf = SURFACE[steel ? 'armor' : surface];
+  const k = (1 + 0.08 * (t - 1)) * (heavy ? 1.25 : 1) * weight;
+  const n = sf.sparks === 0 ? 0 : Math.max(3, Math.round(b.sparks * k * q * sf.sparks));
   return {
-    kind, core: b.core, edge: b.edge, sparks: Math.max(3, Math.round(b.sparks * k * q)), spread: b.spread, speed: b.speed * (heavy ? 1.15 : 1) * (1 + 0.04 * (t - 1)),
-    ring: b.ring && (quality !== 'low' || kind === 'parry' || kind === 'break'), ringR: b.ringR * k, glint: b.glint && quality !== 'low', flash: b.flash * k,
+    kind, core: steel ? b.core : sf.core ?? b.core, edge: steel ? b.edge : sf.edge ?? b.edge, sparks: n, spread: b.spread, speed: b.speed * (heavy ? 1.15 : 1) * (1 + 0.04 * (t - 1)) * sf.speed * Math.sqrt(weight),
+    ring: b.ring && (quality !== 'low' || kind === 'parry' || kind === 'break'), ringR: b.ringR * k, glint: b.glint && sf.glint && quality !== 'low', flash: b.flash * k * sf.flash,
   };
 }
 

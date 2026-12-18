@@ -149,8 +149,9 @@ export class LobbyShip {
     const owner = faction ?? 'npc';
     const specs: CrewSpec[] = [
       { id: 'lobby:captain', look, role: 'captain', owner, station: 'showcase', pose, priority: 0 },
-      { id: 'lobby:npc0', look: npcLook('lobby:npc0', 'npc_sailor'), role: 'npc_sailor', owner, station: 'helm', priority: 1 },
-      { id: 'lobby:npc1', look: npcLook('lobby:npc1', 'npc_sailor'), role: 'npc_sailor', owner, station: 'fishing', priority: 2 },
+      // Your ship's NPC sailors are Void Pirates here too, as at sea (crew.ts shipCrewSpecs).
+      { id: 'lobby:npc0', look: npcLook('lobby:npc0', 'npc_sailor'), role: 'npc_sailor', owner, station: 'helm', priority: 1, pirate: true },
+      { id: 'lobby:npc1', look: npcLook('lobby:npc1', 'npc_sailor'), role: 'npc_sailor', owner, station: 'fishing', priority: 2, pirate: true },
     ];
     const crew = this.crew!;
     crew.setSpecs(specs, true);

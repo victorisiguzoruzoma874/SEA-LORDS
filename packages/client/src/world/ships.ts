@@ -10,6 +10,7 @@ import { additiveSprite, glowTexture, surfaceMaps, surfaceUVs, woodMaterial } fr
 import { waveHeight } from './waves';
 import { MaterialFader } from './fade';
 import { buildDeckLayout, type CastleBox, type DeckLayout, type HullInfo } from './deck';
+import { hasCastle } from '@ahoy/shared';
 import { loadShipModel, shipModelNow, type ShipModelInstance } from './ship-models';
 import { CannonBattery, cannonNow, loadCannon, type CannonTemplate } from './ship-cannons';
 import { gunMounts, type GunMount } from './ship-cannon-plan';
@@ -52,7 +53,7 @@ function classConfig(c: ShipClassId, design?: ShipDesignId): HullConfig {
   return { length: s.length, beam: s.beam, guns: s.gunsPerSide, bowGuns: s.bowGuns, crew: s.crewCapacity, fishers: s.fishersAllowed, ...CLASS_RIG[c], ...(design ? {
     masts: Math.max(1, Math.min(4, CLASS_RIG[c].masts + SHIP_DESIGNS[design].mastDelta)),
     tiers: Math.min(CLASS_RIG[c].tiers + 1, SHIP_DESIGNS[design].tiers),
-    castle: s.length >= 14 && SHIP_DESIGNS[design].castle,
+    castle: hasCastle(c, design),   // the shared rule every walking layout uses too (deck/hull.ts)
     bowsprit: true,
   } : {}) };
 }

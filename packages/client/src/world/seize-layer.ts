@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { defaultLook, type FactionId, type SeizePublic, type ShipPublic } from '@ahoy/shared';
 import type { Quality } from '../state/store';
 import { createCharacter, type Character } from './characters';
-import { createCrewCharacter, createPaladinCharacter, preloadPaladin } from './characters/model-character';
+import { createCrewCharacter, createPaladinCharacter, createPirateCharacter, preloadPaladin, preloadPirate } from './characters/model-character';
 import { fightKit } from './crew';
 import type { Effects } from './effects';
 import { seizeActors, type ActorState } from './seize-choreo';
@@ -46,7 +46,7 @@ const UP = new THREE.Vector3(0, 1, 0), RIGHT = new THREE.Vector3(1, 0, 0);
 export class SeizeLayer {
   private entries = new Map<string, Entry>();
 
-  constructor(private scene: THREE.Scene) { preloadPaladin(); }
+  constructor(private scene: THREE.Scene) { preloadPaladin(); preloadPirate(); }
 
   /** True while a seize is being drawn on this target ship (its own generated deck crew is hidden meanwhile). */
   active(shipId: string): boolean { return this.entries.has(shipId); }
@@ -93,7 +93,9 @@ export class SeizeLayer {
     const look = a.leader ? (s.look > 0 ? s.look : defaultLook(s.byPlayerId)) : defaultLook(`${s.byPlayerId}:${s.seed}:${a.id}`);
     const own = a.leader && s.byPlayerId === f.myPlayerId;
     const made = { look, role: a.leader ? 'captain' as const : a.team === 'def' ? 'smuggler' as const : 'crew' as const, owner, quality: f.quality, own, mocapCombat: true };
-    const char = a.team === 'def' ? createPaladinCharacter(made) : createCrewCharacter(made);   // the defenders are the enemy crew: Paladins
+    // The defenders are the enemy crew: Paladins. YOUR boarding party's hands are your ship's NPC sailors: Void Pirates (you, the leader, stay yourself).
+    const mineHand = a.team !== 'def' && !a.leader && s.byPlayerId === f.myPlayerId;
+    const char = a.team === 'def' ? createPaladinCharacter(made) : mineHand ? createPirateCharacter(made) : createCrewCharacter(made);
     // Everyone fights armed: a spear (two-handed thrusts) or a sword (the captured cuts), stable per fighter; captains keep the sword.
     const kit = a.leader ? { weapon: 'cutlass' as const } : fightKit(`${e.seize.byPlayerId}:${a.id}`);
     char.setWeapon(kit.weapon); char.setCarry(kit.weapon); char.setDrawn(true);

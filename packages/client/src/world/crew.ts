@@ -24,7 +24,7 @@ import { NpcLoco } from './characters/npc-loco';
 import { npcNowMs } from './npc-clock';
 import { atmosphereAt, crewDuty } from '@ahoy/shared';
 import { createCharacter, type Character, type CombatProp, type Pose } from './characters';
-import { createCrewCharacter, createPaladinCharacter, preloadPaladin } from './characters/model-character';
+import { createCrewCharacter, createPaladinCharacter, createPirateCharacter, preloadPaladin, preloadPirate } from './characters/model-character';
 import { referenceFor, useReferenceCast, type ReferenceId } from './characters/reference-cast';
 import { referenceForNpc } from './characters/archetypes';
 import { bodyCached, warmReferenceBodies } from './characters/body';
@@ -58,6 +58,8 @@ export interface CrewSpec {
   floating?: boolean;
   /** A hostile: the hand of an NPC ship (smuggler, raider, pirate), drawn as the Paladin with all its clips. */
   foe?: boolean;
+  /** An NPC sailor of YOUR ship: drawn as the Void Pirate (its own repair clips, the Dwarven Sword at the hip, drawn to fight). */
+  pirate?: boolean;
 }
 
 /** v4: how drive() places a figure this frame (ship-body-local). */
@@ -122,8 +124,8 @@ export function fightKit(id: string): { weapon: CombatProp; pose: Pose } {
   return spear ? { weapon: 'harpoon', pose: 'slash' } : { weapon: 'cutlass', pose: 'slash' };
 }
 
-/** Figures for a snapshot ship: its public crew list, or a generated smuggler crew for NPC ships. */
-export function shipCrewSpecs(s: ShipPublic, myPlayerId: string | null, ownAboard: boolean, ms: number = npcNowMs()): CrewSpec[] {
+/** Figures for a snapshot ship: its public crew list, or a generated smuggler crew for NPC ships. `myShip`: this is the local player's ship (its NPC sailors are Void Pirates). */
+export function shipCrewSpecs(s: ShipPublic, myPlayerId: string | null, ownAboard: boolean, ms: number = npcNowMs(), myShip = false): CrewSpec[] {
   const cap = SHIP_CLASSES[s.shipClass]?.crewCapacity ?? 3;
   const owner: CrewOwner = s.faction;
   const list = s.crew ?? [];
@@ -149,6 +151,7 @@ export function shipCrewSpecs(s: ShipPublic, myPlayerId: string | null, ownAboar
     if (s.isNpc) spec.foe = true;   // every hand of an NPC ship is a hostile; the NPC sailors of a player's ship are not
     // v4 (absent from older servers → behaves as before).
     if (c.isNpc) spec.npc = true;
+    if (c.isNpc && myShip && !s.isNpc) spec.pirate = true;
     else if (c.spot !== undefined) spec.spot = c.spot;
     else if (c.pos) spec.floating = true;
     return spec;
@@ -467,6 +470,7 @@ export class DeckCrew {
     this.layout = vis.layout;
     this.capacity = capacity;
     preloadPaladin();   // the hands of NPC ships are Paladins: fetch the model before the first one is on deck
+    preloadPirate();    // your own ship's NPC sailors are Void Pirates
     this.group.name = 'crew';
     vis.deck.add(this.group);
   }
@@ -476,7 +480,7 @@ export class DeckCrew {
   /** Update who is aboard and where they stand. Cheap when nothing changed. `instant` = no fade-in for newcomers. */
   setSpecs(specs: CrewSpec[], instant = false): void {
     let sig = '';
-    for (const s of specs) sig += `${s.id}:${s.station}:${s.pose ?? ''}:${s.look}:${s.role}:${s.owner}:${s.own ? 1 : 0}:${s.spot ?? ''}:${s.npc ? 1 : 0}${s.floating ? 1 : 0}${s.foe ? 1 : 0}|`;
+    for (const s of specs) sig += `${s.id}:${s.station}:${s.pose ?? ''}:${s.look}:${s.role}:${s.owner}:${s.own ? 1 : 0}:${s.spot ?? ''}:${s.npc ? 1 : 0}${s.floating ? 1 : 0}${s.foe ? 1 : 0}${s.pirate ? 1 : 0}|`;
     if (sig === this.sig) return;
     this.sig = sig;
 
@@ -634,7 +638,7 @@ export class DeckCrew {
   /** Create the figure's character if needed. False = deferred (uncached geometry, per-frame build budget spent). */
   private ensureChar(f: Figure, quality: Quality): boolean {
     const own = isOwnFigure(f.spec);
-    const key = `${f.spec.look}|${f.spec.role}|${f.spec.owner}|${quality}|${own ? 1 : 0}|${f.spec.weapon ?? ''}|${f.spec.foe ? 1 : 0}`;
+    const key = `${f.spec.look}|${f.spec.role}|${f.spec.owner}|${quality}|${own ? 1 : 0}|${f.spec.weapon ?? ''}|${f.spec.foe ? 1 : 0}|${f.spec.pirate ? 1 : 0}`;
     if (f.char && f.charKey === key) return true;
     const referenceId: ReferenceId | 'custom' = useReferenceCast() ? referenceForNpc(f.spec.role, f.spec.owner, f.spec.look, f.spec.id, own) : 'custom';
     const ref = referenceId === 'custom' ? undefined : referenceId;
@@ -644,7 +648,7 @@ export class DeckCrew {
     }
     f.releaseChar();
     const made = { look: f.spec.look, role: f.spec.role, owner: f.spec.owner, quality, referenceId, own, mocapCombat: !!f.spec.weapon };
-    f.char = f.spec.foe ? createPaladinCharacter(made) : createCrewCharacter(made);
+    f.char = f.spec.foe ? createPaladinCharacter(made) : f.spec.pirate ? createPirateCharacter(made) : createCrewCharacter(made);
     if (f.spec.weapon) { f.char.setWeapon(f.spec.weapon); f.char.setCarry(f.spec.weapon); f.char.setDrawn(true); }
     f.charKey = key;
     f.holder.add(f.char.root);

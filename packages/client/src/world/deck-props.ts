@@ -19,7 +19,7 @@
 // A changed ship class (upgrade between voyages) needs a new DeckProps: dispose the old one and construct again.
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { deckLayoutFor, deckPropsFor, patchPoint, type DeckSpot, type Hole, type ShipClassId, type ShipPublic } from '@ahoy/shared';
+import { deckLayoutFor, deckPropsFor, hasCastle, patchPoint, type DeckSpot, type Hole, type ShipClassId, type ShipDesignId, type ShipPublic } from '@ahoy/shared';
 import { MaterialFader } from './fade';
 import { PALETTE } from './palette';
 
@@ -27,7 +27,7 @@ import { PALETTE } from './palette';
 
 interface PropGeo { wood: THREE.BufferGeometry | null; dark: THREE.BufferGeometry | null; iron: THREE.BufferGeometry | null }
 
-const geoCache = new Map<ShipClassId, PropGeo>();
+const geoCache = new Map<string, PropGeo>();
 let mats: { wood: THREE.Material; dark: THREE.Material; iron: THREE.Material } | null = null;
 
 function materials() {
@@ -111,11 +111,12 @@ function mergeOrNull(list: THREE.BufferGeometry[]): THREE.BufferGeometry | null 
   return g;
 }
 
-/** Merged prop geometry of a class, in ship-body-local space. Built once per class, never disposed (shared). */
-export function propGeometry(shipClass: ShipClassId): PropGeo {
-  const hit = geoCache.get(shipClass);
+/** Merged prop geometry of a class (with or without its stern castle: `design`), in ship-body-local space. Built once per deck, never disposed (shared). */
+export function propGeometry(shipClass: ShipClassId, design?: ShipDesignId): PropGeo {
+  const key = `${shipClass}:${hasCastle(shipClass, design) ? 1 : 0}`;
+  const hit = geoCache.get(key);
   if (hit) return hit;
-  const props = deckPropsFor(shipClass);
+  const props = deckPropsFor(shipClass, design);
   const all: Parts = { wood: [], dark: [], iron: [] };
   const add = (build: (p: Parts) => void, at: DeckSpot | null) => {
     if (!at) return;
@@ -129,7 +130,7 @@ export function propGeometry(shipClass: ShipClassId): PropGeo {
   add(cargoHatch, props.cargoHatch);
   add(foodStore, props.foodStore);
   const out = { wood: mergeOrNull(all.wood), dark: mergeOrNull(all.dark), iron: mergeOrNull(all.iron) };
-  geoCache.set(shipClass, out);
+  geoCache.set(key, out);
   return out;
 }
 
@@ -159,9 +160,9 @@ export class DeckProps {
   private holesKey = '';
   private disposed = false;
 
-  constructor(readonly shipClass: ShipClassId, private parent: THREE.Object3D) {
+  constructor(readonly shipClass: ShipClassId, private parent: THREE.Object3D, readonly design?: ShipDesignId) {
     this.group.name = 'deck-props';
-    const g = propGeometry(shipClass);
+    const g = propGeometry(shipClass, design);
     const m = materials();
     for (const [geo, mat] of [[g.wood, m.wood], [g.dark, m.dark], [g.iron, m.iron]] as const) {
       if (!geo) continue;
@@ -221,7 +222,7 @@ export class DeckProps {
     for (const hl of holes) key += `${hl.id}:${hl.side}:${hl.along.toFixed(3)}|`;
     if (key === this.holesKey) return;
     this.holesKey = key;
-    const layout = deckLayoutFor(this.shipClass);
+    const layout = deckLayoutFor(this.shipClass, this.design);
     const geo = markerGeometry();
     const live = new Set<number>();
     for (const hl of holes) {

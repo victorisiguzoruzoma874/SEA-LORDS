@@ -6,7 +6,7 @@ import type { Quality } from '../state/store';
 import { glintTexture } from './boss-fx';
 import { hash01, mixHex } from './boss-fx-plan';
 import { softTexture } from './hushwater-fx';
-import { impactStyle, sparkFan, type ImpactKind } from './impact-plan';
+import { impactStyle, sparkFan, type ImpactKind, type ImpactSurface } from './impact-plan';
 
 interface Spr { s: THREE.Sprite; mat: THREE.SpriteMaterial }
 const mk = (g: THREE.Group, map: THREE.Texture, blending: THREE.Blending): Spr => {
@@ -36,9 +36,9 @@ export class ImpactFx {
   }
 
   /** A blow landed at (x, y, z), travelling along the unit direction (dx, dz). */
-  hit(x: number, y: number, z: number, dx: number, dz: number, kind: ImpactKind, tier: number, heavy: boolean): void {
+  hit(x: number, y: number, z: number, dx: number, dz: number, kind: ImpactKind, tier: number, heavy: boolean, surface: ImpactSurface = 'flesh', weight = 1): void {
     if (this.disposed) return;
-    const st = impactStyle(kind, tier, heavy, this.quality), seed = (this.seed += 1.37) + x * 0.31 + z * 0.17;
+    const st = impactStyle(kind, tier, heavy, this.quality, surface, weight), seed = (this.seed += 1.37) + x * 0.31 + z * 0.17;
     const f = this.flashes[this.fc++ % this.flashes.length];
     f.on = true; f.age = 0; f.dur = kind === 'block' ? 0.14 : 0.24; f.size = st.flash; f.core = st.core; f.edge = st.edge; f.glint = st.glint; f.spin = hash01(seed) * 3;
     f.a.s.position.set(x, y, z); f.b.s.position.set(x, y, z);
@@ -47,6 +47,8 @@ export class ImpactFx {
       const q = this.parts[this.pc++ % this.parts.length];
       q.on = true; q.age = 0; q.life = p.life; q.vx = p.vx; q.vy = p.vy; q.vz = p.vz; q.size = p.size * (heavy ? 1.2 : 1); q.core = st.core; q.edge = st.edge; q.dust = false; q.s.s.position.set(x, y, z); q.s.mat.blending = THREE.AdditiveBlending;
     }
+    // hide and stone shed grit; a ghost bleeds cold light, not sparks
+    if (surface === 'stone' && kind !== 'block' && kind !== 'parry') this.dust(x, y - 0.3, z, dx, dz, heavy ? 5 : 3);
     if (st.ring) {
       const r = this.rings[this.rc++ % this.rings.length];
       r.on = true; r.age = 0; r.dur = 0.34 + 0.06 * Math.min(2, st.ringR); r.r1 = st.ringR; r.core = st.core; r.mesh.position.set(x, y, z);

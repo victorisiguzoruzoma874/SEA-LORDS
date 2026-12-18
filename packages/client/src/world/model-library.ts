@@ -51,6 +51,10 @@ export const WORLD_MODELS = {
   // The Paladin (Mixamo "Paladin J Nordstrom", sword and shield): every hostile NPC on a ship and the guardian of the Whisper Steps summit. Twenty-six clips
   // (characters/paladin-motion.ts maps poses to them), made by tools/models/build-paladin.mjs from the Mixamo FBX set.
   paladin: { path: C + 'paladin.glb', size: 2.1, rigged: true, anchor: 'mixamorigHips' },
+  // The Void Pirate (Mixamo "VoidPirate", hooded, cloaked): the NPC sailors of the player's own ship. Its own Kneel / Working On Device clips make the repair
+  // (KneelDown → Repair → KneelUp) and it carries the Paladin's whole clip set besides; the Dwarven Sword rides at its hip (Prop_SwordHip) or in its right hand
+  // (Prop_SwordHand). Made by tools/models/build-voidpirate.mjs.
+  voidpirate: { path: C + 'voidpirate.glb', size: 2.05, rigged: true, anchor: 'mixamorigHips' },
   // Creatures without a rig: they stand, sway and turn (world/creatures.ts).
   female_spirit: { path: K + 'female_spirit.glb', size: 2.4 },
   orc_warchief: { path: K + 'orc_warchief.glb', size: 2.8 },
@@ -143,11 +147,14 @@ const cache = new Map<WorldModelId, Promise<Template | null>>();
 const ready = new Map<WorldModelId, Template | null>();
 
 /** World-space bounds of the meshes under `root`, from their vertices (a skinned mesh in its bind pose). */
+/** A carried prop (a weapon parented to a bone, named `Prop_*` by the build scripts): not part of the body's size, and keeps its own metal. */
+const isProp = (o: THREE.Object3D): boolean => o.name.startsWith('Prop_') || !!o.parent?.name.startsWith('Prop_');
+
 function measure(root: THREE.Object3D): THREE.Box3 {
   root.updateMatrixWorld(true);
   const box = new THREE.Box3(), v = new THREE.Vector3();
   root.traverse(o => {
-    if (!(o instanceof THREE.Mesh)) return;
+    if (!(o instanceof THREE.Mesh) || isProp(o)) return;
     const pos = o.geometry.getAttribute('position');
     if (!pos) return;
     const skinned = o instanceof THREE.SkinnedMesh;
@@ -171,6 +178,7 @@ function prepare(id: WorldModelId, scene: THREE.Group, clips: THREE.AnimationCli
     if (o instanceof THREE.SkinnedMesh) o.frustumCulled = false;
     for (const m of Array.isArray(o.material) ? o.material : [o.material]) {
       if (!(m instanceof THREE.MeshStandardMaterial)) continue;
+      if (isProp(o)) { m.metalness = 0.8; m.roughness = 0.65; continue; }   // a steel blade under the sky's environment light (its texture modulates both)
       m.metalness = 0; m.roughness = Math.max(m.roughness, 0.85);
       if (def.gain && def.gain !== 1) m.color.multiplyScalar(def.gain);
       if (def.foliage && (m.alphaTest > 0 || m.transparent)) { m.side = THREE.DoubleSide; m.transparent = false; m.alphaTest = m.alphaTest || 0.4; m.depthWrite = true; }
