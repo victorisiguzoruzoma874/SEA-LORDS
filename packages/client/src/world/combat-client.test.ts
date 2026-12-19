@@ -32,7 +32,7 @@ describe('CombatClient', () => {
   it('enemy hits create feedback, flash and reactions; hits on me shake the camera and stagger the local figure', () => {
     const { c, ch } = client(); c.onEnemies([view('e1')]);
     c.onEvents([hit({ damage: 14, staggered: true })]);
-    expect(c.fx.texts.map((t) => t.text)).toEqual(['14']); expect(c.enemies.flash('e1')).toBeGreaterThan(0); expect(c.enemies.playingOf('e1')).toBe('stagger');
+    expect(c.fx.texts.map((t) => t.text)).toEqual(['14']); expect(c.enemies.flash('e1')).toBeGreaterThan(0); expect(c.enemies.playingOf('e1')).toBe('reactLarge');
     c.onEvents([hit({ attackerId: 'e1', targetId: 'me', targetKind: 'player', damage: 6, staggered: true })]);
     expect(c.shake).toBeGreaterThan(0.2); expect(ch.playing()).toBe('stagger'); c.dispose(); ch.dispose();
   });

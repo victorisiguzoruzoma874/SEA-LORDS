@@ -110,11 +110,12 @@ describe('EnemyViews boarding fight', () => {
     v.onEvent({ t: 'combat_telegraph', enemyId: 'bf:a', attackId: 'stab', kind: 'melee', windupSec: 0.4, reach: 1.7, halfArc: 0.6 });
     expect(v.playingOf('bf:a')).toBe('bayonetStab'); v.dispose();
   });
-  it('boarding enemies flinch on a hit and reel on a stagger; island enemies do not flinch', () => {
-    const v = new EnemyViews('low'); v.sync([view('bf:a', { archetype: 'boarder', state: 'approach' }), view('isl', { state: 'approach' })]); settle(v, 0.1);
+  it('boarding enemies flinch on a hit and reel on a stagger; island humans flinch like the ship crews and animals do not', () => {
+    const v = new EnemyViews('low'); v.sync([view('bf:a', { archetype: 'boarder', state: 'approach' }), view('isl', { archetype: 'wolf', state: 'approach' }), view('man', { archetype: 'raider', state: 'approach' })]); settle(v, 0.1);
     v.onEvent(hit('bf:a')); expect(v.playingOf('bf:a')).toBe('hitReact');
     v.onEvent(hit('bf:a', { staggered: true })); expect(v.playingOf('bf:a')).toBe('reactLarge');
     v.onEvent(hit('isl')); expect(v.playingOf('isl')).toBeNull();
+    v.onEvent(hit('man')); expect(v.playingOf('man')).toBe('hitReact');
     v.dispose();
   });
   it('a defender winding up is not interrupted by a scratch', () => {

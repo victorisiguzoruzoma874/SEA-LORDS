@@ -33,7 +33,7 @@ export interface WorldModelDef {
   anchor?: string;
 }
 
-const C = '/models/world/characters/', K = '/models/world/creatures/', A = '/models/world/animals/', T = '/models/world/trees/';
+const C = '/models/world/characters/', A = '/models/world/animals/', T = '/models/world/trees/';
 
 /** Every model the game draws through this library. Sizes are the game's, not the files'. */
 export const WORLD_MODELS = {
@@ -50,8 +50,6 @@ export const WORLD_MODELS = {
   // The Merchant (Mixamo "Ch40": the bearded trader in a long coat): every merchant, the traders ashore (folk.ts) and the hands of merchant ships (crew.ts).
   // Idle / Walk / Run plus jump, turns and strafes from the Locomotion Pack; hair and beard are cut-out cards. Made by tools/models/build-merchant.mjs.
   merchant: { path: C + 'merchant.glb', size: 2.1, rigged: true, anchor: 'mixamorigHips' },
-  // The raider is the Raider enemy's body (folk-enemy.ts).
-  raider_human: { path: K + 'raider_human.glb', size: 2.15 },
   // Animals (shared fauna.ts species of the same names).
   // Landmark trees and props.
   banyan: { path: T + 'banyan.glb', size: 19, foliage: true },

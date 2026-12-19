@@ -8,7 +8,7 @@ small pointer files, run `git lfs pull`.
 |---|---|
 | `characters-animated/` | 1 character (the castaway), decimated + rigged, clips: Idle, Walk, Run, Attack, LookAround, WalkLook |
 | `animals-animated/` | wolf and deer, rigged, clips: Idle, Walk, Run, LookAround, WalkLook |
-| `characters-static/` | 2 characters as downloaded (no rig, high poly) |
+| `characters-static/` | 1 character as downloaded (no rig, high poly) |
 | `animals-static/` | 2 animals as downloaded (no rig) |
 | `ships/` | 3 pirate ships (`pirate_ship_rigged.glb` has the sail positions corrected) |
 | `trees/` | 3 trees / forest scenes and the 1000-asset low-poly nature pack |

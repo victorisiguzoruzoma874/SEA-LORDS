@@ -30,12 +30,22 @@ export function enemyAttackClip(a: Pick<EnemyAttack, 'kind' | 'windupSec' | 'act
 
 /** Enemy archetypes of the ship-to-ship boarding fight (the defenders and their captain; their ids start with `bf:`). */
 export const BOARDING_ARCHETYPES: ReadonlySet<string> = new Set(['boarder', 'boarder_stabber', 'boarder_brute', 'ship_captain']);
+/** The human enemies of the islands (scavengers, raiders, stalkers, brutes, sentinels, champions): drawn as the Paladin, like the enemy crews of ships. */
+export const ISLAND_HUMAN_ARCHETYPES: ReadonlySet<string> = new Set(['scavenger', 'raider', 'stalker', 'brute', 'sentinel', 'elite']);
+/** Every enemy archetype drawn as the Paladin, with his motion-captured fight clips. */
+export const PALADIN_ARCHETYPES: ReadonlySet<string> = new Set([...BOARDING_ARCHETYPES, ...ISLAND_HUMAN_ARCHETYPES]);
 export const isBoardingEnemyId = (id: string): boolean => id.startsWith('bf:');
 /** Boarding-fight attack -> the motion-captured clip it plays (by archetype, then attack id). Anything missing falls back to enemyTiming's pose. */
 const BOARDING_CLIPS: Readonly<Record<string, Readonly<Record<string, Pose>>>> = {
   boarder: { slash: 'slash', lunge: 'stab' },
   boarder_stabber: { stab: 'bayonetStab', stab_double: 'daggerStab' },
   boarder_brute: { overhead: 'axeDown', sweep: 'axeBackhand' },
+  scavenger: { jab: 'bayonetStab' },
+  raider: { slash: 'slash', lunge: 'stab' },
+  stalker: { ambush_stab: 'daggerStab' },
+  brute: { overhead: 'axeDown', sweep: 'axeBackhand' },
+  sentinel: { shield_bash: 'axeKick' },
+  elite: { combo_a: 'axeCombo', rend: 'axeDown' },
   ship_captain: { cleave: 'axeDown', combo: 'axeCombo', backhand: 'axeBackhand', spin: 'axeSpin', kick: 'axeKick', leap: 'axeLeap' },
 };
 /** Pose impact fractions the telegraph is stretched by: a captured clip lands its blow at its own impact fraction, the three generic poses at IMPACT_U. */

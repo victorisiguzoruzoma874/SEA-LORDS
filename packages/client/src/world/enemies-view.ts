@@ -4,9 +4,8 @@
 import * as THREE from 'three';
 import { ENEMIES, type CombatEvent, type EnemyView, type HitEvent } from '@ahoy/shared';
 import { createCharacter, type Character, type CombatProp, type Pose } from './characters';
-import { createFolkEnemy } from './folk-enemy';
 import { createPaladinCharacter, preloadPaladin } from './characters/model-character';
-import { canLoadWorldModels, loadWorldModels } from './model-library';
+import { canLoadWorldModels } from './model-library';
 import { NpcLoco } from './characters/npc-loco';
 import { AnimalFigure, type AnimalKind } from './animal-figure';
 import { WraithFigure } from './wraith-figure';
@@ -17,7 +16,7 @@ import { WolfFigure, type WolfVariant } from './wolf-figure';
 import { TigerFigure } from './tiger-figure';
 import { DustFx } from './hushwater-fx';
 import { shakeFalloff } from './hushwater-fight';
-import { BOARDING_ARCHETYPES, CAPTAIN_ACCENT, CREW_ACCENT, enemyAttackClipFor, enemyLook, isBoardingEnemyId, kitProp, reactionClip, type Clip } from './combat-anim';
+import { PALADIN_ARCHETYPES, CAPTAIN_ACCENT, CREW_ACCENT, enemyAttackClipFor, enemyLook, isBoardingEnemyId, kitProp, reactionClip, type Clip } from './combat-anim';
 import { BloodFx } from './blood-fx';
 import { MaterialFlash } from './hit-flash';
 import { GaitFilter, anticipation, animDue, animStride, followThrough, staggerLean } from './anim-blend';
@@ -87,7 +86,7 @@ export class EnemyViews {
   /** Dust, chips and rings for the guards' blows; created on first use. */
   private dustFx = (): DustFx => { if (!this.dust) { this.dust = new DustFx(this.quality === 'low' ? 32 : 72, 4); this.group.add(this.dust.group); } return this.dust; };
   /** Terrain height under (x, z); islands are not flat. */
-  constructor(private quality: Quality, private groundY: (x: number, z: number) => number = () => 0) { this.group.name = 'enemies'; if (canLoadWorldModels()) { void loadWorldModels(['raider_human']).catch(() => { /* the code-built humanoid stays */ }); preloadPaladin(); } }
+  constructor(private quality: Quality, private groundY: (x: number, z: number) => number = () => 0) { this.group.name = 'enemies'; if (canLoadWorldModels()) { preloadPaladin(); } }
 
   count(): number { return this.entries.size; }
   has(id: string): boolean { return this.entries.has(id); }
@@ -122,7 +121,7 @@ export class EnemyViews {
       : tiger ? new TigerFigure(seed, this.quality) as unknown as Character
       : def.kit.animal ? new AnimalFigure(animal as AnimalKind, seed) as unknown as Character
       : v.archetype === 'ship_captain' ? this.makeCaptain(v, def)
-      : (v.archetype === 'raider' && createFolkEnemy('raider_human', v.id) as unknown as Character | null) || (BOARDING_ARCHETYPES.has(v.archetype) ? createPaladinCharacter : createCharacter)({ look: enemyLook(v.id, def.kit, BOARDING_ARCHETYPES.has(v.archetype) ? CREW_ACCENT : undefined), role: 'npc_sailor', owner: 'npc', quality: this.quality, mocapCombat: true });
+      : (PALADIN_ARCHETYPES.has(v.archetype) ? createPaladinCharacter : createCharacter)({ look: enemyLook(v.id, def.kit, PALADIN_ARCHETYPES.has(v.archetype) ? CREW_ACCENT : undefined), role: 'npc_sailor', owner: 'npc', quality: this.quality, mocapCombat: true });
     ch.setWeapon((v.archetype === 'boarder_brute' ? 'rammer' : kitProp(def.kit)) as CombatProp);   // the brute swings the ship's long rammer as his maul
     ch.root.scale.setScalar(selfScaled ? 1 : def.kit.scale);
     ch.root.position.set(v.x, this.gy(v.id, v.x, v.z), v.z); ch.root.rotation.y = v.heading;
@@ -179,7 +178,7 @@ export class EnemyViews {
     if (h.targetKind === 'enemy') {
       const e = this.entries.get(h.targetId); if (!e) return;
       if (isSuccessfulHit(h)) this.hitFeedback(e, h);
-      const boarding = isBoardingEnemyId(e.id);
+      const boarding = isBoardingEnemyId(e.id) || PALADIN_ARCHETYPES.has(e.view.archetype);   // every Paladin flinches and reels
       let r = reactionClip(h, boarding);
       if (boarding && r && !e.dying) {
         // A winding-up or hold-state defender is not interrupted by a scratch (the server keeps the attack going), only by a stagger; the captain only reels from a real stagger.
