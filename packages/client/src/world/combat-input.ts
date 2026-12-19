@@ -203,7 +203,9 @@ export class CombatController {
   key(code: string, down: boolean): boolean {
     if (!this.ports.active()) return false;
     const is = (id: string): boolean => controls.matches(id, code);
-    if (this.ports.mode?.() === 'deck' && !this.ports.boarding?.() && down && !deckKeyFree(code)) return false;
+    // On your own deck the ship owns its keys (F is Use / jump overboard), but once the sword is out the attack key swings it: Z draws, then F cuts.
+    const swingKey = this.drawLeft > 0 && is('onfoot.attack');
+    if (this.ports.mode?.() === 'deck' && !this.ports.boarding?.() && down && !deckKeyFree(code) && !swingKey) return false;
     if (is('onfoot.attack')) { if (down) this.strike(); else this.fightUp(); return true; }   // the attack KEY draws and swings in one press (the on-screen FIGHT button draws first, its label says so)
     if (is('onfoot.guard')) { down ? this.guardDown() : this.guardUp(); return true; }
     if (is('onfoot.equipment')) { if (down) this.ports.toggleEquipment?.(); return true; }

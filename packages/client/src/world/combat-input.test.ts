@@ -129,6 +129,14 @@ describe('CombatController: Old Rusty Sword and deck mode', () => {
     expect(r.c.key('KeyQ', true)).toBe(true); expect(r.c.key('KeyQ', false)).toBe(true);
     expect(r.c.pointer(0, true)).toBe(false);   // the deck mouse belongs to the camera
   });
+  it('on the deck Z draws the sword and then F swings it; F is still the ship\'s use key while the sword is sheathed', () => {
+    const r = swordRig('deck'); r.sent.length = 0;
+    expect(r.c.key('KeyF', true)).toBe(false);                        // sheathed: F belongs to the ship
+    expect(r.c.key('KeyZ', true)).toBe(true); expect(r.c.drawn).toBe(true);
+    expect(r.c.key('KeyF', true)).toBe(true); expect(r.sent.some((i) => i.t === 'combat_attack')).toBe(true);
+    r.c.key('KeyF', false); r.c.sheathe();
+    expect(r.c.key('KeyF', true)).toBe(false);                        // sheathed again: back to the ship
+  });
   it('in a boarding fight the ship keys are dead, so F attacks and the digits switch weapons', () => {
     const r = swordRig('deck', true); r.sent.length = 0;
     expect(r.c.key('KeyF', true)).toBe(true); expect(r.sent[0]).toMatchObject({ t: 'combat_attack', weapon: 'old_rusty_sword' });

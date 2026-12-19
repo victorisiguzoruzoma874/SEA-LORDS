@@ -14,6 +14,7 @@ import type { CombatIntent } from '@ahoy/shared';
 import { CombatClient } from './combat-client';
 import type { Project } from './combat-hud';
 import { getOnFoot } from './onfoot';
+import { controls } from '../state/controls';
 import { stanceCanFight, stanceNote, type CombatStance } from './combat-context';
 import { fightView, fightLabelWithKey } from './fight-button';
 import { SlashFx } from './slash-fx';
@@ -128,7 +129,9 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   const down = (e: KeyboardEvent) => {
     // macOS never sends the keyup of a key that was already held when Cmd went down: let go of a held swing / guard instead of leaving it stuck.
     if (e.metaKey && (e.code === 'MetaLeft' || e.code === 'MetaRight')) { c.attackUp(); c.guardUp(); }
-    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing() || !live()) return;
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || typing()) return;
+    // At the helm or a station the sword stays put, but say why instead of doing nothing.
+    if (!live()) { const s = stance(); if ((s === 'helm' || s === 'post') && (controls.matches('onfoot.draw', e.code) || controls.matches('onfoot.attack', e.code))) { const n = stanceNote(s); if (n) o.onDenied?.('stance'); } return; }
     if (c.key(e.code, true)) { e.preventDefault(); e.stopImmediatePropagation(); }
   };
   const up = (e: KeyboardEvent) => { c.key(e.code, false); };   // releases always pass: a held attack / guard must not stick
