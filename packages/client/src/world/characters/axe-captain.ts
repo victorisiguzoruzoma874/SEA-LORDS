@@ -154,6 +154,9 @@ export class AxeCaptain implements Character {
   private chain = 0; private lastSwing = -99; private clock = 0;
   private baseId: AxeClipId = 'idle';
   private running = false;
+  /** Called once per footfall of the walk / run clip (`run` = at a run), at the clip's own touch-down frames; the sound of a step is kept in step with the legs. */
+  onFootfall?: (run: boolean) => void;
+  private stepPhase = -1; private stepClip: AxeClipId | null = null;
   private layer = { full: 0 };
   private axeInHand = false;
   private drawing: { kind: 'draw' | 'sheathe'; t: number; grab: number; dur: number } | null = null;
@@ -325,6 +328,23 @@ export class AxeCaptain implements Character {
   }
   private seatAxeNow(): void { const rig = this.rig; if (!rig) return; const h = this.axeShouldBeInHand(); if (h !== this.axeInHand || !rig.axe?.parent) { this.axeInHand = h; rig.seatAxe(h); } }
 
+  /** Touch-down phases (0..1 of the cycle) of the left and right foot, measured from the clips' foot bones: where each foot plants and starts to slide back at body speed. */
+  private static readonly TOUCHDOWN: Record<'walk' | 'run', readonly [number, number]> = { walk: [0.29, 0.78], run: [0.3, 0.78] };
+  /** One callback per touch-down of the base clip that is on screen, from the clip's own time, so sound and feet cannot drift apart. */
+  private trackFootfalls(rig: RigState): void {
+    const id = this.baseId, gait = id === 'walk' || id === 'run' ? id : null;
+    const a = gait ? rig.actions.get(gait) : undefined;
+    if (!gait || !a || (rig.weight.get(gait) ?? 0) < 0.5) { this.stepClip = null; return; }
+    const dur = a.getClip().duration, ph = (((a.time % dur) + dur) % dur) / dur;
+    const prev = this.stepClip === gait ? this.stepPhase : -1;
+    this.stepClip = gait; this.stepPhase = ph;
+    if (prev < 0 || !this.onFootfall) return;
+    for (const f of AxeCaptain.TOUCHDOWN[gait]) {
+      // crossed `f` since the last frame (the cycle may have wrapped in between)
+      if (prev <= ph ? prev < f && f <= ph : f > prev || f <= ph) { this.onFootfall(gait === 'run'); break; }
+    }
+  }
+
   private setBase(id: AxeClipId, ts: number, instant = false): void {
     const rig = this.rig; if (!rig) return;
     this.baseId = id;
@@ -389,6 +409,7 @@ export class AxeCaptain implements Character {
     rig.scene.rotation.x = fallen.pitch; rig.scene.position.set(0, fallen.y + lift, fallen.z);
     // ── move, then seat things that follow the hands ──
     rig.mixer.update(dt);
+    this.trackFootfalls(rig);
     this.seatAxeNow();
     rig.scene.updateMatrixWorld(true);
   }
