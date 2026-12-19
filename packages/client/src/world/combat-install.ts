@@ -83,7 +83,10 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   const sfx = createCombatAudio();
   // the axe head biting the ground (a chop or the leap's landing blow): a thud and a short, heavy jolt
   slash.onGroundStrike = (_x, _y, _z, heavy) => { sfx.thud(heavy ? 1 : 0.6, 1); const fx = client.fx; if ((heavy ? 0.36 : 0.22) >= fx.shake) fx.shakeFreq = SHAKE_FREQ.heavy; fx.shake = Math.max(fx.shake, heavy ? 0.36 : 0.22); };
-  let stepAt: { x: number; z: number } | null = null, strideLeft = 1.2;
+  // Footfalls come from the walk clip's own touch-down frames (AxeCaptain.onFootfall), so they land with the feet. They sound only while the figure really
+  // walks in its own frame: on a ship that is the deck (its position inside the ship), so the ship sailing under a standing sailor makes no steps.
+  let stepAt: { x: number; z: number } | null = null, walkedAt = -1, clock = 0;
+  const footfall = (run: boolean) => { if (clock - walkedAt < 0.2) sfx.step(run ? 1 : 0.7); };
   const timers = new Set<ReturnType<typeof setTimeout>>();
   client.onAttackClip = (ch, w, combo, clip) => {
     slash.start(ch, w, combo, clip, ch instanceof AxeCaptain ? 'axe' : undefined);
@@ -148,10 +151,15 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
     client, stance, audio: sfx, slash,
     update(dt, t) {
       client.update(dt, t); slash.update(dt);
-      // boots on the ground / deck: one footfall per stride of the local walker (a jump in position, like a respawn or a ship change, is not walking)
-      const p = o.stance?.() === 'none' ? null : (getOnFoot()?.walker() ?? o.deckPose?.() ?? null);
-      if (p && stepAt) { const d = Math.hypot(p.x - stepAt.x, p.z - stepAt.z); if (d < Math.max(0.5, dt * 14)) { strideLeft -= d; if (strideLeft <= 0) { strideLeft += 1.7; sfx.step(0.7); } } }
-      stepAt = p ? { x: p.x, z: p.z } : null;
+      // is the local figure walking over its own ground (island) or deck (position inside the ship)? A jump in position (respawn, ship change) is not walking.
+      clock += dt;
+      const l = o.stance?.() === 'none' ? null : o.local();
+      if (l) {
+        if (l instanceof AxeCaptain && l.onFootfall !== footfall) l.onFootfall = footfall;
+        const x = l.root.position.x, z = l.root.position.z;
+        if (stepAt && dt > 0) { const d = Math.hypot(x - stepAt.x, z - stepAt.z); if (d / dt > 0.3 && d < Math.max(0.5, dt * 14)) walkedAt = clock; }
+        stepAt = { x, z };
+      } else stepAt = null;
     },
     dispose() {
       for (const off of offs) off();

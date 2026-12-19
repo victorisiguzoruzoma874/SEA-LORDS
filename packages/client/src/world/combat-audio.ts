@@ -56,7 +56,7 @@ function userVolume(): number {
 }
 
 /** Minimum seconds between two sounds of one category. */
-const GAP: Record<string, number> = { swish: 0.07, hit: 0.05, clang: 0.08, bite: 0.12, claw: 0.12, growl: 0.9, roar: 1.6, grab: 0.4, wail: 1.2, step: 0.18, thud: 0.1, whoosh: 0.15, body: 0.12, beat: 0.3, charge: 0.4, blast: 0.12 };
+const GAP: Record<string, number> = { swish: 0.07, hit: 0.05, clang: 0.08, bite: 0.12, claw: 0.12, growl: 0.9, roar: 1.6, grab: 0.4, wail: 1.2, step: 0.11, thud: 0.1, whoosh: 0.15, body: 0.12, beat: 0.3, charge: 0.4, blast: 0.12 };
 /** Base pitch of each power's ringing tone, and how noisy / bright it is. */
 const MAGIC: Record<MagicKind, { f: number; noise: BiquadFilterType; nf: number; tone: OscillatorType; low: number }> = {
   acid: { f: 220, noise: 'bandpass', nf: 900, tone: 'sawtooth', low: 0.5 },
