@@ -36,51 +36,26 @@ describe('garment helpers are pure', () => {
   });
 });
 
-describe('the sea captain model', () => {
-  it('is a male, broad-shouldered build 7 appended after the old builds', () => {
-    const c = REFERENCE_CAST.find(x => x.id === 'player-captain')!;
-    expect(c.female).toBe(false); expect(c.build).toBe(7); expect(BUILD_COUNT).toBe(8);
-    expect(referenceDims('player-captain').sh).toBeGreaterThan(BUILD_DIMS[0].sh);
-  });
-  it.each(['low', 'medium', 'high'] as const)('builds finite, skinned geometry at %s quality', (q) => {
-    const s = sculptReferenceBody('player-captain', q);
-    for (const g of s.parts) {
-      const p = g.getAttribute('position'), si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight');
-      expect(p.count).toBeGreaterThan(0);
-      for (let i = 0; i < p.array.length; i++) if (!Number.isFinite(p.array[i])) throw new Error('non-finite position');
-      for (let i = 0; i < si.count; i++) { expect(si.getComponent(i, 0)).toBeLessThan(BONE_COUNT); expect(sw.getX(i) + sw.getY(i) + sw.getZ(i) + sw.getW(i)).toBeCloseTo(1, 3); }
-      g.dispose();
-    }
-  });
-  it('uses the new secondary bones', () => {
-    const s = sculptReferenceBody('player-captain', 'medium'), used = new Set<number>();
-    for (const g of s.parts) { const si = g.getAttribute('skinIndex'), sw = g.getAttribute('skinWeight'); for (let i = 0; i < si.count; i++) for (let k = 0; k < 4; k++) if (sw.getComponent(i, k) > 0) used.add(si.getComponent(i, k)); g.dispose(); }
-    // The scanned tricorn (captain-scan.ts) has no feather and the recording's outfit no necklaces: those two secondary bones stay unused.
-    for (const b of [B.skL, B.skR, B.tailL, B.tailR, B.pouch]) expect(used.has(b), `bone ${b}`).toBe(true);
-    for (const b of [B.feather, B.beads]) expect(used.has(b), `bone ${b}`).toBe(false);
-  });
-});
-
 const visibleProps = (c: Character) => c.root.children.filter((o): o is THREE.Mesh => (o as THREE.Mesh).isMesh && !(o as THREE.SkinnedMesh).isSkinnedMesh && o.visible);
 const run = (c: Character, pose: Pose, sec = 1) => { c.setPose(pose); let t = 0; for (let i = 0; i < sec * 60; i++) { t += 1 / 60; c.update(1 / 60, t); } };
 
 describe('the own swimmer', () => {
   it('every swimmer, own or crew who joined, is the Sea Lord', () => {
     const own = new SwimmerFigure('tide_reavers', 5, 'low', true), other = new SwimmerFigure('tide_reavers', 5, 'low', false);
-    expect(own.character()).toBeInstanceOf(AxeCaptain);   // the player is the Axe Captain; the code-built captain stands in under him
+    expect(own.character()).toBeInstanceOf(AxeCaptain);   // the player is the Axe Captain; the (never drawn) stand-in lives under him
     expect(other.character()).toBeInstanceOf(AxeCaptain);
     own.character().dispose?.(); other.character().dispose?.();
   });
-  it('shows no weapon standing unarmed, with the secondary motion running', () => {
-    // the code-built player captain (what stands in under the Axe Captain until his model loads)
-    const c = createCharacter({ look: 5, role: 'crew', owner: 'tide_reavers', quality: 'low', unarmedIdle: true, mocap: true, referenceId: 'player-captain', own: true }, true);
+  it('shows no weapon standing unarmed, ', () => {
+    // the hidden stand-in under the Axe Captain
+    const c = createCharacter({ look: 5, role: 'crew', owner: 'tide_reavers', quality: 'low', unarmedIdle: true, mocap: true, referenceId: 'tide-reaver-boarder', own: true }, true);
     for (const p of ['idle', 'walk', 'run', 'idle'] as Pose[]) { run(c, p); expect(visibleProps(c), p).toHaveLength(0); }
     c.setCarry('cutlass'); run(c, 'idle'); expect(visibleProps(c)).toHaveLength(1); expect(c.isDrawn()).toBe(false);
     c.setDrawn(true); run(c, 'idle', 1); expect(c.isDrawn()).toBe(true);
     c.dispose?.();
   });
   it('dispose frees the geometry and is idempotent', () => {
-    const c = createCharacter({ look: 3, role: 'crew', owner: 'tide_reavers', quality: 'low', referenceId: 'player-captain', unarmedIdle: true });
+    const c = createCharacter({ look: 3, role: 'crew', owner: 'tide_reavers', quality: 'low', referenceId: 'tide-reaver-boarder', unarmedIdle: true });
     run(c, 'walk'); c.dispose?.(); expect(() => c.dispose?.()).not.toThrow();
   });
 });

@@ -46,11 +46,11 @@ describe('reference hands', () => {
   }, 60_000);
 
   it('is deterministic and mirrors left/right', () => {
-    const a = handVerts('player-captain', 'high', 1).verts, b = handVerts('player-captain', 'high', -1).verts;
+    const a = handVerts('tide-reaver-boarder', 'high', 1).verts, b = handVerts('tide-reaver-boarder', 'high', -1).verts;
     expect(a.length).toBe(b.length);
     // Mirroring flips triangle winding, so compare the vertex sets, not their order.
     const key = (v: T.Vector3) => `${v.x.toFixed(5)},${v.y.toFixed(5)},${v.z.toFixed(5)}`.replace(/-0\.00000/g, '0.00000');
     expect(a.map(key).sort()).toEqual(b.map(key).sort());
-    expect(handVerts('player-captain', 'high', 1).verts.map(key)).toEqual(a.map(key));
+    expect(handVerts('tide-reaver-boarder', 'high', 1).verts.map(key)).toEqual(a.map(key));
   }, 60_000);
 });

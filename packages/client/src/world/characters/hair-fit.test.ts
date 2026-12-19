@@ -38,9 +38,9 @@ describe('hair and headwear fit', () => {
   });
 
   it('is deterministic', () => {
-    for (const id of ['player-captain', 'stormcaller-saboteur', 'fisher-deckhand'] as const) for (const which of ['hair', 'headwear'] as const) {
+    for (const id of ['stormcaller-saboteur', 'fisher-deckhand'] as const) for (const which of ['hair', 'headwear'] as const) {
       const a = build(id, 'high', which).pts, b = build(id, 'high', which).pts;
-      expect(a.length > 0 || (id === 'player-captain' && which === 'headwear')).toBe(true);
+      expect(a.length > 0).toBe(true);
       expect(a).toEqual(b);
     }
   });

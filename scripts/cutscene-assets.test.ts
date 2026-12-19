@@ -18,15 +18,15 @@ describe('cutscene stage items', () => {
     let n = 0;
     for (const c of ALL_CUTSCENES) for (const it of c.stage ?? []) {
       const [kind, id] = it.model.split(':');
-      // `world:<id>` stages a built game character (public/models/world/characters), `cast:` a reference-cast actor, anything else a cutscene prop
-      const file = kind === 'world' ? resolve(PUB, 'world/characters', `${id}.glb`) : resolve(PUB, kind === 'cast' ? 'reference-cast' : 'cutscene', `${id}.glb`);
+      // `world:<id>` stages a built game character (public/models/world/characters) anything else a cutscene prop
+      const file = kind === 'world' ? resolve(PUB, 'world/characters', `${id}.glb`) : resolve(PUB, 'cutscene', `${id}.glb`);
       expect(existsSync(file), `${c.id}: ${it.model}`).toBe(true);
       const clips = glbClips(file);
-      const want = it.clip ?? (kind === 'cast' ? 'idle' : null);   // a world character is checked for its file only unless the stage item names a clip
+      const want = it.clip ?? null;   // a world character is checked for its file only unless the stage item names a clip
       if (want) expect(clips, `${c.id}: ${it.model} clip ${want}`).toContain(want);
       if (it.shots) { expect(it.shots[0]).toBeLessThanOrEqual(it.shots[1]); expect(it.shots[1]).toBeLessThan(c.shots.length); }
       n++;
     }
-    expect(n).toBeGreaterThan(10);
+    expect(n).toBeGreaterThan(0);
   });
 });

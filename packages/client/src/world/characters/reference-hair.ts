@@ -136,7 +136,6 @@ export function buildHair(r: RefCtx): void {
   if (r.c.outfit) { npcHair(r); return; }
   const k = kit(r), { e, P, put, lock, hairline } = k, c = r.c, is = r.is, hair = c.hair;
   const dark = tint(hair, .78), light = tint(hair, 1.18);
-  if (r.id === 'player-captain') { seaCaptainHair(k, r); return; }
   const capRes = { nu: P(10, 20, 28), nv: P(4, 6, 8) };
 
   if (is('captain')) {
@@ -412,7 +411,6 @@ export function along(g: T.BufferGeometry, pos: V3, dir: V3) {
 export function buildHeadwear(r: RefCtx): void {
   if (r.c.outfit) { npcHeadwear(r); return; }
   const k = kit(r), { s, e, P, put, lock } = k, c = r.c, is = r.is;
-  if (r.id === 'player-captain') { seaCaptainHat(k); return; }
 
   if (is('raider')) {
     // Knotted headband over the forehead and hair, with two long ragged tails.
@@ -577,31 +575,6 @@ export function hood(k: Kit, coat: string) {
 
 
 /**
- * The video captain's hair and facial hair: dark hair going grey at the temples, receding, swept back over the ears and
- * hanging behind to the collar; a salt-and-pepper goatee and moustache (stubble is a skin patch in reference-head.ts).
- */
-function seaCaptainHair(k: Kit, r: RefCtx): void {
-  const { e, P, put, lock, hairline } = k, hair = r.c.hair, dark = tint(hair, .8), grey = '#6e6963', salt = '#5f5a54', pepper = '#3a3531';
-  const edge = hairline([[0, 1.932], [.35, 1.926], [.7, 1.902], [1.1, 1.884], [1.4, 1.873], [1.8, 1.86], [2.05, 1.78], [2.5, 1.70], [PI, 1.66]]);
-  put(capGeo(e, { nu: P(10, 20, 28), nv: P(4, 6, 8), edge, thick: (_az, pol) => .011 + .011 * ss(1.7, .4, pol) }), hair);
-  // Temples and sides, grey-streaked, combed back over the ears.
-  for (const side of [-1, 1]) for (const [j, az, yEnd, w] of P([[0, 1.55, 1.79, .024]], [[0, 1.45, 1.80, .022], [1, 1.75, 1.76, .026]], [[0, 1.35, 1.815, .02], [1, 1.6, 1.79, .022], [2, 1.85, 1.75, .026], [3, 2.1, 1.7, .028]]) as [number, number, number, number][])
-    lock(j % 3 === 1 ? grey : hair, fall(e, side * az, .95, side * (az + .25), 1.62, .012, Math.max(yEnd, 1.74), { flare: .06, wave: .006, ph: j }), { w, th: .5, root: .8, tip: .1 }, k.SHORT);
-  // Back: dark hair falling from under the hat to the collar, in loose waves.
-  const backs: [number, number, number][] = P([[2.4, 1.62, .034], [3.0, 1.60, .04]], [[1.9, 1.66, .03], [2.4, 1.62, .034], [2.8, 1.6, .036], [3.1, 1.58, .04]], [[1.85, 1.67, .028], [2.15, 1.64, .03], [2.45, 1.615, .033], [2.75, 1.6, .035], [3.0, 1.585, .038], [3.2, 1.58, .04]]);
-  let j = 0;
-  for (const side of [-1, 1]) for (const [az, yEnd, w] of backs) { j++; lock(j % 5 === 0 ? grey : j % 2 ? hair : dark, fall(e, side * az, 1.2, side * (az + .04), 1.78, .016, yEnd, { flare: .12, wave: .012, waves: 1.3, ph: j, nH: 5 }), { w, th: .5, root: .8, tip: .12 }); }
-  // Goatee: a soft grey-streaked chin beard that tapers to a rounded point, joined to a drooping moustache.
-  softGoatee(k, { base: '#706c66', streak: '#85827c', dark: '#64605b' });
-  for (const side of [-1, 1]) {
-    moustache(k, '#85827d', side, [[.004, 1.776, .012], [.03, 1.772, .017], [.054, 1.756, .015], [.063, 1.738, .012]], .0125);
-    if (r.detail) moustache(k, pepper, side, [[.008, 1.781, .006], [.036, 1.776, .012], [.058, 1.760, .011]], .0085);
-    // Moustache ends run down the mouth corners into the goatee (a circle beard).
-    k.lock('#77736d', [facePt(e, side * .5, 1.742, .013), facePt(e, side * .45, 1.716, .014), facePt(e, side * .34, 1.69, .014)], { w: .0095, th: .6, root: .9, tip: .5, full: .5, out: () => [0, -.1, 1] }, k.SHORT);
-  }
-}
-
-/**
  * Soft goatee on the face surface from the lip to the chin: a smooth shell narrowing toward a rounded U-shaped end (no
  * separate points), over which a few wide, blunt, overlapping tufts in two greys and a dark under-tone lie in layers.
  */
@@ -639,30 +612,3 @@ export function softGoatee(k: Kit, c: { base: string; streak: string; dark: stri
   });
 }
 
-/**
- * The video captain's black leather tricorn (garments.hat) with a brass pin and a feather on the feather bone, the black
- * bandana underneath and its two cloth tails hanging behind from a nape knot (tail bones, so they swing).
- */
-function seaCaptainHat(k: Kit): void {
-  const { s, e, P, put } = k, H = B.head;
-  hat(s, e, {
-    style: 'tricorn', colour: PAL.hat, band: '#1b1716', edge: '#4a3f38', seat: 1.955, crown: .086, crownTop: .9,
-    // Three distinct corners (peak at the front, one over each ear-back), the sides turned up and pinned against the crown.
-    brim: { reach: .222, lift: .082, droop: .014, sharp: 3.4, fold: .0 },
-    put: (g, col, surf = 'cloth') => put(g, col, surf),
-    onPin: (p) => feather(s, B.feather, p, [.2, .65, -.72], .13, '#171413', '#34302c'),
-  });
-  const black = '#171615';
-  put(bandGeo(e, { y: (az) => 1.926 + .012 * (1 - Math.cos(az)) / 2, gap: () => .005, h: .014, t: .007, nu: P(10, 20, 26), rad: P(4, 5, 6) }), black, 'cloth');
-  const kn = skullAtY(e, PI, 1.80, .03);
-  put(new T.SphereGeometry(1, P(5, 7, 8), P(4, 5, 6)).scale(.022, .017, .017).translate(kn[0], kn[1], kn[2] - .004), black, 'cloth');
-  for (const side of [-1, 1]) {
-    const bone = side > 0 ? B.tailL : B.tailR;
-    const tail = (dx: number, len: number, w: number, sway: number, col: string) =>
-      s.paint(col, bone, 'cloth').add(lockGeo([kn, add3(kn, [side * dx * .5, -.05, -.036]), add3(kn, [side * (dx + sway * .5), -len * .55, -.062]), add3(kn, [side * (dx + sway), -len, -.075])],
-        { w, th: .22, seg: P(4, 7, 9), rad: P(3, 4, 5), root: .7, tip: .28, full: .3, pow: 1, out: () => [0, 0, -1] }), 0, 0, 0);
-    tail(.02, .32, .021, .018, black);
-    tail(.034, .22, .017, .03, '#232120');
-  }
-  void H;
-}

@@ -6,11 +6,6 @@ import { PROP_IDS, propGeometry } from './props';
 import { CharMaterial, ownCharacterMaterial } from './materials';
 
 describe('referenceFor', () => {
-  it('gives only the own captain the player-captain model', () => {
-    expect(referenceFor('captain', 'tide_reavers', 0, true)).toBe('player-captain');
-    expect(referenceFor('captain', 'npc', 3, true)).toBe('player-captain');
-  });
-
   it('dresses other captains in their faction model', () => {
     expect(referenceFor('captain', 'tide_reavers', 0)).toBe('tide-reaver-boarder');
     expect(referenceFor('captain', 'ember_fleet', 0)).toBe('ember-fleet-gunner');
@@ -37,10 +32,10 @@ describe('referenceFor', () => {
     expect(referenceFor('merchant', 'merchant', 0)).toBe('merchant-captain');
   });
 
-  it('keeps the cast at ten and lists variants separately', () => {
-    expect(REFERENCE_CAST).toHaveLength(10);
+  it('keeps the cast at nine and lists variants separately', () => {
+    expect(REFERENCE_CAST).toHaveLength(9);
     expect(REFERENCE_VARIANTS.map((v) => v.id)).toEqual(['smuggler-runner']);
-    expect(REFERENCE_IDS).toHaveLength(11);
+    expect(REFERENCE_IDS).toHaveLength(10);
   });
 });
 

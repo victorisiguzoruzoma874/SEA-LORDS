@@ -9,10 +9,6 @@ type ReferenceShape = { id: string; name: string; role: CharacterRole; owner: Fa
 
 /** The ten models built from the user's reference sheets (the viewer, GLB export and verify script iterate exactly these). */
 export const REFERENCE_CAST = [
-  // The weathered sea captain of about fifty from the video reference (IMG_0256.MOV): charcoal wool frock coat, black
-  // tricorn, grey-streaked goatee. Male, broad build 7. Built by captain-body.ts (garments.ts pieces); `faceKind`
-  // selects his lined face. Archetype 'captain' variants (npc:captain:*) keep the older generic captain look.
-  { id: 'player-captain', name: 'Player Captain', role: 'captain', owner: 'npc', build: 7, skin: '#a87a6d', hair: '#2b2623', coat: '#4a4845', accent: '#2a2220', kind: 'captain', female: false, faceKind: 'sea-captain', location: 'Your ship · helm' },
   { id: 'tide-reaver-boarder', name: 'Tide Reaver Boarder', role: 'crew', owner: 'tide_reavers', build: 0, skin: '#b77d55', hair: '#251a17', coat: '#342d2c', accent: '#a13836', kind: 'raider', female: false, location: 'Tide Reaver decks · boarding' },
   { id: 'ember-fleet-gunner', name: 'Ember Fleet Gunner', role: 'crew', owner: 'ember_fleet', build: 2, skin: '#bc8b6c', hair: '#aaa395', coat: '#34302d', accent: '#8f3230', kind: 'gunner', female: false, location: 'Ember Fleet decks · cannons' },
   { id: 'saltborn-marauder', name: 'Saltborn Marauder', role: 'crew', owner: 'saltborn', build: 1, skin: '#997452', hair: '#928878', coat: '#52514a', accent: '#716851', kind: 'survivor', female: false, location: 'Saltborn decks · salvage' },
@@ -69,7 +65,6 @@ const FACTION_MODEL: Record<FactionId, ReferenceId> = {
 export function referenceFor(role: CharacterRole, owner: FactionId | 'npc' | 'merchant', look: number, own = false): ReferenceId {
   if (role === 'smuggler') return 'smuggler-runner';
   if (role === 'merchant') return 'merchant-captain';
-  if (role === 'captain' && own) return 'player-captain';
   const faction = owner === 'npc' || owner === 'merchant' ? undefined : FACTION_MODEL[owner];
   if (faction) return faction;
   if (role === 'npc_sailor') return look % 2 ? 'fisher-deckhand' : 'shipwright-repair-master';

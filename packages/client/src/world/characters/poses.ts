@@ -335,11 +335,6 @@ function holdLow(P: PoseState, side: 1 | -1, id: PropId, spread: number, b: numb
 function referenceIdle(P: PoseState, c: PoseCtx, w: number, b: number): boolean {
   const { d } = c;
   switch (c.ref) {
-    case 'player-captain': // hand on hip, saber held point-down
-      P.armL.ik = true; P.armL.target.set(d.ww + 0.11, Y.hips + 0.1 + 0.004 * b, 0); P.armL.pole.set(1, -0.15, -0.45); P.armL.hand.set(0, 0, 0.35);
-      P.armR.upper.set(-0.05 + 0.02 * b, 0, -0.16); P.armR.elbow = -0.3;
-      P.propR = 'cutlass'; P.propDir.set(-0.05, -0.88, 0.47).normalize(); P.propUp.set(0, 0.47, 0.88);
-      return true;
     case 'tide-reaver-boarder': // twin cutlasses, wide stance
       P.legL.target.x += 0.06; P.legR.target.x -= 0.06; P.hipsPos.y -= 0.03;
       holdLow(P, 1, 'cutlass', 0.3, b); holdLow(P, -1, 'cutlass', 0.3, b);

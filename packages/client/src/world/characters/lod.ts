@@ -157,13 +157,6 @@ export function buildFarBody(id: ReferenceId): T.BufferGeometry {
   // Hanging sash end (accent) on the right skirt bone, and the raider's rag strips.
   if (!is('merchant', 'quartermaster', 'saboteur')) s.paint(c.accent, B.skR).add(new T.PlaneGeometry(0.11, 0.5), -0.16, 0.76, d.wd + 0.1, 1, 1, 1, -0.12, 0, -0.2);
   if (is('raider')) s.paint(dark(c.accent, 0.8), B.skL).add(new T.PlaneGeometry(0.07, 0.3), 0.14, 0.85, d.wd + 0.06, 1, 1, 1, -0.1, 0, 0.15);
-  if (id === 'player-captain') {
-    // The video captain at distance: three-cornered black hat (triangular brim + crown), grey goatee, baldric across the chest.
-    s.paint('#2a2523', B.head).add(prism(0.25, 0.25, 0.014, 3, false), 0, 1.965, 0.0, 1, 1, 1, 0, Math.PI);
-    s.paint('#2a2523', B.head).add(prism(0.112, 0.12, 0.11, 6, false), 0, 2.02, 0, 1, 1, 0.92);
-    s.paint('#6a655f', B.head, 'hair').add(blob(5, 3), 0, 1.69, 0.095, 0.045, 0.07, 0.04);
-    s.paint('#2d231f', B.chest, 'leather').add(new T.PlaneGeometry(0.06, 0.78), 0.02, 1.27, d.td + 0.045, 1, 1, 1, -0.02, 0, 0.5);
-  }
   // Fisher's net bag at the hip.
   if (is('fisher')) s.paint('#aa8654', B.hips).add(blob(5, 3), -d.ww - 0.09, 0.8, 0.1, 0.11, 0.13, 0.07);
   if (o) {

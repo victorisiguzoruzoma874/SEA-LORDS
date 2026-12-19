@@ -31,7 +31,6 @@ const cache = new Map<string, Promise<{ scene: THREE.Group; clips: THREE.Animati
 
 export function modelUrl(model: string): string | null {
   const [kind, id] = model.split(':');
-  if (kind === 'cast') return `/models/reference-cast/${id}.glb`;
   if (kind === 'prop') return `/models/cutscene/${id}.glb`;
   if (kind === 'world') return `/models/world/characters/${id}.glb`;   // a game character as built (file units: give the stage item a scale)
   return null;

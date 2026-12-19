@@ -92,7 +92,7 @@ const EARTH = ['#69503a', '#5b4733', '#7a5d3f', '#4f4538', '#6c5a44'];
 const SEA = ['#3a4d63', '#2f4458', '#445a6b', '#2c3b4d'];
 
 const DEFS: readonly ArchetypeDef[] = [
-  { id: 'captain', name: 'Captain', base: 'player-captain', female: 0.45, builds: [0, 1, 2, 4], age: 'adult', skins: sk(1, 6), weather: 0.35, scar: 0.25,
+  { id: 'captain', name: 'Captain', base: 'harbor-quartermaster', female: 0.45, builds: [0, 1, 2, 4], age: 'adult', skins: sk(1, 6), weather: 0.35, scar: 0.25,
     hairs: [...HAIR_DARK, ...HAIR_BROWN], coats: ['#30445e', '#3d3f4f', '#4a3a3e', '#2f4a45', '#53392f'], accents: ['#9d3336', '#b38432', '#8e5d2a', '#6d7f9a'],
     wear: 0.25, props: ['cutlass', 'pistol'], carry: 'cutlass', pose: 'helm', move: 'captain', role: 'captain', owner: 'npc' },
   { id: 'deckhand', name: 'Deckhand', base: 'fisher-deckhand', female: 0.35, builds: [0, 1, 2, 4, 6], age: 'adult', skins: sk(1, 6), weather: 0.55, scar: 0.12,
@@ -341,7 +341,7 @@ export function referenceForNpc(role: CharacterRole, owner: FactionId | 'npc' | 
 // ───────── movement lookup ─────────
 
 const STATIC_STYLE: Partial<Record<StaticReferenceId, MoveStyle>> = {
-  'player-captain': 'captain', 'tide-reaver-boarder': 'sailor', 'ember-fleet-gunner': 'laborer', 'saltborn-marauder': 'castaway',
+  'tide-reaver-boarder': 'sailor', 'ember-fleet-gunner': 'laborer', 'saltborn-marauder': 'castaway',
   'stormcaller-saboteur': 'furtive', 'merchant-captain': 'merchant', 'harbor-quartermaster': 'soldier', 'shipwright-repair-master': 'laborer',
   'fisher-deckhand': 'sailor', 'tavern-guide': 'brisk', 'smuggler-runner': 'furtive',
 };

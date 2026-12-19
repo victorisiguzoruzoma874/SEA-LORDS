@@ -31,7 +31,7 @@ beforeAll(async () => { (globalThis as { self?: unknown }).self ??= globalThis; 
 describe('the Axe Captain is the only player captain', () => {
   it('builds for the local player, the lobby showcase and a human captain, whatever their look', () => {
     for (const look of [0, 5, 4242, 77759]) {
-      const own = createCharacter({ look, role: 'crew', owner: 'tide_reavers', quality: 'low', own: true, unarmedIdle: true, mocap: true, referenceId: 'player-captain' } as never);
+      const own = createCharacter({ look, role: 'crew', owner: 'tide_reavers', quality: 'low', own: true, unarmedIdle: true, mocap: true, referenceId: 'tide-reaver-boarder' } as never);
       const cap = createCharacter({ look, role: 'captain', owner: 'ember_fleet', quality: 'low' } as never);
       expect(own, `own ${look}`).toBeInstanceOf(AxeCaptain); expect(cap, `captain ${look}`).toBeInstanceOf(AxeCaptain);
       own.dispose(); cap.dispose();

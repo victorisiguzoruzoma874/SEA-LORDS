@@ -38,11 +38,11 @@ describe('reference-cast triangle budget', () => {
       let total = 0;
       for (const [region, tris] of s.regionTris) {
         total += tris;
-        const limit = (id === 'player-captain' ? HERO_REGION : REGION)[region]?.[quality];
+        const limit = REGION[region]?.[quality];
         expect(limit, `unknown region '${region}'`).toBeDefined();
         if (tris > limit) over.push(`${id} ${region}: ${tris} > ${limit}`);
       }
-      const cap = (id === 'player-captain' ? HERO_TOTAL : TOTAL)[quality];
+      const cap = TOTAL[quality];
       if (total > cap) over.push(`${id} total: ${total} > ${cap}`);
       s.parts.forEach(p => p.dispose());
     }

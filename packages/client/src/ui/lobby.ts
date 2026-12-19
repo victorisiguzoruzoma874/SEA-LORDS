@@ -51,7 +51,6 @@ const PANELS: Record<LobbyPanel, { title: string; icon: string }> = {
 };
 
 const FULLSCREEN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></svg>';
-const CAST_ICON = '<svg class="icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M2 20c0-3.3 2.7-6 6-6 1.6 0 3 .6 4 1.6A5.6 5.6 0 0 1 16 14c3.3 0 6 2.7 6 6"/></svg>';
 
 function pane<T extends HTMLElement>(el: T, ...panels: LobbyPanel[]): T {
   el.dataset.pane = panels.join(' ');
@@ -188,14 +187,11 @@ export class Lobby {
       this.modeBtns.set(id, b);
       return b;
     };
-    const castLink = h('a', 'ui-btn lobby-mode', { href: '/?cast=1', title: 'Meet the 10 characters' },
-      h('span', 'lobby-mode-inner', null, ...uiLabel(CAST_ICON, 'Meet the cast')));
     const modes = h('nav', 'lobby-modes ui-stack interactive', { 'aria-label': 'Lobby' },
       mode('ships', 'Shipyard', ICONS.anchor),
       mode('join', 'Find crew', ICONS.crew, this.joinBadge),
       mode('ammo', 'Buy ammo', ICONS.ammo),
-      mode('guide', 'How to play', ICONS.star),
-      castLink);
+      mode('guide', 'How to play', ICONS.star));
 
     // ── Bottom-left: icon buttons ──
     const gear = button(h('span', 'ui-ico', null, html(ICONS.gear)), 'ui-icon-btn lobby-gear', () => opts.openSettings(),

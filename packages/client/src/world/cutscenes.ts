@@ -26,9 +26,6 @@ const STAGE_1_INTRO: Cutscene = {
   id: 'intro-1',
   stage: [
     { model: 'prop:tide-key', at: v(0, 3, 14), scale: 6, clip: 'sink', shots: [0, 0], once: true },
-    { model: 'cast:fisher-deckhand', at: v(0.8, 0, 2.5), facing: Math.PI, clip: 'idle', shots: [1, 1] },
-    { model: 'cast:fisher-deckhand', at: v(0.8, 0, 3), facing: 0, clip: 'wave', shots: [2, 2] },
-    { model: 'cast:fisher-deckhand', at: v(0.8, 0, 3), facing: 0, clip: 'idle', shots: [3, 3] },
   ],
   shots: [
     // Opening: the key sinking through dark water (a vision), seen as a long fall toward the sea.
@@ -47,7 +44,6 @@ const STAGE_1_INTRO: Cutscene = {
 const STAGE_1_CLEAR: Cutscene = {
   id: 'clear-1',
   stage: [
-    { model: 'cast:fisher-deckhand', at: v(0.5, 0, 3), facing: -Math.PI * 0.8, clip: 'trade', shots: [0, 0] },
     { model: 'prop:tide-key', at: v(0, 0.3, 1.4), scale: 2.4, clip: 'swing', shots: [1, 1] },
   ],
   shots: [
@@ -62,8 +58,6 @@ const STAGE_1_CLEAR: Cutscene = {
 const STAGE_2_INTRO: Cutscene = {
   id: 'intro-2',
   stage: [
-    { model: 'cast:harbor-quartermaster', at: v(0, 0, 1), facing: 0, clip: 'work', shots: [0, 0] },
-    { model: 'cast:harbor-quartermaster', at: v(0, 0, 1), facing: 0, clip: 'idle', shots: [2, 2] },
   ],
   shots: [
     { durationSec: 5, from: v(0, 1.2, 14), to: v(0, 1.6, 6), lookFrom: v(0, 1.8, 0), fovFrom: 44, fovTo: 52, ease: 'inOut', handheld: 0.1,
@@ -77,7 +71,6 @@ const STAGE_2_INTRO: Cutscene = {
 const STAGE_2_CLEAR: Cutscene = {
   id: 'clear-2',
   stage: [
-    { model: 'cast:harbor-quartermaster', at: v(0.8, 0, 2), facing: Math.PI * 0.8, clip: 'idle', shots: [0, 0] },
     { model: 'prop:ledger', at: v(0, 0.2, 1.4), scale: 3.2, clip: 'open', shots: [1, 1], once: true },
   ],
   shots: [
@@ -121,8 +114,6 @@ const STAGE_3_CLEAR: Cutscene = {
 const STAGE_4_INTRO: Cutscene = {
   id: 'intro-4',
   stage: [
-    { model: 'cast:tavern-guide', at: v(0, 0, 2), facing: 0, clip: 'wave', shots: [0, 0] },
-    { model: 'cast:tavern-guide', at: v(0.6, 0, 6), facing: 0, clip: 'idle', shots: [1, 1] },
   ],
   shots: [
     { durationSec: 5, from: v(0, 18, -12), to: v(0, 40, -6), lookFrom: v(0, 0, 14), lookTo: v(0, 0, 30), fovFrom: 60, fovTo: 72, ease: 'inOut',
@@ -134,7 +125,6 @@ const STAGE_4_INTRO: Cutscene = {
 const STAGE_4_CLEAR: Cutscene = {
   id: 'clear-4',
   stage: [
-    { model: 'cast:tavern-guide', at: v(0.5, 0, 0.5), facing: Math.PI * 0.5, clip: 'wave', shots: [0, 0] },
     { model: 'prop:tide-key', at: v(0, 0.3, 1.4), scale: 2.4, clip: 'pulse', shots: [1, 1] },
   ],
   shots: [
