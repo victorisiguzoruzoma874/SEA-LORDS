@@ -1,19 +1,19 @@
 // Fishing rules (pure; the server rolls and applies, the client only reads spots). Numbers live in config.ts.
 import { ISLANDS } from '../islands.js';
-import { doorOf, islandLayout } from '../settlements.js';
+import { islandLayout } from '../settlements.js';
 import { VOYAGE } from './config.js';
 import { VOYAGE_BAIT as BAIT, VOYAGE_ROD as ROD } from './ids.js';
 
 export interface FishingSpot { id: string; islandId: string; x: number; z: number }
 
 let memo: FishingSpot[] | null = null;
-/** One spot beside every settlement's fishing rack. Same on client and server (the layout is deterministic). */
+/** One spot at the head of every landing's pier. Same on client and server (the layout is deterministic). */
 export function fishingSpots(): FishingSpot[] {
   if (memo) return memo;
   const out: FishingSpot[] = [];
   for (const def of ISLANDS) for (const s of islandLayout(def).settlements) for (const b of s.buildings) {
-    if (b.kind !== 'fishing_rack') continue;
-    const p = doorOf(b);
+    if (b.kind !== 'dock') continue;
+    const p = { x: b.x - Math.sin(b.yaw) * (b.d / 2 - 1), z: b.z - Math.cos(b.yaw) * (b.d / 2 - 1) };
     out.push({ id: `fishspot_${b.id}`, islandId: def.id, x: p.x, z: p.z });
   }
   return (memo = out);
@@ -23,8 +23,8 @@ export const spotById = (id: string): FishingSpot | undefined => fishingSpots().
 export type CastCheck = { ok: true } | { ok: false; reason: string };
 /** Can this player cast right now? The reasons are in-world and name where to get the missing thing. */
 export function castCheck(items: Record<string, number>): CastCheck {
-  if ((items[ROD] ?? 0) < 1) return { ok: false, reason: 'You need a fishing rod. Old Marrow sells them at Net Landing on Saltborn Cay.' };
-  if ((items[BAIT] ?? 0) < 1) return { ok: false, reason: 'No bait on the hook. Old Marrow at Net Landing sells it.' };
+  if ((items[ROD] ?? 0) < 1) return { ok: false, reason: 'You need a fishing rod. Merchants sell them.' };
+  if ((items[BAIT] ?? 0) < 1) return { ok: false, reason: 'No bait on the hook. Merchants sell it.' };
   return { ok: true };
 }
 

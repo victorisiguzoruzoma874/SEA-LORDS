@@ -17,22 +17,11 @@ import { Damped } from '../anim-blend';
 import { AxeCaptain } from './axe-captain';
 import { createCharacter, type Character, type CharacterOptions, type CombatProp, type Pose } from './index';
 
-/** Each faction's captain (and the sea's own NPC captains and merchants). */
-const CAPTAINS: Record<FactionId | 'npc' | 'merchant', WorldModelId> = {
-  tide_reavers: 'crimson_pirate', ember_fleet: 'crimson_warlord', saltborn: 'mercenary_captain', stormcallers: 'bounty_hunter',
-  npc: 'crimson_warlord', merchant: 'mercenary_captain',
-};
-/** The hands: every crew member, NPC sailor and smuggler is one of these (stable per look). */
-const HANDS: readonly WorldModelId[] = ['sellsword', 'harbour_cutthroat', 'bounty_hunter', 'dwarf_runesmith', 'mercenary_captain', 'crimson_pirate'];
-
-/** The model that plays a ship character. Pure and stable: the same person is the same model on deck, in the water and in a boarding fight. */
-export function crewModel(role: CharacterRole, owner: FactionId | 'npc' | 'merchant', look: number): WorldModelId {
-  // every merchant, ashore or on a merchant ship's deck, is the Merchant (tools/models/build-merchant.mjs)
+/** The model that plays a ship character who is not cast explicitly: every merchant is the Merchant (tools/models/build-merchant.mjs), anyone else the Paladin. Pure and stable. */
+export function crewModel(role: CharacterRole, owner: FactionId | 'npc' | 'merchant', _look: number): WorldModelId {
+  // every merchant, ashore or on a merchant ship's deck, is the Merchant
   if (role === 'merchant' || owner === 'merchant') return 'merchant';
-  if (role === 'captain') return CAPTAINS[owner];
-  // Never the captain's own model, so the captain stands out among the crew.
-  const pool = HANDS.filter(m => m !== CAPTAINS[owner]);
-  return pool[(Math.imul(look ^ (look >>> 15), 2654435761) >>> 0) % pool.length];
+  return 'paladin';
 }
 
 const PLUMB = new THREE.Quaternion();
@@ -376,4 +365,13 @@ export function createCrewCharacter(opts: CharacterOptions, model?: WorldModelId
   const inner = createCharacter(opts);
   if (inner instanceof AxeCaptain || !canLoadWorldModels()) return inner;   // the Axe Captain is a finished model of his own
   return new ModelCharacter(inner, model ?? crewModel(opts.role, opts.owner, opts.look), (Math.imul(opts.look ^ (opts.look >>> 13), 2246822519) >>> 0) / 4294967296);
+}
+
+/**
+ * A person on a ship who is not a hostile and not one of your NPC sailors: every human (you, a captain, anyone who joined a crew) is the Sea Lord, the Axe Captain,
+ * exactly as you look on your own ship, and every merchant is the Merchant. There is no other crew build.
+ */
+export function createSailorCharacter(opts: CharacterOptions): Character {
+  if (opts.role === 'merchant' || opts.owner === 'merchant') return createCrewCharacter(opts);
+  return createCharacter({ ...opts, own: true, referenceId: 'player-captain', unarmedIdle: true, mocap: true });
 }

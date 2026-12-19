@@ -4,9 +4,6 @@ import { WEAPONS } from './weapons.js';
 import { WEAPON_ECONOMY } from '../balance.js';
 import { MERCHANTS, buyItem, merchantById, validateMerchantData } from '../islands-mod/merchants.js';
 import { ITEM_BY_ID } from '../islands-mod/items.js';
-import { applyEvent, claimQuest, refresh, questStatus } from '../quests/engine.js';
-import { SALTBORN_QUEST_DEFS as D } from '../saltborn/quests.js';
-import { ITEM, NPC, QUEST } from '../saltborn/ids.js';
 import { STARTER_GEAR_KEY, loadoutSlots, normalizeWeapons, withStarterGear, ownedTier, ownsWeapon, startingWeapon, weaponSources } from './loadout.js';
 
 const land = (o: Partial<LandProgress> = {}): LandProgress => ({ ...emptyLandProgress(), ...o });
@@ -44,14 +41,10 @@ describe('loadoutSlots', () => {
     expect(s[1].weapon).toBe('cutlass_t3');
     expect(ownedTier(p, 'cutlass')).toBe(3);
   });
-  it('lists only sources that really exist: merchants selling it and missions granting it', () => {
+  it('lists only sources that really exist: merchants selling it', () => {
     const dag = weaponSources('dagger', land(), { level: 1 });
     expect(dag.filter(x => x.kind === 'merchant').length).toBe(MERCHANTS.filter(m => m.stock.some(l => l.item === 'dagger_t1')).length);
-    expect(dag.some(x => x.kind === 'mission')).toBe(true);
-  });
-  it('a claimed mission is no longer offered', () => {
-    const p = land({ quests: { [QUEST.blade]: 'claimed' } });
-    expect(weaponSources('dagger', p, { level: 1 }).some(x => x.kind === 'mission')).toBe(false);
+    expect(dag.some(x => x.kind === 'mission')).toBe(false);
   });
 });
 
@@ -73,105 +66,5 @@ describe('buying weapons from merchants', () => {
   it('refuses when broke, and when the player already holds that weapon upgraded', () => {
     expect(buyItem(m, 'cutlass_t1', 1, 1, ctx(WEAPON_ECONOMY.price.cutlass - 1))).toMatchObject({ ok: false, reason: 'not enough gold' });
     expect(buyItem(m, 'cutlass_t1', 1, 1, ctx(500, land({ weaponTiers: { cutlass: 2 } })))).toMatchObject({ ok: false, reason: 'already owned' });
-  });
-});
-
-describe('the Blade-Hand mission', () => {
-  const start = () => refresh(D, land({ quests: { [QUEST.landing]: 'claimed' } })).state;
-  it('grants the dirk only after both objectives, and only once', () => {
-    let p = applyEvent(D, start(), { kind: 'talk', target: NPC.bladeHand }).state;
-    expect(questStatus(D, p, QUEST.blade)).toBe('available');
-    expect(claimQuest(D, p, QUEST.blade).state.items[ITEM.dagger]).toBeUndefined();   // not started / not done: no reward
-    p = { ...p, quests: { ...p.quests, [QUEST.blade]: 'active' }, objectives: { ...p.objectives } };
-    p = applyEvent(D, p, { kind: 'kill', target: 'scavenger', qty: 2 }).state;
-    expect(claimQuest(D, p, QUEST.blade).state.items[ITEM.dagger]).toBeUndefined();   // return objective still open
-    p = applyEvent(D, p, { kind: 'return', target: NPC.bladeHand }).state;
-    expect(questStatus(D, p, QUEST.blade)).toBe('completed');
-    const once = claimQuest(D, p, QUEST.blade).state;
-    expect(once.items[ITEM.dagger]).toBe(1);
-    const twice = claimQuest(D, once, QUEST.blade).state;
-    expect(twice.items[ITEM.dagger]).toBe(1);
-    expect(twice.claimedRewards.filter(k => k.startsWith('quest:' + QUEST.blade))).toHaveLength(1);
-    expect(normalizeWeapons(twice).weaponTiers.dagger).toBe(1);
-  });
-  it('a reward claimed after buying the same weapon never duplicates it', () => {
-    const owned = land({ items: { [ITEM.dagger]: 1 }, weaponTiers: { dagger: 1 } });
-    const done = { ...owned, quests: { [QUEST.blade]: 'completed' as const } };
-    const claimed = claimQuest(D, done, QUEST.blade).state;
-    expect(claimed.items[ITEM.dagger]).toBe(2);              // the engine adds it...
-    expect(normalizeWeapons(claimed).items[ITEM.dagger]).toBe(1);   // ...the server's normalisation clamps it
-  });
-});
-
-import { beginTalk, choose, endTalk, showNode } from '../quests/dialogue.js';
-import { SALTBORN_DIALOGUE } from '../saltborn/dialogue.js';
-import { SALTBORN_NPCS } from '../saltborn/npcs.js';
-describe('the Blade-Hand dialogue drives the mission', () => {
-  const n = SALTBORN_NPCS.find(x => x.id === NPC.bladeHand)!, d = SALTBORN_DIALOGUE.find(x => x.id === n.dialogue)!;
-  const view = (p: LandProgress) => showNode(D, beginTalk(D, p, n).state, d, d.start)!;
-  const base = refresh(D, land({ quests: { [QUEST.landing]: 'claimed' } })).state;
-  it('offers the errand only while the dirk is not owned', () => {
-    expect(view(base).choices.some(c => c.choice.text === 'I will do it.')).toBe(true);
-    expect(view({ ...base, items: { [ITEM.dagger]: 1 } }).choices.some(c => c.choice.text === 'I will do it.')).toBe(false);
-  });
-  it('accept -> kill -> report -> claim through dialogue grants the dirk once', () => {
-    const pick = (p: LandProgress, text: string) => {
-      const s = beginTalk(D, p, n).state, v = showNode(D, s, d, d.start)!;
-      const c = v.choices.find(x => x.choice.text === text)!;
-      return endTalk(choose(D, s, d, d.start, c.index).state, n);
-    };
-    let p = pick(base, 'I will do it.');
-    expect(p.quests[QUEST.blade]).toBe('active');
-    p = applyEvent(D, p, { kind: 'kill', target: 'scavenger', qty: 2 }).state;
-    p = pick(p, 'That is done.');
-    expect(questStatus(D, p, QUEST.blade)).toBe('completed');
-    p = pick(p, 'Thanks.');
-    expect(p.items[ITEM.dagger]).toBe(1);
-    expect(p.quests[QUEST.blade]).toBe('claimed');
-  });
-});
-
-describe('found weapons (Old Rusty Sword)', () => {
-  const base = { ...emptyLandProgress() };
-  it('is owned only by holding the item, and can be equipped then', () => {
-    expect(ownsWeapon(base, 'old_rusty_sword')).toBe(false);
-    const p = { ...base, items: { old_rusty_sword: 1 } };
-    expect(ownsWeapon(p, 'old_rusty_sword')).toBe(true);
-    expect(normalizeWeapons({ ...p, equipped: 'old_rusty_sword' }).equipped).toBe('old_rusty_sword');
-    expect(startingWeapon(p)).toBe('old_rusty_sword');
-  });
-  it('clears an equipped sword that is not owned and never duplicates it', () => {
-    expect(normalizeWeapons({ ...base, equipped: 'old_rusty_sword' }).equipped).toBeUndefined();
-    expect(normalizeWeapons({ ...base, items: { old_rusty_sword: 3 } }).items.old_rusty_sword).toBe(1);
-  });
-});
-
-describe('default gear', () => {
-  it('grants the Old Rusty Sword, sword equipped, to a new player', () => {
-    const p = withStarterGear(land());
-    expect(p.items).toMatchObject({ old_rusty_sword: 1 });
-    expect(p.equipped).toBe('old_rusty_sword');
-    expect(p.claimedRewards).toContain(STARTER_GEAR_KEY);
-    const slots = loadoutSlots(p, { level: 1 });
-    expect(slots.find(x => x.family === 'sword')).toMatchObject({ state: 'equipped', weapon: 'old_rusty_sword' });
-    expect(ownsWeapon(p, 'old_rusty_sword')).toBe(true);
-  });
-  it('is idempotent and never re-grants once marked', () => {
-    const p = withStarterGear(land());
-    expect(withStarterGear(p)).toBe(p);
-    const lost = { ...p, items: { ...p.items } }; delete lost.items.old_rusty_sword;
-    expect(withStarterGear(lost).items.old_rusty_sword).toBeUndefined();
-  });
-  it('migrates an old save without duplicating, downgrading or re-equipping', () => {
-    const old = land({ items: { old_rusty_sword: 1, dagger_t1: 1 }, weaponTiers: { dagger: 1 }, equipped: 'dagger_t1' });
-    const p = withStarterGear(old);
-    expect(p.items).toMatchObject({ old_rusty_sword: 1, dagger_t1: 1 });
-    expect(p.equipped).toBe('dagger_t1');
-  });
-  it('strips legacy gun items from an old save', () => {
-    const n = normalizeWeapons(land({ items: { old_rifle: 1, deagle_t2: 1, recipe_deagle_t3: 1, ammo_pistol: 9, ammo_pistol_piercing: 2, dagger_t1: 1, ration: 4 }, weaponTiers: { dagger: 1, deagle: 2 } as never, equipped: 'deagle_t2' as never }));
-    expect(Object.keys(n.items).sort()).toEqual(['dagger_t1', 'ration']);
-    expect((n.weaponTiers as Record<string, unknown>).deagle).toBeUndefined();
-    expect(n.equipped).toBeUndefined();
   });
 });

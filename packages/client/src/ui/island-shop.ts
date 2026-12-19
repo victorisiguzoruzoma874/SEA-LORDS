@@ -1,7 +1,7 @@
 // Island merchant panel (spec §13.1-2, §20.2). Renders the server's `isl_shop` / `isl_tx` replies; every action is a request the
 // server validates. Rules for what to enable come from shared/islands-mod/shop-model.ts (same functions the server runs).
 // ONE entry point for other goals: `openIslandShop(merchantId)` (ahoy-fd's dialogue `shop` action calls it).
-import { BRANNOCK, MERCHANTS, SALTBORN_NPCS, VOYAGE_MERCHANT, VOYAGE_NPC, fishingSpots, playerLevel, villageOf, merchantById, type IslandsServerMsg, type UpgradeRow } from '@ahoy/shared';
+import { MERCHANTS, fishingSpots, playerLevel, landingOf, merchantById, type IslandsServerMsg, type UpgradeRow } from '@ahoy/shared';
 import { buyRows, sellRows, upgradeRows, type ShopSnapshot } from '@ahoy/shared';
 import type { Connection } from '../net/connection';
 import type { Store } from '../state/store';
@@ -16,14 +16,6 @@ import './island-shop.css';
 
 type Tab = 'buy' | 'sell' | 'upgrade';
 const FAMILY_LABEL = { dagger: 'Dagger', cutlass: 'Cutlass' } as const;
-
-/** The merchant that trades for a given NPC (by island). Used to route dialogue `shop` actions. */
-export function merchantForNpc(npcId: string): string | null {
-  if (npcId === VOYAGE_NPC.fisher) return VOYAGE_MERCHANT.fisher;
-  if (npcId === VOYAGE_NPC.quartermaster) return VOYAGE_MERCHANT.quartermaster;
-  const npc = [...SALTBORN_NPCS, BRANNOCK].find(n => n.id === npcId);
-  return npc ? MERCHANTS.find(m => m.islandId === npc.island)?.id ?? null : null;
-}
 
 export class IslandShop {
   readonly el: HTMLElement;
@@ -160,7 +152,7 @@ let current: IslandShop | null = null;
 /** The single call other goals use to open a merchant (dialogue `shop` action, interactables). No-op until mounted. */
 export function openIslandShop(merchantId: string): void { current?.open(merchantId); }
 
-/** Mount once from ui/index.ts after mountQuests. Also registers the merchant interactables (Saltborn's merchant is Marsa Quill's dialogue). */
+/** Mount once from ui/index.ts after mountQuests. Also registers the merchant interactables. */
 export function mountIslandShop(root: HTMLElement, store: Store, net: Connection, world: QuestWorld, modal?: Modal): IslandShop {
   const shop = new IslandShop(store, net, world);
   shop.confirmCard = modal ?? null;
@@ -168,11 +160,9 @@ export function mountIslandShop(root: HTMLElement, store: Store, net: Connection
   root.append(shop.el);
   store.onMessage(m => {
     if (m.t === 'isl_shop' || m.t === 'isl_tx') shop.onMessage(m);
-    else if (m.t === 'dialogue' && m.view?.opens?.includes('shop')) { const id = merchantForNpc(m.view.npc); if (id) shop.open(id); }
   });
   for (const m of MERCHANTS) {
-    if (m.islandId === 'saltborn_cay') continue;   // covered by the quest NPC's dialogue (merchantForNpc)
-    const v = villageOf(m.islandId)?.villagers.find(x => x.role === 'merchant');
+    const v = landingOf(m.islandId)?.merchant;   // the merchant at the stand by the beach
     if (!v) continue;
     interactRegistry.register({
       id: m.id, kind: 'merchant', pos: { x: v.x, z: v.z }, range: 3.4, priority: 20,

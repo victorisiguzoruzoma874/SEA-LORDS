@@ -1,18 +1,14 @@
-// Blender-made environment models (tools/blender/make_trees.py, make_buildings.py): loading and parsing.
-// Both files are OPTIONAL. Where a file is missing, fails to load or lacks a model, the game keeps its code-built trees
-// and buildings (world/forest.ts, world/settlements.ts), so nothing here may throw into the render loop.
+// Blender-made environment models (tools/blender/make_trees.py): loading and parsing.
+// The file is OPTIONAL. Where it is missing, fails to load or lacks a model, the game keeps its code-built trees
+// (world/forest.ts), so nothing here may throw into the render loop.
 //
-// Contracts (see the docstrings of the two Python generators):
+// Contract (see the docstring of the Python generator):
 //   trees.glb      meshes named <kind>_<n>_trunk / <kind>_<n>_leaves (+ `_mid` / `_low` for the lighter tiers), 1 unit tall, base at 0.
-//   buildings.glb  nodes named <key>_<n> with extras { w, d, h } (the size the model was built at); every primitive's
-//                  MATERIAL NAME is `<slot>[@<minDetail>]`, slot = wall | roof | canvas | awning1 | awning2 | solid |
-//                  window | chimney.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import type { TreeKind } from '@ahoy/shared';
 
 export const TREES_URL = '/models/trees/trees.glb';
-export const BUILDINGS_URL = '/models/buildings/buildings.glb';
 export const FLORA_URL = '/models/flora/flora.glb';
 
 let enabled = true;
@@ -130,86 +126,6 @@ export function loadTreeModels(): Promise<TreeModels | null> {
 }
 /** The tree models if already loaded, null if there are none, undefined while loading (or before the first load). */
 export function treeModelsNow(): TreeModels | null | undefined { return treesReady; }
-
-// ───────── Buildings ─────────
-
-export type BuildingSlot = 'wall' | 'roof' | 'canvas' | 'awning1' | 'awning2' | 'solid' | 'window' | 'chimney';
-const SLOTS: readonly BuildingSlot[] = ['wall', 'roof', 'canvas', 'awning1', 'awning2', 'solid', 'window', 'chimney'];
-
-export interface BuildingPart {
-  slot: BuildingSlot;
-  /** Lowest detail level (0 low, 1 medium, 2 high) at which this part is drawn. */
-  detail: number;
-  /** Non-indexed triangles: 9 numbers per triangle, building-local metres at the model's own size. */
-  pos: Float32Array;
-  /** One RGB per vertex (linear), matching `pos`. */
-  col: Float32Array;
-}
-export interface BuildingModel { name: string; w: number; d: number; h: number; parts: BuildingPart[] }
-/** Models by key (`house_thatch`, `house_tile`, `tavern`, `dock` …), each with its variants in order. */
-export type BuildingModels = Map<string, BuildingModel[]>;
-
-/** `wall@1` → { slot: 'wall', detail: 1 }. Unknown names are treated as plain solid parts (Blender may add `.001`). */
-export function parsePartName(name: string): { slot: BuildingSlot; detail: number } {
-  const m = /^([a-z0-9]+)(?:@(\d))?/.exec(name);
-  const slot = (m && (SLOTS as readonly string[]).includes(m[1]) ? m[1] : 'solid') as BuildingSlot;
-  return { slot, detail: m?.[2] ? Math.min(2, Number(m[2])) : 0 };
-}
-
-function partFromMesh(mesh: THREE.Mesh, toRoot: THREE.Matrix4): BuildingPart {
-  const src = mesh.geometry;
-  const pos = src.getAttribute('position'), col = src.getAttribute('color'), idx = src.getIndex();
-  const n = idx ? idx.count : pos.count;
-  const p = new Float32Array(n * 3), c = new Float32Array(n * 3);
-  const v = new THREE.Vector3();
-  for (let i = 0; i < n; i++) {
-    const k = idx ? idx.getX(i) : i;
-    v.fromBufferAttribute(pos, k).applyMatrix4(toRoot);
-    p[i * 3] = v.x; p[i * 3 + 1] = v.y; p[i * 3 + 2] = v.z;
-    c[i * 3] = col ? col.getX(k) : 1; c[i * 3 + 1] = col ? col.getY(k) : 1; c[i * 3 + 2] = col ? col.getZ(k) : 1;
-  }
-  const mat = Array.isArray(mesh.material) ? mesh.material[0] : mesh.material;
-  return { ...parsePartName(mat?.name ?? ''), pos: p, col: c };
-}
-
-/** Pick the building models out of a loaded scene. A node counts when it is named <key>_<n> and carries w, d, h. */
-export function parseBuildingModels(scene: THREE.Object3D): BuildingModels {
-  const found = new Map<string, Map<number, BuildingModel>>();
-  for (const node of scene.children) {
-    const m = /^(.+)_(\d+)$/.exec(node.name);
-    const { w, d, h } = node.userData as { w?: number; d?: number; h?: number };
-    if (!m || !(w! > 0) || !(d! > 0) || !(h! > 0)) continue;
-    const parts: BuildingPart[] = [];
-    node.updateMatrixWorld(true);
-    const inv = new THREE.Matrix4().copy(node.matrixWorld).invert();
-    node.traverse(o => {
-      if (!(o instanceof THREE.Mesh)) return;
-      parts.push(partFromMesh(o, new THREE.Matrix4().multiplyMatrices(inv, o.matrixWorld)));
-    });
-    if (!parts.length) continue;
-    const byN = found.get(m[1]) ?? new Map<number, BuildingModel>();
-    byN.set(Number(m[2]), { name: node.name, w: w!, d: d!, h: h!, parts });
-    found.set(m[1], byN);
-  }
-  const out: BuildingModels = new Map();
-  for (const [key, byN] of found) out.set(key, [...byN.entries()].sort((a, b) => a[0] - b[0]).map(e => e[1]));
-  return out;
-}
-
-let buildingsPromise: Promise<BuildingModels | null> | null = null;
-let buildingsReady: BuildingModels | null | undefined;
-
-/** Start (or reuse) the load of the building models. Resolves to null when there are none. */
-export function loadBuildingModels(): Promise<BuildingModels | null> {
-  buildingsPromise ??= fetchGlb(BUILDINGS_URL).then(scene => {
-    const m = scene ? parseBuildingModels(scene) : null;
-    buildingsReady = m && m.size > 0 ? m : null;
-    return buildingsReady;
-  });
-  return buildingsPromise;
-}
-/** The building models if already loaded, null if there are none, undefined while loading (or before the first load). */
-export function buildingModelsNow(): BuildingModels | null | undefined { return buildingsReady; }
 
 // ───────── Flora: the textured tree species (scripts/build-flora.mjs) ─────────
 

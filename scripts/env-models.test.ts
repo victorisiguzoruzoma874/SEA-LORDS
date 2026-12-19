@@ -1,4 +1,4 @@
-// The Blender-made environment (tools/blender/make_island.py, make_trees.py, make_buildings.py) against the game's rules:
+// The Blender-made environment (tools/blender/make_island.py, make_trees.py) against the game's rules:
 // island models must have the SAME ground as groundY(), tree and building models must fit the shared layout, and the
 // game must fall back to its code-built shapes when a file or a model is missing.
 import { existsSync, readFileSync } from 'node:fs';
@@ -6,14 +6,11 @@ import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
-import { ISLANDS, groundY, islandLayout, villageOf } from '@ahoy/shared';
+import { ISLANDS, groundY, islandLayout } from '@ahoy/shared';
 import type { Quality } from '../packages/client/src/state/store';
 import { TERRAIN_STEP, applyIslandModel, buildTerrain, islandModelFits, islandModelUrls } from '../packages/client/src/world/islands';
 import { MODEL_PALM_LEAN, buildForest, forestPlan, treeTier, treeVariant } from '../packages/client/src/world/forest';
-import {
-  DETAIL, buildBuilding, buildIslandBuildings, buildingModelKey, hasChimney, modelScale, newBuildOut, pickBuildingModel, slotTint, CODE_DETAILED,
-} from '../packages/client/src/world/settlements';
-import { parseBuildingModels, parsePartName, parseTreeModels, type BuildingModels, type TreeModels } from '../packages/client/src/world/env-models';
+import { parseTreeModels, type TreeModels } from '../packages/client/src/world/env-models';
 import { Mesher } from '../packages/client/src/world/mesher';
 
 const PUB = resolve(__dirname, '../packages/client/public');
@@ -200,126 +197,7 @@ describe('tree models', () => {
   });
 });
 
-// ───────── Buildings ─────────
-
-describe('building models', () => {
-  let models: BuildingModels;
-  const get = async (): Promise<BuildingModels> => (models ??= parseBuildingModels(await load('/models/buildings/buildings.glb')));
-  const allBuildings = ISLANDS.flatMap(def => islandLayout(def).settlements.flatMap(s => s.buildings.map(b => ({ def, b }))));
-
-  it('covers every building of the layout and reads part names', async () => {
-    const m = await get();
-    for (const { b } of allBuildings) expect(pickBuildingModel(m, b), `${b.kind} ${b.roof}`).not.toBeNull();
-    expect(m.get('house_thatch')!.length).toBe(3);
-    expect(m.get('house_tile')!.length).toBe(3);
-    expect(parsePartName('wall')).toEqual({ slot: 'wall', detail: 0 });
-    expect(parsePartName('solid@2')).toEqual({ slot: 'solid', detail: 2 });
-    expect(parsePartName('chimney@1.001')).toEqual({ slot: 'chimney', detail: 1 });
-    expect(parsePartName('Material')).toEqual({ slot: 'solid', detail: 0 });
-    expect(buildingModelKey({ kind: 'house', roof: 'tile' })).toBe('house_tile');
-    expect(buildingModelKey({ kind: 'house', roof: 'plank' })).toBe('house_thatch');
-    expect(buildingModelKey({ kind: 'dock', roof: 'none' })).toBe('dock');
-  });
-
-  it('walls stand on the footprint the server makes solid', async () => {
-    const m = await get();
-    for (const [key, list] of m) for (const model of list) {
-      const box = new THREE.Box3();
-      for (const part of model.parts) if (part.slot === 'wall' && part.detail === 0) box.union(new THREE.Box3().setFromArray(part.pos));
-      if (box.isEmpty()) continue;                         // open structures (dock, stall, tower …) have no wall part
-      expect(box.max.x - box.min.x, key).toBeCloseTo(model.w, 0);
-      expect(Math.abs(box.max.x), key).toBeLessThanOrEqual(model.w / 2 + 0.06);
-      expect(Math.abs(box.min.x), key).toBeLessThanOrEqual(model.w / 2 + 0.06);
-      expect(Math.abs(box.max.z), key).toBeLessThanOrEqual(model.d / 2 + 0.06);
-      expect(Math.abs(box.min.z), key).toBeLessThanOrEqual(model.d / 2 + 0.06);
-      expect(box.min.y, key).toBeGreaterThanOrEqual(-0.001);
-    }
-  });
-
-  it('scales to the building, keeps the dock deck height, and puts the door on the door side', async () => {
-    const m = await get();
-    expect(modelScale({ w: 6, d: 5, h: 2.5 }, { kind: 'house', w: 7.2, d: 4, h: 3 })).toEqual({ sx: 1.2, sy: 1.2, sz: 0.8 });
-    expect(modelScale({ w: 3.2, d: 18, h: 0.4 }, { kind: 'dock', w: 3.2, d: 9, h: 0.8 }).sy).toBe(1);
-    // A house placed with yaw: nothing of its always-on parts reaches further than its footprint plus eaves and step.
-    const { def, b } = allBuildings.find(x => x.b.kind === 'house')!;
-    const out = newBuildOut();
-    buildBuilding(b, def, 0, out, m);
-    const g = out.solid.toGeometry();
-    const lx = b.x - def.x, lz = b.z - def.z;
-    const reach = Math.hypot(b.w / 2 + 0.9, b.d / 2 + 0.9);
-    const pos = g.getAttribute('position');
-    for (let i = 0; i < pos.count; i++) expect(Math.hypot(pos.getX(i) - lx, pos.getZ(i) - lz)).toBeLessThanOrEqual(reach + 0.01);
-    // The door (the darkest always-on part) is in front: toward (sin yaw, cos yaw).
-    const model = pickBuildingModel(m, b)!;
-    const solid0 = model.parts.filter(p => p.slot === 'solid' && p.detail === 0);
-    const doorBox = new THREE.Box3(); for (const p of solid0) doorBox.union(new THREE.Box3().setFromArray(p.pos));
-    expect(doorBox.max.z).toBeGreaterThan(model.d / 2);
-    g.dispose();
-  });
-
-  it.each(ISLANDS.map(i => [i.id, i] as const))('%s: same fires, smoke and beacons as the code-built village, within the triangle budget', async (_id, def) => {
-    const m = await get();
-    for (const q of Q) {
-      const proc = buildIslandBuildings(def, q);
-      const mod = buildIslandBuildings(def, q, m);
-      expect(proc.modelled).toBe(0);
-      // Whisper Steps' landing is always the ruined code-built one; house, tavern, longhouse, storehouse, boat shed, hut and well
-      // are always drawn from the detailed code recipes (CODE_DETAILED), so only the other kinds come from the model file.
-      const fromModel = def.id === 'rumour_rock' ? 0 : islandLayout(def).settlements.flatMap(s => s.buildings).filter(b => !CODE_DETAILED.has(b.kind) && pickBuildingModel(m, b)).length;
-      expect(mod.modelled).toBe(fromModel);
-      expect(mod.buildings).toBe(proc.buildings);
-      expect(mod.fires).toEqual(proc.fires);
-      expect(mod.smokes).toEqual(proc.smokes);
-      expect(mod.beacons).toEqual(proc.beacons);
-      expect(mod.triangles).toBeLessThanOrEqual(proc.triangles * 3);
-      for (const g of [mod.solid, mod.windows]) {
-        const p = g.getAttribute('position');
-        for (let i = 0; i < p.count; i += 97) expect(Number.isFinite(p.getX(i) + p.getY(i) + p.getZ(i))).toBe(true);
-        expect(g.getAttribute('color').count).toBe(p.count);
-      }
-      for (const g of [proc.solid, proc.windows, proc.paths, mod.solid, mod.windows, mod.paths]) g.dispose();
-    }
-  });
-
-  it('draws a chimney only where the code does, and colours parts per building', async () => {
-    const m = await get();
-    const houses = allBuildings.filter(x => x.b.kind === 'house');
-    const withC = houses.find(x => hasChimney(x.b))!, without = houses.find(x => !hasChimney(x.b))!;
-    expect(withC).toBeDefined(); expect(without).toBeDefined();
-    for (const { def, b } of [withC, without]) {
-      const model = pickBuildingModel(m, b)!;
-      const chimneyTris = model.parts.filter(p => p.slot === 'chimney').reduce((a, p) => a + p.pos.length / 9, 0);
-      expect(chimneyTris).toBeGreaterThan(0);
-      const expectTris = model.parts.filter(p => p.detail <= DETAIL.high && p.slot !== 'window' && (p.slot !== 'chimney' || hasChimney(b))).reduce((a, p) => a + p.pos.length / 9, 0);
-      const out = newBuildOut(), pad = newBuildOut();
-      buildBuilding(b, def, 2, out, m);
-      buildBuilding(b, def, 2, pad, new Map());     // no model for the kind: the code-built house
-      expect(pad.solid.triangles).toBeGreaterThan(0);
-      // Houses are in CODE_DETAILED: the detailed code recipe wins over the model file, so both runs build the same house.
-      expect(CODE_DETAILED.has(b.kind)).toBe(true);
-      expect(out.solid.triangles).toBe(pad.solid.triangles);
-      expect(expectTris).toBeGreaterThan(0);
-    }
-    expect(hasChimney({ id: 'x', kind: 'tavern' })).toBe(true);
-    expect(hasChimney({ id: 'x', kind: 'dock' })).toBe(false);
-    const b = houses[0].b;
-    expect(slotTint('solid', b)).toBeUndefined();
-    expect(slotTint('window', b)).toBeUndefined();
-    expect(slotTint('wall', b)!.getHex()).not.toBe(slotTint('roof', b)!.getHex());
-  });
-
-  it('falls back per kind when a model is missing', async () => {
-    const m = await get();
-    const def = ISLANDS[0];
-    const partial: BuildingModels = new Map([...m].filter(([k]) => !k.startsWith('house')));
-    const mod = buildIslandBuildings(def, 'high', partial);
-    const houses = islandLayout(def).settlements.flatMap(s => s.buildings).filter(b => b.kind === 'house').length;
-    expect(houses).toBeGreaterThan(0);
-    expect(mod.modelled).toBe(islandLayout(def).settlements.flatMap(s => s.buildings).filter(b => !CODE_DETAILED.has(b.kind) && pickBuildingModel(partial, b)).length);   // houses are code-detailed either way
-    expect(buildIslandBuildings(def, 'high', null).modelled).toBe(0);
-    expect(parseBuildingModels(new THREE.Group()).size).toBe(0);
-  });
-
+describe('mesher', () => {
   it('Mesher.addTriangles applies scale, the local frame and the tint', () => {
     const me = new Mesher();
     me.base(10, 2, -5, Math.PI / 2);

@@ -65,11 +65,10 @@ const visibleProps = (c: Character) => c.root.children.filter((o): o is THREE.Me
 const run = (c: Character, pose: Pose, sec = 1) => { c.setPose(pose); let t = 0; for (let i = 0; i < sec * 60; i++) { t += 1 / 60; c.update(1 / 60, t); } };
 
 describe('the own swimmer', () => {
-  it('wears the captain, remote swimmers keep their faction model', () => {
+  it('every swimmer, own or crew who joined, is the Sea Lord', () => {
     const own = new SwimmerFigure('tide_reavers', 5, 'low', true), other = new SwimmerFigure('tide_reavers', 5, 'low', false);
     expect(own.character()).toBeInstanceOf(AxeCaptain);   // the player is the Axe Captain; the code-built captain stands in under him
-    expect(other.character()).not.toBeInstanceOf(AxeCaptain);
-    expect(other.character().root.name).not.toContain('player-captain');
+    expect(other.character()).toBeInstanceOf(AxeCaptain);
     own.character().dispose?.(); other.character().dispose?.();
   });
   it('shows no weapon standing unarmed, with the secondary motion running', () => {

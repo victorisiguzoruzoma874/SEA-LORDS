@@ -1,4 +1,4 @@
-// World models: the villagers, creatures, animals, houses, landmark trees and props made from incoming-models/ by
+// World models: the castaway, the ship NPCs, the raider, the wolf and the landmark trees made from incoming-models/ by
 // tools/models/optimize-models.mjs (files in public/models/world/). Each GLB is fetched and prepared ONCE; every use is a
 // cheap clone that shares geometry and materials (rigged models get their own skeleton and animation mixer).
 //
@@ -33,21 +33,13 @@ export interface WorldModelDef {
   anchor?: string;
 }
 
-const C = '/models/world/characters/', K = '/models/world/creatures/', A = '/models/world/animals/', B = '/models/world/buildings/', T = '/models/world/trees/';
+const C = '/models/world/characters/', K = '/models/world/creatures/', A = '/models/world/animals/', T = '/models/world/trees/';
 
 /** Every model the game draws through this library. Sizes are the game's, not the files'. */
 export const WORLD_MODELS = {
-  // Rigged people (villagers, fishermen, guards) and the two rigged folk that are not human. Heights match the game's
+  // Rigged people: the castaway (bounty_hunter) and the ship NPCs below. Heights match the game's
   // characters, which stand 2.1 m (characters/index.ts CHARACTER_HEIGHT: drawn a little large to read from the helm).
-  crimson_pirate: { path: C + 'crimson_pirate.glb', size: 2.1, rigged: true },
-  dwarf_runesmith: { path: C + 'dwarf_runesmith.glb', size: 1.6, rigged: true },
-  goblin_scavenger: { path: C + 'goblin_scavenger.glb', size: 1.4, rigged: true },
   bounty_hunter: { path: C + 'bounty_hunter.glb', size: 2.12, rigged: true },
-  harbour_cutthroat: { path: C + 'harbour_cutthroat.glb', size: 2.08, rigged: true },
-  crimson_warlord: { path: C + 'crimson_warlord.glb', size: 2.25, rigged: true },
-  minotaur: { path: C + 'minotaur.glb', size: 2.9, rigged: true },
-  mercenary_captain: { path: C + 'mercenary_captain.glb', size: 2.15, rigged: true },
-  sellsword: { path: C + 'sellsword.glb', size: 2.05, rigged: true },
   // The Paladin (Mixamo "Paladin J Nordstrom", sword and shield): every hostile NPC on a ship and the guardian of the Whisper Steps summit. Twenty-six clips
   // (characters/paladin-motion.ts maps poses to them), made by tools/models/build-paladin.mjs from the Mixamo FBX set.
   paladin: { path: C + 'paladin.glb', size: 2.1, rigged: true, anchor: 'mixamorigHips' },
@@ -58,27 +50,13 @@ export const WORLD_MODELS = {
   // The Merchant (Mixamo "Ch40": the bearded trader in a long coat): every merchant, the traders ashore (folk.ts) and the hands of merchant ships (crew.ts).
   // Idle / Walk / Run plus jump, turns and strafes from the Locomotion Pack; hair and beard are cut-out cards. Made by tools/models/build-merchant.mjs.
   merchant: { path: C + 'merchant.glb', size: 2.1, rigged: true, anchor: 'mixamorigHips' },
-  // Creatures without a rig: they stand, sway and turn (world/creatures.ts).
-  female_spirit: { path: K + 'female_spirit.glb', size: 2.4 },
-  orc_warchief: { path: K + 'orc_warchief.glb', size: 2.8 },
-  guardian_angel: { path: K + 'guardian_angel.glb', size: 3.6 },
-  orc_brute: { path: K + 'orc_brute.glb', size: 2.7 },
-  // Static people: the old man with a staff walks the villages (folk.ts), the raider is the Raider enemy's body (folk-enemy.ts).
-  medieval_peasant: { path: K + 'medieval_peasant.glb', size: 2.0 },
+  // The raider is the Raider enemy's body (folk-enemy.ts).
   raider_human: { path: K + 'raider_human.glb', size: 2.15 },
   // Animals (shared fauna.ts species of the same names).
-  wolf: { path: A + 'wolf.glb', size: 1.5, fit: 'length', rigged: true },
-  // Houses (world/settlements.ts fits them to a building's footprint itself: size is only the viewer's).
-  rusty_house_a: { path: B + 'rusty_house_a.glb', size: 9, fit: 'length' },
-  rusty_house_b: { path: B + 'rusty_house_b.glb', size: 9, fit: 'length' },
-  rusty_house_c: { path: B + 'rusty_house_c.glb', size: 9, fit: 'length' },
-  prehistoric_house: { path: B + 'prehistoric_house.glb', size: 12, fit: 'length' },
-  tree_house: { path: B + 'tree_house.glb', size: 20, foliage: true },
   // Landmark trees and props.
   banyan: { path: T + 'banyan.glb', size: 19, foliage: true },
   old_tree: { path: T + 'old_tree.glb', size: 13, foliage: true },
   pines: { path: T + 'pines.glb', size: 21, foliage: true },
-  meat_rail: { path: '/models/world/props/meat_rail.glb', size: 2.3 },
 } as const satisfies Record<string, WorldModelDef>;
 export type WorldModelId = keyof typeof WORLD_MODELS;
 export const WORLD_MODEL_IDS = Object.keys(WORLD_MODELS) as WorldModelId[];
@@ -88,7 +66,7 @@ const CLIP_ALIAS: Readonly<Record<string, string>> = { Attack: 'slash', WalkLook
 
 /** Facing corrections measured in the model viewer (?models=1): the file's front → +Z. */
 const YAW: Partial<Record<WorldModelId, number>> = {};
-const BRIGHTER: ReadonlySet<string> = new Set(['crimson_pirate', 'dwarf_runesmith', 'goblin_scavenger', 'bounty_hunter', 'harbour_cutthroat', 'crimson_warlord', 'minotaur', 'mercenary_captain', 'sellsword', 'guardian_angel', 'medieval_peasant', 'raider_human', 'paladin']);
+const BRIGHTER: ReadonlySet<string> = new Set(['bounty_hunter']);
 export function worldModelDef(id: WorldModelId): WorldModelDef { return { yaw: YAW[id] ?? 0, gain: BRIGHTER.has(id) ? 1.7 : 1, ...WORLD_MODELS[id] }; }
 
 export type BaseClipName = 'Idle' | 'Walk' | 'Run' | 'Attack' | 'LookAround' | 'WalkLook';

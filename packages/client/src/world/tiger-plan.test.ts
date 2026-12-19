@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ISLANDS, HAUNTED_ISLAND, WALK_SLOPE, groundY, islandLayout, villageOf, walkGrade, cavesOf } from '@ahoy/shared';
+import { ISLANDS, HAUNTED_ISLAND, WALK_SLOPE, groundY, islandLayout, landingOf, walkGrade, cavesOf } from '@ahoy/shared';
 import type { Quality } from '../state/store';
 import {
   FUR, GAIT_SPEEDS, PREY_SPECIES, TIGER_CLIP_NAMES, TIGER_MODEL, TIGER_TUNING, TigerBrain, blockedByStructure, clipForSpeed, defaultPrey, furVisible,
@@ -99,7 +99,6 @@ describe('where tigers may be', () => {
         for (const dir of [[1, 0], [-1, 0], [0, 1], [0, -1]]) expect(Math.abs(walkGrade(a.x, a.z, dir[0]!, dir[1]!))).toBeLessThanOrEqual(WALK_SLOPE.max);
         for (const s of lay.settlements) {
           expect(Math.hypot(a.x - s.x, a.z - s.z), `${d.id} settlement`).toBeGreaterThan(s.radius);
-          if (s.fence) expect(Math.hypot(a.x - s.x, a.z - s.z)).toBeGreaterThan(s.fence.radius + 4);
           for (const bd of s.buildings) expect(Math.hypot(a.x - bd.x, a.z - bd.z), `${d.id} ${bd.kind}`).toBeGreaterThan(Math.hypot(bd.w, bd.d) / 2 + 4);
         }
         for (const c of cavesOf(d.id)) expect(Math.hypot(a.x - c.x, a.z - c.z)).toBeGreaterThan(15);
@@ -107,12 +106,11 @@ describe('where tigers may be', () => {
       expect(placed, d.id).toBeGreaterThanOrEqual(2);
     }
   });
-  it('rejects water, steep ground, the palisade and buildings', () => {
+  it('rejects water, steep ground and buildings', () => {
     const d = ISLANDS.find(i => i.id === 'saltborn_cay')!;
     expect(tigerSpotOk(d, d.x + d.radius * 2, d.z)).toBe(false);       // open sea
-    const v = villageOf(d.id)!;
-    expect(tigerSpotOk(d, v.x, v.z)).toBe(false);                      // village centre
-    expect(tigerStepOk(d, v.fence!.runs[0]!.x1, v.fence!.runs[0]!.z1)).toBe(false);
+    const v = landingOf(d.id)!;
+    expect(tigerSpotOk(d, v.x, v.z)).toBe(false);                      // landing centre
     const b = v.buildings[0]!;
     expect(blockedByStructure(d, b.x, b.z)).toBe(true);
     expect(tigerRouteOk(d, d.x, d.z, d.x + d.radius * 2.5, d.z)).toBe(false);   // a route into the sea

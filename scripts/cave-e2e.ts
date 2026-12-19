@@ -44,8 +44,6 @@ if (process.argv.includes('--fixture-server')) {
         out = { pid, x: sw?.state.x, z: sw?.state.z, hp: sw?.state.hp, cave: cave?.id ?? null, items: pid ? game.land.progress(pid).items : {}, gold: pid ? game.store.get(pid)?.gold : 0 };
       } else if (u.pathname === '/caves') {
         out = shared.allCaves().map(c => ({ id: c.id, x: c.x, z: c.z, yaw: c.yaw, enter: c.enter, outside: c.outside, nodes: c.nodes, edges: c.edges, containers: c.containers.map(k => ({ id: k.id, x: k.x, z: k.z, tier: k.tier, kind: k.kind })), snakes: c.snakes, creatures: c.creatures.map(k => ({ kind: k.kind, x: k.x, z: k.z })) }));
-      } else if (u.pathname === '/npc') {
-        const n = shared.SALTBORN_NPCS.find(n => n.id === u.searchParams.get('id'))!; out = shared.npcPosition(n);
       }
     } catch (e) { out = { error: String(e) }; }
     res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out));

@@ -8,9 +8,9 @@ const def = ISLANDS.find(d => d.id === 'saltborn_cay')!;
 const grid = buildTerrain(def, TERRAIN_STEP.high).userData.grid as TerrainGrid;
 const none = { segs: [], circles: [], plazas: [] };
 
-/** Clumps over a block of cells round the island centre, toward the village (inland, mixed ground). */
+/** Clumps over a block of cells round the island centre, toward the landing (inland, mixed ground). */
 function sample(q = GRASS_QUALITY.high, keep = none) {
-  const lay = islandLayout(def), v = lay.settlements.find(s => s.kind === 'village')!;
+  const lay = islandLayout(def), v = lay.settlements[0]!;
   const out = [];
   for (let i = -3; i < 3; i++) for (let j = -3; j < 3; j++) {
     const x0 = Math.floor((def.x + v.x) / 2 / GRASS_CELL + i) * GRASS_CELL, z0 = Math.floor((def.z + v.z) / 2 / GRASS_CELL + j) * GRASS_CELL;

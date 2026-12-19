@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ISLANDS, composeAtmosphere, hasVillage, islandLayout, severityOf, type Weather } from '@ahoy/shared';
+import { ISLANDS, composeAtmosphere, islandLayout, severityOf, type Weather } from '@ahoy/shared';
 import { IslandWeatherFx, SWAY_PROJECT, applyWetness, applyWindSway, makeWindUniforms, wetTarget } from './islandweather';
 import { buildForest } from './forest';
 
@@ -120,18 +120,5 @@ describe('IslandWeatherFx', () => {
     const sprites = cap.group.children.filter((c): c is THREE.Sprite => c instanceof THREE.Sprite && c.visible && c.position.y > ISLANDS[rock].peak * 0.2);
     expect(sprites.length).toBeGreaterThanOrEqual(5);
     mist.dispose(); day.dispose(); cap.dispose();
-  });
-  it('puts a banner on every watchtower and lighthouse, streaming downwind', () => {
-    for (const def of ISLANDS) {
-      const towers = islandLayout(def).settlements.flatMap(s => s.buildings).filter(b => b.kind === 'watchtower' || b.kind === 'lighthouse').length;
-      const fx = new IslandWeatherFx(def, 'medium');
-      expect(fx.stats.flags).toBe(towers);
-      expect(towers).toBeGreaterThanOrEqual(hasVillage(def.id) ? 2 : 0);   // only the villages have towers
-      fx.update(1, 0.1, focusOn(ISLANDS.indexOf(def)), sky(0.5, 'rain'), 0, true);
-      const w = fx.weather!;
-      const pole = fx.group.children.find(c => c instanceof THREE.Group && c.children.length === 1 && c.children[0] instanceof THREE.Mesh) as THREE.Group;
-      if (towers) expect(pole.rotation.y).toBeCloseTo(Math.atan2(-Math.sin(w.windDirection), Math.cos(w.windDirection)), 6);
-      fx.dispose();
-    }
   });
 });

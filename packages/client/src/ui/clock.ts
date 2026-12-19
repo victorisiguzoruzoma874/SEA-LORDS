@@ -3,7 +3,7 @@
 // (dusk, dawn, rain, storm, night market rates) are toasted, throttled. It reads the sky the sea is lit with
 // (window.__ahoyAtmo.state), so the clock, the sea and the islands always agree.
 import {
-  clockLabel, describeWeather, islandNear, islandWeather, villageOf,
+  clockLabel, describeWeather, islandNear, islandWeather, landingOf,
   type AtmosphereState, type IslandDef, type IslandWeather,
 } from '@ahoy/shared';
 import type { Store } from '../state/store';
@@ -124,7 +124,7 @@ export class Clock {
     }
     // Toasts only while near an island, and not more than one every TOAST_GAP_MS.
     if (island && this.prev) {
-      const village = villageOf(island.id)?.name ?? 'the village';
+      const village = landingOf(island.id)?.name ?? 'the landing';
       const list = skyToasts(this.prev, sky, { island, village });
       if (list.length && this.now() - this.lastToastAt >= TOAST_GAP_MS) { this.store.toast(list[0], 'info'); this.lastToastAt = this.now(); }
     }

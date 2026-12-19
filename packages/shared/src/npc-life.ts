@@ -1,13 +1,11 @@
-// A working day for the named NPCs who keep a fixed post (harbor pier folk, Saltborn quest and voyage NPCs).
+// A working day for the named NPCs who keep a fixed post (the castaways).
 // Their posts never move (range checks on the server rely on them), so their day shows in what they do there:
 // each has a trade, a start and a finish that differ by a few minutes from everyone else's, a lunch break, a quieter
 // evening and a rest overnight. Pure: same answer on every client for the same clock.
 import { hourOf } from './island-life.js';
 import type { AtmosphereState } from './atmosphere.js';
 
-export type NpcTrade =
-  | 'harbor_master' | 'merchant' | 'elder' | 'blade_hand' | 'castaway'
-  | 'guide' | 'fisher' | 'quartermaster' | 'shipwright';
+export type NpcTrade = 'merchant' | 'castaway';
 export type NpcDoing = 'work' | 'trade' | 'repair' | 'fishing' | 'attack' | 'wave' | 'idle';
 export interface NpcDay {
   doing: NpcDoing;
@@ -27,20 +25,8 @@ const frac = (s: string, salt: number): number => {
 
 interface Shift { from: number; to: number; doing: NpcDoing; what: string }
 const SHIFTS: Record<NpcTrade, Shift[]> = {
-  harbor_master: [{ from: 6, to: 12, doing: 'work', what: 'mending nets and logging the tide' }, { from: 13, to: 17.5, doing: 'work', what: 'checking moorings and berths' }],
-  merchant: [{ from: 8, to: 12, doing: 'trade', what: 'keeping the stall' }, { from: 13, to: 18, doing: 'trade', what: 'keeping the stall' }],
-  elder: [{ from: 8.5, to: 11.5, doing: 'wave', what: 'greeting passers-by at the well' }, { from: 14, to: 16.5, doing: 'wave', what: 'telling old stories' }],
-  blade_hand: [{ from: 7.5, to: 12, doing: 'attack', what: 'drilling with the cutlass' }, { from: 14, to: 17, doing: 'attack', what: 'drilling with the cutlass' }],
+  merchant: [{ from: 8, to: 12, doing: 'trade', what: 'keeping the stand' }, { from: 13, to: 18, doing: 'trade', what: 'keeping the stand' }],
   castaway: [{ from: 5, to: 9, doing: 'fishing', what: 'fishing the shallows' }, { from: 9.5, to: 12, doing: 'work', what: 'foraging the scrub' }, { from: 15.5, to: 19, doing: 'fishing', what: 'fishing for supper' }],
-  guide: [{ from: 8, to: 12, doing: 'wave', what: 'greeting new arrivals' }, { from: 13, to: 19.5, doing: 'wave', what: 'greeting new arrivals' }],
-  fisher: [{ from: 4.8, to: 10, doing: 'fishing', what: 'fishing off the pier' }, { from: 10, to: 12, doing: 'work', what: 'mending line and gutting the catch' }, { from: 16, to: 20, doing: 'fishing', what: 'fishing the evening bite' }],
-  quartermaster: [{ from: 7, to: 12, doing: 'work', what: 'tallying stores' }, { from: 13, to: 17.5, doing: 'work', what: 'tallying stores' }],
-  shipwright: [{ from: 7, to: 12, doing: 'repair', what: 'repairing hulls' }, { from: 13, to: 17, doing: 'repair', what: 'repairing hulls' }],
-};
-
-/** The trade of each named NPC, by NPC id or reference-model id. */
-export const NPC_TRADE: Record<string, NpcTrade> = {
-  'harbor-quartermaster': 'quartermaster', 'shipwright-repair-master': 'shipwright', 'fisher-deckhand': 'fisher', 'tavern-guide': 'guide',
 };
 
 /** What this NPC is doing at the clock's hour. `id` staggers shifts by up to ±25 minutes so nobody starts in step. */

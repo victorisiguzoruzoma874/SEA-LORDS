@@ -114,7 +114,7 @@ export class IslandWeatherFx {
     this.owned.push(this.mistMat, this.capMat, this.splashMat);
     this.buildMist();
     this.buildSplash();
-    this.buildFlags();
+    
   }
 
   /** Register a material that darkens when the island is wet (and flashes with lightning). */
@@ -161,32 +161,6 @@ export class IslandWeatherFx {
     this.splash = { pts, pos, age, n: cap };
     this.owned.push(g);
     this.group.add(pts);
-  }
-
-  /** Banners on the watchtower and the lighthouse: a few triangles each, waved from the CPU. */
-  private buildFlags(): void {
-    for (const s of islandLayout(this.def).settlements) for (const b of s.buildings) {
-      if (b.kind !== 'watchtower' && b.kind !== 'lighthouse') continue;
-      const topY = Math.max(b.y, 0.4) + b.h + (b.kind === 'lighthouse' ? 2.4 : 1.2);
-      const w = b.kind === 'lighthouse' ? 2.2 : 1.6, hgt = b.kind === 'lighthouse' ? 1.0 : 0.8, segs = 6;
-      const verts: number[] = [], idx: number[] = [];
-      const u = new Float32Array((segs + 1));
-      for (let i = 0; i <= segs; i++) { u[i] = i / segs; verts.push(u[i] * w, 0, 0, u[i] * w, -hgt, 0); }
-      for (let i = 0; i < segs; i++) { const a = i * 2; idx.push(a, a + 2, a + 1, a + 1, a + 2, a + 3); }
-      const g = new THREE.BufferGeometry();
-      g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
-      g.setIndex(idx);
-      g.computeVertexNormals();
-      const mat = new THREE.MeshBasicMaterial({ color: b.kind === 'lighthouse' ? '#e8e0cf' : '#c0392b', side: THREE.DoubleSide });
-      const mesh = new THREE.Mesh(g, mat);
-      const pole = new THREE.Group();
-      pole.position.set(b.x - this.def.x, topY, b.z - this.def.z);
-      pole.add(mesh);
-      mesh.userData.skipAutoShadow = true;
-      this.group.add(pole);
-      this.owned.push(g, mat);
-      this.flags.push({ mesh, base: new Float32Array(verts), u, phase: hashStr(b.id) * 6, pole });
-    }
   }
 
   get stats(): IslandWeatherStats {

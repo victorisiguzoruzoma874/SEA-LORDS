@@ -63,7 +63,7 @@ If the ship sinks, the crew keeps about 15% and the rest floats away in a chest 
 
 **Ashore and under water**
 
-- **Islands** with villages, piers to moor at, markets, forests and beaches.
+- **Islands** with a landing each (a pier to moor at, a merchant's stand and a campfire), forests and beaches.
 - **Caves** you can walk into on every island, with treasure and wildlife inside.
 - **On-foot combat** with melee weapons on islands, in caves and on the ship's deck, including bosses.
 - **Quests and NPCs** with dialogue, journals, containers to search and things to gather and repair.
@@ -159,7 +159,7 @@ Islands rise out of the shared ocean. Ships collide with them, moor at their pie
 | **Rumour Rock** | Whisper Cave, Goat Den |
 | **Crescent Bay** | Turtle Grotto, Pearl Divers' Cave |
 
-- **Villages** such as Saltwick, Turtle Cove and Palmrest have villagers, a market and animals.
+- **Landings** on every island have a merchant's stand by the beach; the castaways keep one camp each.
 - **Island merchants and smiths** sell gear that unlocks as you progress, and upgrade weapons.
 - **Quests** are pure data run by one engine: adding a quest, an NPC or a dialogue means adding data, not code. See [docs/QUESTS.md](docs/QUESTS.md).
 - **Biomes, hazards, gates and bosses** are layered on the islands. See [docs/ISLANDS.md](docs/ISLANDS.md).

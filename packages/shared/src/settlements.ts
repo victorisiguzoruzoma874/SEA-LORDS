@@ -1,9 +1,8 @@
-// AHOY island settlements and forests. Pure and deterministic, like islands.ts: the server uses it to keep walkers out of
-// buildings and tree trunks, the client uses the SAME layout to build the village, the huts and the forest.
+// AHOY island landings and forests. Pure and deterministic, like islands.ts: the server uses it to keep walkers out of
+// buildings and tree trunks, the client uses the SAME layout to build the landing and the forest.
 //
-// Every island has: one medium VILLAGE (a plaza with a well, a tavern, a hall, ten-ish houses, market stalls, storehouses,
-// a watchtower, a pier with a boat shed and a lighthouse on the shore), two or three small HAMLETS (a campfire ringed by
-// huts, tents and fishing racks), dirt PATHS joining them, and a FOREST on every part of the land they do not occupy.
+// Every island has one LANDING: a pier, a merchant's stand a few steps up the beach and a castaway's campfire. Nothing else is
+// settled (no villages, no huts, no people living there); a FOREST covers every part of the land the landing does not occupy.
 
 import { placePois, type Poi } from './island-pois.js';
 import { scatterRocks, rockSolidR, type Rock } from './island-scatter.js';
@@ -12,9 +11,7 @@ import { HUSHWATER_ID, hushwaterTrail, inFallsBasin, waterfallOf } from './hushw
 import { inSummitPlaza } from './summit.js';
 import { inSaltwickPit, pushOutOfPit, saltwickPit, SALTWICK_ISLAND_ID } from './saltwick-pit.js';
 
-export type BuildingKind =
-  | 'house' | 'longhouse' | 'tavern' | 'storehouse' | 'market_stall' | 'watchtower' | 'lighthouse' | 'dock' | 'boat_shed'
-  | 'well' | 'hut' | 'tent' | 'fishing_rack' | 'campfire';
+export type BuildingKind = 'storehouse' | 'dock' | 'campfire';
 
 export interface Building {
   id: string;
@@ -33,44 +30,19 @@ export interface Building {
   roof: 'thatch' | 'tile' | 'plank' | 'none';
 }
 
-export type SettlementKind = 'village' | 'hamlet' | 'landing';
+export type SettlementKind = 'landing';
 
-/** The islands that have a village (with its tall palisade). Every other island keeps only a landing: a pier, a merchant's shed and a castaway's fire. */
-export const VILLAGE_ISLANDS: ReadonlySet<string> = new Set(['saltborn_cay', 'lone_palm']);
-export const hasVillage = (islandId: string): boolean => VILLAGE_ISLANDS.has(islandId);
 /** The haunted island (Whisper Steps): a ruined landing and a thin dead wood. */
 export const HAUNTED_ISLAND = 'rumour_rock';
 
-/**
- * The palisade round a village: straight runs between ring points (dry ground only: it stops at the beach), with a gate wherever
- * a path leaves. Walkers collide with the runs (pushOutOfStructures); the client builds the logs, rails and gate towers from them.
- */
-export interface Fence {
-  /** Ring radius from the village centre (m) and the height of the logs (m). */
-  radius: number; height: number;
-  /** Straight runs, world coordinates. */
-  runs: { x1: number; z1: number; x2: number; z2: number }[];
-  /** Gates: centre on the ring, the direction through the gate (radians; (sin yaw, cos yaw) points out of the village) and the clear width (m). */
-  gates: { x: number; z: number; yaw: number; width: number }[];
-}
-export type VillagerRole = 'villager' | 'merchant' | 'fisher' | 'guard' | 'child' | 'elder' | 'farmer';
-
-export interface Villager {
-  x: number; z: number; role: VillagerRole; yaw: number;
-  /** The doorstep of the house or hut they live in: they sleep behind it, set out from it and come home to it. */
-  home?: { x: number; z: number };
-}
+/** The merchant's post: where the merchant stands at the stand, and the doorstep they come back to. */
+export interface MerchantPost { x: number; z: number; yaw: number; home: { x: number; z: number } }
 
 /** The front doorstep of a building (1.2 m out from the door), where residents come and go. */
 export function doorOf(b: Building): { x: number; z: number } {
   return { x: b.x + Math.sin(b.yaw) * (b.d / 2 + 1.2), z: b.z + Math.cos(b.yaw) * (b.d / 2 + 1.2) };
 }
 
-/** Beside a building's door (`lateral` m along the front), a little further out: a spot to stand and work. */
-function beside(b: Building, lateral: number): { x: number; z: number } {
-  const d = doorOf(b), c = Math.cos(b.yaw), sn = Math.sin(b.yaw);
-  return { x: d.x + c * lateral + sn * 0.8, z: d.z - sn * lateral + c * 0.8 };
-}
 export interface Path { points: { x: number; z: number }[]; width: number }
 
 export interface Settlement {
@@ -83,9 +55,8 @@ export interface Settlement {
   /** Radius (m) of the cleared ground around the centre. */
   radius: number;
   buildings: Building[];
-  villagers: Villager[];
-  /** The palisade (villages only). */
-  fence?: Fence;
+  /** The merchant at the stand. */
+  merchant: MerchantPost;
 }
 
 export type TreeKind = 'palm' | 'broadleaf' | 'pine' | 'bush';
@@ -107,25 +78,16 @@ export interface IslandLayout {
   rocks: Rock[];
 }
 
-// ───────── Names ─────────
-
-const VILLAGE_NAMES: Record<string, string> = {
-  saltborn_cay: 'Saltwick', sleepers_isle: 'Hushwater', lone_palm: 'Palmrest', rumour_rock: 'Whisper Steps', crescent_bay: 'Turtle Cove',
-};
-const HAMLET_NAMES: Record<string, string[]> = {
-  saltborn_cay: ['Driftwood Camp', 'Net Landing', 'Brine Hollow'],
-  sleepers_isle: ['Mourner\'s Rest', 'Still Landing', 'Lantern Camp'],
-  lone_palm: ['Coral Camp', 'Shellers\' Rest', 'Tidepool Landing'],
-  rumour_rock: ['Listener\'s Perch', 'Goat Steps', 'Windbreak'],
-  crescent_bay: ['Ray Landing', 'Shellback Camp', 'Pearl Divers\' Rest'],
-};
-
 // ───────── Layout ─────────
 
-const VILLAGE_RADIUS_FRAC = 0.36;
 const cache = new Map<string, IslandLayout>();
 
 const TAU = Math.PI * 2;
+/** The old place names the landings keep. */
+const LANDING_NAMES: Record<string, string> = {
+  saltborn_cay: 'Saltwick', sleepers_isle: 'Hushwater', lone_palm: 'Palmrest', rumour_rock: 'Whisper Steps', crescent_bay: 'Turtle Cove',
+};
+
 function polar(def: IslandDef, angle: number, rel: number): { x: number; z: number } {
   const r = shoreRadius(def, angle) * rel;
   return { x: def.x + Math.cos(angle) * r, z: def.z + Math.sin(angle) * r };
@@ -166,119 +128,8 @@ function mk(def: IslandDef, set: string, i: number, kind: BuildingKind, x: numbe
 /** Face the centre (the door side points at (cx, cz)). */
 const faceTo = (x: number, z: number, cx: number, cz: number): number => Math.atan2(cx - x, cz - z);
 
-function buildVillage(def: IslandDef, site: { x: number; z: number }, R: number, shoreAngle: number): Settlement {
-  const set = 'v';
-  const b: Building[] = [];
-  const { x: cx, z: cz } = site;
-  let n = 0;
-  const add = (kind: BuildingKind, x: number, z: number, yaw: number, w: number, d: number, h: number, roof: Building['roof']) => {
-    // Never build in the water or on top of another building.
-    if (groundY(x, z) < 0.9) return;
-    if (b.some(o => Math.hypot(x - o.x, z - o.z) < (Math.max(w, d) + Math.max(o.w, o.d)) * 0.5)) return;
-    b.push(mk(def, set, n++, kind, x, z, yaw, w, d, h, roof));
-  };
-  add('well', cx, cz, 0, 2.2, 2.2, 1.1, 'none');
-  // The tavern faces the plaza from the harbor side, the hall from the far side.
-  const ta = shoreAngle, ha = shoreAngle + Math.PI;
-  const tp = { x: cx + Math.cos(ta) * R * 0.5, z: cz + Math.sin(ta) * R * 0.5 };
-  add('tavern', tp.x, tp.z, faceTo(tp.x, tp.z, cx, cz), 10, 7.5, 3.4, 'tile');
-  const hp = { x: cx + Math.cos(ha) * R * 0.55, z: cz + Math.sin(ha) * R * 0.55 };
-  add('longhouse', hp.x, hp.z, faceTo(hp.x, hp.z, cx, cz), 15, 7, 3.2, 'thatch');
-  // Houses around the plaza, skipping the tavern / hall wedges.
-  const houses = 10;
-  for (let i = 0; i < houses; i++) {
-    const a = ((i + 0.5) / houses) * TAU + (hash(i, 1, def.seed) - 0.5) * 0.25;
-    if (Math.abs(Math.atan2(Math.sin(a - ta), Math.cos(a - ta))) < 0.4 || Math.abs(Math.atan2(Math.sin(a - ha), Math.cos(a - ha))) < 0.4) continue;
-    const r = R * (0.62 + 0.3 * hash(i, 2, def.seed));
-    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
-    const w = 5 + hash(i, 3, def.seed) * 2.5, d = 4.2 + hash(i, 4, def.seed) * 2;
-    add('house', x, z, faceTo(x, z, cx, cz) + (hash(i, 5, def.seed) - 0.5) * 0.3, w, d, 2.5 + hash(i, 6, def.seed) * 0.5, hash(i, 7, def.seed) < 0.5 ? 'thatch' : 'tile');
-  }
-  // Market stalls in a small ring around the well.
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU + 0.4, r = R * 0.22;
-    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
-    add('market_stall', x, z, a + Math.PI / 2, 3.2, 2.2, 2.2, 'plank');
-  }
-  // Two storehouses and a watchtower at the edge.
-  for (let i = 0; i < 2; i++) {
-    const a = shoreAngle + 1.1 + i * 3.4, r = R * 0.95;
-    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
-    add('storehouse', x, z, faceTo(x, z, cx, cz), 6.5, 5, 3, 'plank');
-  }
-  // Watchtower at the edge: the first of a few nearby spots that is dry and clear of the other buildings.
-  let wp = { x: cx, z: cz };
-  for (const da of [0, 0.35, -0.35, 0.7, -0.7, 1.05]) {
-    const wa = shoreAngle - 1.3 + da;
-    wp = { x: cx + Math.cos(wa) * R * 1.05, z: cz + Math.sin(wa) * R * 1.05 };
-    const before = b.length;
-    add('watchtower', wp.x, wp.z, faceTo(wp.x, wp.z, cx, cz), 3.4, 3.4, 9, 'plank');
-    if (b.length > before) break;
-  }
-
-  // Villagers: stall keepers, a guard at the tower, an elder at the well, residents about the square.
-  const villagers: Villager[] = [{ x: cx + 1.8, z: cz + 0.6, role: 'elder', yaw: 1 }, { x: wp.x + 2.5, z: wp.z, role: 'guard', yaw: wp.x }];
-  for (let i = 0; i < 4; i++) {
-    const a = (i / 4) * TAU + 0.4, r = R * 0.22 + 2.4;
-    villagers.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, role: 'merchant', yaw: a + Math.PI });
-  }
-  for (let i = 0; i < 6; i++) {
-    const a = hash(i, 11, def.seed) * TAU, r = R * (0.3 + 0.45 * hash(i, 12, def.seed));
-    villagers.push({ x: cx + Math.cos(a) * r, z: cz + Math.sin(a) * r, role: i % 3 === 2 ? 'child' : 'villager', yaw: hash(i, 13, def.seed) * TAU });
-  }
-  // More residents: staff at the tavern, hall and storehouses, and a second household member in most houses.
-  const work: { b: Building; lat: number; role: VillagerRole }[] = [];
-  for (const k of b) {
-    if (k.kind === 'tavern') work.push({ b: k, lat: -2.2, role: 'villager' }, { b: k, lat: 2.4, role: 'villager' });
-    if (k.kind === 'longhouse') work.push({ b: k, lat: 1.5, role: 'villager' });
-    if (k.kind === 'storehouse') work.push({ b: k, lat: 1.8, role: 'villager' }, { b: k, lat: -1.8, role: 'villager' });
-  }
-  for (const w of work) { const q = beside(w.b, w.lat); villagers.push({ x: q.x, z: q.z, role: w.role, yaw: w.b.yaw }); }
-  const homes = b.filter(k => k.kind === 'house');
-  homes.forEach((h, i) => {
-    if (hash(i, 14, def.seed) < 0.7) { const q = doorOf(h); villagers.push({ x: q.x + 2, z: q.z + 1, role: i % 2 ? 'child' : 'villager', yaw: h.yaw + Math.PI }); }
-  });
-  // Some of the households farm: they keep a small herd of cattle on the pasture beyond the houses (island-life.ts farmerRoutine).
-  let plain = 0, farmers = 0;
-  for (const v of villagers) if (v.role === 'villager' && plain++ % 3 === 1 && farmers < 3) { v.role = 'farmer'; farmers++; }
-  // Everyone lives somewhere: the households are dealt out across the houses (the elder and the guard get one too).
-  if (homes.length) villagers.forEach((v, i) => { v.home = doorOf(homes[i % homes.length]); });
-  return { id: `${def.id}.village`, islandId: def.id, name: VILLAGE_NAMES[def.id] ?? `${def.name} Village`, kind: 'village', x: cx, z: cz, radius: R, buildings: b, villagers };
-}
-
-function buildHamlet(def: IslandDef, index: number, site: { x: number; z: number }, R: number): Settlement {
-  const set = `h${index}`;
-  const b: Building[] = [];
-  const { x: cx, z: cz } = site;
-  let n = 0;
-  const add = (kind: BuildingKind, x: number, z: number, yaw: number, w: number, d: number, h: number, roof: Building['roof']) => { b.push(mk(def, set, n++, kind, x, z, yaw, w, d, h, roof)); };
-  add('campfire', cx, cz, 0, 1.6, 1.6, 0.4, 'none');
-  const huts = 3 + Math.floor(hash(index, 21, def.seed) * 3);
-  for (let i = 0; i < huts; i++) {
-    const a = (i / huts) * TAU + hash(i, index + 22, def.seed) * 0.6, r = R * (0.55 + 0.3 * hash(i, index + 23, def.seed));
-    const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
-    const tent = hash(i, index + 24, def.seed) < 0.3;
-    add(tent ? 'tent' : 'hut', x, z, faceTo(x, z, cx, cz), tent ? 3.2 : 3.6, tent ? 3.6 : 3.4, tent ? 1.8 : 2.2, tent ? 'none' : 'thatch');
-  }
-  const ra = hash(index, 25, def.seed) * TAU;
-  add('fishing_rack', cx + Math.cos(ra) * R * 1.05, cz + Math.sin(ra) * R * 1.05, ra, 4, 1.4, 2, 'none');
-  const names = HAMLET_NAMES[def.id] ?? [];
-  const villagers: Villager[] = [{ x: cx + 1.6, z: cz - 0.8, role: 'fisher', yaw: 2 }];
-  if (huts > 3) villagers.push({ x: cx - 1.8, z: cz + 1.2, role: 'villager', yaw: 4 });
-  // A resident or two for each hut, who tend the fire and mend nets by the rack, and sleep in their hut.
-  const dwellings = b.filter(k => k.kind === 'hut' || k.kind === 'tent');
-  const rack = b.find(k => k.kind === 'fishing_rack');
-  dwellings.forEach((h, i) => {
-    if (i === 0) return; // the fisher above lives in the first hut
-    const q = doorOf(h);
-    villagers.push(i % 3 === 2 ? { x: q.x + 1.2, z: q.z + 0.6, role: 'child', yaw: h.yaw + Math.PI } : rack && i % 2 ? { x: rack.x + 1.6, z: rack.z + 1.2, role: 'fisher', yaw: rack.yaw } : { x: cx + Math.cos(i * 2.1) * 2.4, z: cz + Math.sin(i * 2.1) * 2.4, role: 'villager', yaw: i });
-  });
-  villagers.forEach((v, i) => { if (dwellings.length) v.home = doorOf(dwellings[i % dwellings.length]); });
-  return { id: `${def.id}.hamlet${index}`, islandId: def.id, name: names[index] ?? `${def.name} Camp ${index + 1}`, kind: 'hamlet', x: cx, z: cz, radius: R, buildings: b, villagers };
-}
-
 /**
- * The landing of an island with no village: a merchant's shed by the pier and a castaway's fire beside it. Nothing else.
+ * The landing of an island: a merchant's stand by the pier and a castaway's fire beside it. Nothing else.
  * (The haunted island's landing is the same two things, left to rot: the client draws them ruined.)
  */
 function buildLanding(def: IslandDef, site: { x: number; z: number }, shoreAngle: number): Settlement {
@@ -295,62 +146,15 @@ function buildLanding(def: IslandDef, site: { x: number; z: number }, shoreAngle
   const shed = mk(def, set, 0, 'storehouse', sx, sz, faceTo(sx, sz, cx + out.x * 30, cz + out.z * 30), 6.5, 5, 3, 'plank');
   b.unshift(shed);
   const door = doorOf(shed), c = Math.cos(shed.yaw), sn = Math.sin(shed.yaw);
-  const villagers: Villager[] = [{ x: door.x + c * 1.6 + sn * 0.8, z: door.z - sn * 1.6 + c * 0.8, role: 'merchant', yaw: shed.yaw, home: door }];
-  return { id: `${def.id}.village`, islandId: def.id, name: VILLAGE_NAMES[def.id] ?? `${def.name} Landing`, kind: 'landing', x: cx, z: cz, radius: 12, buildings: b, villagers };
-}
-
-/**
- * The palisade: points on a ring round the village, joined into runs wherever both ends are dry land, with gates where the
- * paths cross the ring. Pure geometry; the logs are the client's business.
- */
-function buildFence(def: IslandDef, village: Settlement, paths: Path[], radius: number): Fence {
-  const N = 96, GATE = 7.5;
-  const ring = (i: number): { x: number; z: number } => { const a = (i / N) * TAU; return { x: village.x + Math.cos(a) * radius, z: village.z + Math.sin(a) * radius }; };
-  // Gates: where each path that starts in the village first crosses the ring.
-  const gates: Fence['gates'] = [];
-  const at = (x: number, z: number, yaw: number): void => {
-    if (gates.some(g => Math.hypot(g.x - x, g.z - z) < GATE * 1.6)) return;
-    gates.push({ x, z, yaw, width: GATE });
-  };
-  for (const pa of paths) {
-    if (Math.hypot(pa.points[0]!.x - village.x, pa.points[0]!.z - village.z) > village.radius) continue;
-    for (let i = 0; i + 1 < pa.points.length; i++) {
-      const a = pa.points[i]!, c = pa.points[i + 1]!;
-      const da = Math.hypot(a.x - village.x, a.z - village.z), dc = Math.hypot(c.x - village.x, c.z - village.z);
-      if (da <= radius && dc > radius) {
-        const t = (radius - da) / (dc - da), x = a.x + (c.x - a.x) * t, z = a.z + (c.z - a.z) * t;
-        at(village.x + (x - village.x) / radius * radius, village.z + (z - village.z) / radius * radius, Math.atan2(x - village.x, z - village.z));
-        break;
-      }
-    }
-  }
-  if (!gates.length) { const p = ring(0); at(p.x, p.z, 0); }
-  const inGate = (x: number, z: number): boolean => gates.some(g => Math.hypot(g.x - x, g.z - z) < g.width / 2);
-  const dry = (p: { x: number; z: number }): boolean => groundY(p.x, p.z) >= 1.1;
-  const runs: Fence['runs'] = [];
-  for (let i = 0; i < N; i++) {
-    const a = ring(i), c = ring(i + 1), m = { x: (a.x + c.x) / 2, z: (a.z + c.z) / 2 };
-    if (!dry(a) || !dry(c) || !dry(m) || inGate(m.x, m.z)) continue;
-    // A run that would end inside a gate is trimmed back to the gate's edge.
-    let { x: x1, z: z1 } = a, { x: x2, z: z2 } = c;
-    for (const g of gates) {
-      const d1 = Math.hypot(x1 - g.x, z1 - g.z), d2 = Math.hypot(x2 - g.x, z2 - g.z), half = g.width / 2;
-      if (d1 < half && d2 >= half) { const t = (half - d1) / (d2 - d1); x1 += (x2 - x1) * t; z1 += (z2 - z1) * t; }
-      else if (d2 < half && d1 >= half) { const t = (half - d2) / (d1 - d2); x2 += (x1 - x2) * t; z2 += (z1 - z2) * t; }
-    }
-    if (Math.hypot(x2 - x1, z2 - z1) < 0.8) continue;
-    runs.push({ x1, z1, x2, z2 });
-  }
-  void def;
-  return { radius, height: 4.4, runs, gates };
+  const merchant: MerchantPost = { x: door.x + c * 1.6 + sn * 0.8, z: door.z - sn * 1.6 + c * 0.8, yaw: shed.yaw, home: door };
+  return { id: `${def.id}.landing`, islandId: def.id, name: LANDING_NAMES[def.id] ?? `${def.name} Landing`, kind: 'landing', x: cx, z: cz, radius: 12, buildings: b, merchant };
 }
 
 /** A shoreline fraction tuned on the 1.4× islands, at the same distance (m) from the beach on today's islands: the
- *  pier, boat shed and lighthouse belong to the beach, not to a fixed fraction of an ever larger island. */
+ *  pier belongs to the beach, not to a fixed fraction of an ever larger island. */
 const nearShore = (rel14: number): number => 1 - (1 - rel14) * 1.4 / ISLAND_SCALE;
 
-function dockAndLighthouse(def: IslandDef, village: Settlement, shoreAngle: number, dockOnly = false): Building[] {
-  const out: Building[] = [];
+function pier(def: IslandDef, shoreAngle: number): Building {
   // Pier: from the dry shore straight out to sea.
   const sa = shoreAngle + 0.18;
   const shore = polar(def, sa, 1);
@@ -358,28 +162,10 @@ function dockAndLighthouse(def: IslandDef, village: Settlement, shoreAngle: numb
   const yaw = Math.atan2(shore.x - inland.x, shore.z - inland.z); // pointing out to sea
   const len = 18;
   const mid = { x: inland.x + Math.sin(yaw) * (len / 2 + 1), z: inland.z + Math.cos(yaw) * (len / 2 + 1) };
-  out.push({ id: `${def.id}.dock`, kind: 'dock', x: mid.x, z: mid.z, y: 0.7, yaw, w: 3.2, d: len, h: 0.4, roof: 'none' });
-  if (dockOnly) return out;
-  // The boat shed stands on dry ground a little way up the beach from the pier, to either side.
-  let shed: { x: number; z: number } | null = null;
-  for (const side of [-1, 1]) for (const rel of [0.86, 0.8, 0.74]) {
-    const p = polar(def, sa + side * 0.1 * 1.4 / ISLAND_SCALE, nearShore(rel));
-    if (!shed && groundY(p.x, p.z) > 1.2) shed = p;
-  }
-  if (shed) out.push(mk(def, 'v', 90, 'boat_shed', shed.x, shed.z, yaw + Math.PI / 2, 7.5, 4.2, 2.6, 'plank'));
-  // Lighthouse on the shore a little way round the coast, on the highest nearby ground that is still dry.
-  let best = polar(def, shoreAngle - 0.55 * 1.4 / ISLAND_SCALE, nearShore(0.9)), by = -Infinity;
-  for (let k = 0; k < 12; k++) {
-    const p = polar(def, shoreAngle - (0.4 + k * 0.07) * 1.4 / ISLAND_SCALE, nearShore(0.86 + 0.06 * (k % 3)));
-    const g = groundY(p.x, p.z);
-    if (g > 1 && g > by) { by = g; best = p; }
-  }
-  out.push(mk(def, 'v', 91, 'lighthouse', best.x, best.z, 0, 4.4, 4.4, 15, 'tile'));
-  void village;
-  return out;
+  return { id: `${def.id}.dock`, kind: 'dock', x: mid.x, z: mid.z, y: 0.7, yaw, w: 3.2, d: len, h: 0.4, roof: 'none' };
 }
 
-/** The compass angle (from the island centre) of the coast nearest the village, where the pier goes. */
+/** The compass angle (from the island centre) of the coast nearest the landing, where the pier goes. */
 function coastAngle(def: IslandDef, site: { x: number; z: number }): number {
   return Math.atan2(site.z - def.z, site.x - def.x);
 }
@@ -388,66 +174,33 @@ function coastAngle(def: IslandDef, site: { x: number; z: number }): number {
 export function islandLayout(def: IslandDef): IslandLayout {
   const hit = cache.get(def.id);
   if (hit) return hit;
-  const isVillage = hasVillage(def.id);
-  const R = Math.max(24, Math.min(46, def.radius * VILLAGE_RADIUS_FRAC));
   // Hushwater's mountains and waterfall take up much of the island: its landing keeps well clear of them.
   const keepOut: { x: number; z: number; r: number }[] = [];
   if (def.id === HUSHWATER_ID) { const f = waterfallOf(def); keepOut.push({ x: f.x, z: f.z, r: 70 }); const tr = hushwaterTrail(def, 8); keepOut.push({ x: tr.points[0]!.x, z: tr.points[0]!.z, r: 30 }); }
   if (def.id === SALTWICK_ISLAND_ID) { const pit = saltwickPit(); keepOut.push({ x: pit.x, z: pit.z, r: pit.r + 34 }); }   // the Mound (saltwick-pit.ts)
-  const site = isVillage
-    ? findSite(def, 100, R, keepShoreDistance(0.38), keepShoreDistance(0.62), []) ?? polar(def, 0, 0.4)
-    : findSite(def, 100, 9, keepShoreDistance(0.5), keepShoreDistance(0.7), keepOut) ?? findSite(def, 100, 9, keepShoreDistance(0.38), keepShoreDistance(0.8), []) ?? polar(def, 0, 0.6);
+  const site = findSite(def, 100, 9, keepShoreDistance(0.5), keepShoreDistance(0.7), keepOut) ?? findSite(def, 100, 9, keepShoreDistance(0.38), keepShoreDistance(0.8), []) ?? polar(def, 0, 0.6);
   const shoreAngle = coastAngle(def, site);
-  const village = isVillage ? buildVillage(def, site, R, shoreAngle) : buildLanding(def, site, shoreAngle);
-  village.buildings.push(...dockAndLighthouse(def, village, shoreAngle, !isVillage));
-  // Two fishers work the beach by the pier: they set out from their houses at dawn.
-  const pier = village.buildings.find(b => b.kind === 'dock');
-  if (pier && isVillage) {
-    const start = { x: pier.x - Math.sin(pier.yaw) * (pier.d / 2 + 0.5), z: pier.z - Math.cos(pier.yaw) * (pier.d / 2 + 0.5) };
-    const houses = village.buildings.filter(b => b.kind === 'house').sort((a, c) => Math.hypot(a.x - pier.x, a.z - pier.z) - Math.hypot(c.x - pier.x, c.z - pier.z));
-    [-1, 1].forEach((side, i) => {
-      const x = start.x + Math.cos(pier.yaw) * side * 3.2, z = start.z - Math.sin(pier.yaw) * side * 3.2;
-      if (groundY(x, z) > 1.0) village.villagers.push({ x, z, role: 'fisher', yaw: pier.yaw, home: houses.length ? doorOf(houses[i % houses.length]) : undefined });
-    });
-  }
-  const settlements: Settlement[] = [village];
-  const avoid = [{ x: site.x, z: site.z, r: R * 1.2 }, ...keepOut];
-  // Only the village islands have camps besides: the other islands keep the landing and nothing else.
-  const hamlets = !isVillage ? 0 : def.radius / ISLAND_SCALE >= 110 ? 3 : 2;
-  const HR = 13;
-  for (let i = 0; i < hamlets; i++) {
-    const hs = findSite(def, 200 + i * 10, HR, keepShoreDistance(0.4), keepShoreDistance(0.8), avoid);
-    if (!hs) continue;
-    settlements.push(buildHamlet(def, i, hs, HR));
-    avoid.push({ x: hs.x, z: hs.z, r: HR * 1.2 });
-  }
-  // Dirt paths: plaza to pier, plaza to every hamlet (bent slightly so they wander).
+  const landing = buildLanding(def, site, shoreAngle);
+  const dock = pier(def, shoreAngle);
+  landing.buildings.push(dock);
+  const settlements: Settlement[] = [landing];
+  // Dirt paths: the landing to the pier.
   const paths: Path[] = [];
-  const dock = village.buildings.find(b => b.kind === 'dock')!;
   const link = (a: { x: number; z: number }, c: { x: number; z: number }, salt: number, width: number) => {
     const mx = (a.x + c.x) / 2 + (hash(salt, 1, def.seed) - 0.5) * 14, mz = (a.z + c.z) / 2 + (hash(salt, 2, def.seed) - 0.5) * 14;
     paths.push({ points: [{ x: a.x, z: a.z }, { x: mx, z: mz }, { x: c.x, z: c.z }], width });
   };
-  link(village, { x: dock.x - Math.sin(dock.yaw) * dock.d * 0.4, z: dock.z - Math.cos(dock.yaw) * dock.d * 0.4 }, 1, 2.6);
-  settlements.slice(1).forEach((h, i) => link(village, h, 10 + i, 1.8));
-  // Points of interest in the expanded interior and along the coast, each joined to the village by a trail.
+  link(landing, { x: dock.x - Math.sin(dock.yaw) * dock.d * 0.4, z: dock.z - Math.cos(dock.yaw) * dock.d * 0.4 }, 1, 2.6);
+  // Points of interest in the expanded interior and along the coast, each joined to the landing by a trail.
   const pois = placePois(def, settlements);
-  pois.forEach((p, i) => {
-    const nearest = settlements.reduce((b, s) => (Math.hypot(s.x - p.x, s.z - p.z) < Math.hypot(b.x - p.x, b.z - p.z) ? s : b), settlements[0]);
-    paths.push(trailTo(def, nearest, p, 40 + i));
-  });
-  // Saltwick: the worn way from the village to the Mound's gate (saltwick-pit.ts).
-  if (def.id === SALTWICK_ISLAND_ID) { const pit = saltwickPit(); paths.push(trailTo(def, village, { x: pit.gate.x + Math.sin(pit.yaw) * 6, z: pit.gate.z + Math.cos(pit.yaw) * 6 }, 77)); }
+  pois.forEach((p, i) => paths.push(trailTo(def, landing, p, 40 + i)));
+  // Saltwick: the worn way from the landing to the Mound's gate (saltwick-pit.ts).
+  if (def.id === SALTWICK_ISLAND_ID) { const pit = saltwickPit(); paths.push(trailTo(def, landing, { x: pit.gate.x + Math.sin(pit.yaw) * 6, z: pit.gate.z + Math.cos(pit.yaw) * 6 }, 77)); }
   // Hushwater: the trail that winds up the mountain, joined to the landing.
   if (def.id === HUSHWATER_ID) {
     const tr = hushwaterTrail(def, 72);
     paths.push({ points: tr.points.map(p => ({ x: p.x, z: p.z })), width: tr.width });
-    paths.push(trailTo(def, village, tr.points[0]!, 90));
-  }
-  // The palisade round the village, with a gate wherever a path leaves it. Its ring becomes the village's cleared ground.
-  if (isVillage) {
-    village.fence = buildFence(def, village, paths, R * 1.24);
-    village.radius = Math.max(village.radius, village.fence.radius);
+    paths.push(trailTo(def, landing, tr.points[0]!, 90));
   }
   // Forest everywhere else.
   const rocks = scatterRocks(def, settlements, paths, pois);
@@ -685,13 +438,13 @@ export function poiById(id: string): Poi | undefined { return allPois().find(p =
 /** The points of interest of one island. */
 export function poisOf(islandId: string): Poi[] { const d = ISLANDS.find(i => i.id === islandId); return d ? islandLayout(d).pois : []; }
 
-/** The village of an island. */
-export function villageOf(islandId: string): Settlement | undefined {
+/** The landing of an island. */
+export function landingOf(islandId: string): Settlement | undefined {
   const def = ISLANDS.find(i => i.id === islandId);
   return def ? islandLayout(def).settlements[0] : undefined;
 }
 
-/** The settlement (village or hamlet) whose cleared ground contains the point, if any. */
+/** The landing whose cleared ground contains the point, if any. */
 export function settlementAt(x: number, z: number): Settlement | null {
   for (const def of ISLANDS) {
     if (islandRel(def, x, z) > 1.05) continue;
@@ -700,11 +453,9 @@ export function settlementAt(x: number, z: number): Settlement | null {
   return null;
 }
 
-/** Half the thickness of the palisade (m): walkers keep their body radius plus this from a run. */
-export const FENCE_HALF = 0.3;
 
 /** Buildings walkers cannot enter (the pier is walkable; wells, fires and fishing racks are low and ignored). */
-const SOLID: ReadonlySet<BuildingKind> = new Set(['house', 'longhouse', 'tavern', 'storehouse', 'market_stall', 'watchtower', 'lighthouse', 'boat_shed', 'hut']);
+const SOLID: ReadonlySet<BuildingKind> = new Set(['storehouse']);
 
 /**
  * Where the level floor of a cave entrance's recess is (set by caves.ts, which depends on this file): trees, rocks and ruins of the
@@ -760,7 +511,7 @@ function solidGrid(lay: IslandLayout): SolidGrid {
   return g;
 }
 const NONE: number[] = [];
-/** True when a walker of this body radius at (x, z) would overlap a building, the palisade, a landmark, a solid rock or a trunk: exactly pushOutOfStructures(x, z, radius).blocked. */
+/** True when a walker of this body radius at (x, z) would overlap a building, a landmark, a solid rock or a trunk: exactly pushOutOfStructures(x, z, radius).blocked. */
 export function blockedAt(x: number, z: number, radius = 0.5): boolean {
   for (const def of ISLANDS) {
     if (Math.abs(x - def.x) > def.radius * 1.3 || Math.abs(z - def.z) > def.radius * 1.3) continue;
@@ -768,11 +519,6 @@ export function blockedAt(x: number, z: number, radius = 0.5): boolean {
     const hollow = !!recessProbe && recessProbe(x, z);
     for (const s of lay.settlements) {
       if (Math.hypot(x - s.x, z - s.z) > s.radius + 14) continue;
-      if (s.fence) for (const f of s.fence.runs) {
-        const fx = f.x2 - f.x1, fz = f.z2 - f.z1, l2 = fx * fx + fz * fz || 1;
-        const t = Math.max(0, Math.min(1, ((x - f.x1) * fx + (z - f.z1) * fz) / l2));
-        if (Math.hypot(x - (f.x1 + fx * t), z - (f.z1 + fz * t)) < FENCE_HALF + radius) return true;
-      }
       for (const b of s.buildings) {
         if (!SOLID.has(b.kind)) continue;
         const dx = x - b.x, dz = z - b.z;
@@ -821,13 +567,6 @@ export function pushOutOfStructures(x: number, z: number, radius = 0.5): { x: nu
       const hollow = !!recessProbe && recessProbe(x, z);
       for (const s of lay.settlements) {
         if (Math.hypot(x - s.x, z - s.z) > s.radius + 14) continue;
-        // The palisade: a wall of logs 0.35 m thick; its gates are the gaps between runs.
-        if (s.fence) for (const f of s.fence.runs) {
-          const fx = f.x2 - f.x1, fz = f.z2 - f.z1, l2 = fx * fx + fz * fz || 1;
-          const t = Math.max(0, Math.min(1, ((x - f.x1) * fx + (z - f.z1) * fz) / l2));
-          const px = f.x1 + fx * t, pz = f.z1 + fz * t, dx = x - px, dz = z - pz, r = FENCE_HALF + radius, d = Math.hypot(dx, dz);
-          if (d < r) { blocked = true; const ux = d > 1e-6 ? dx / d : -fz / Math.sqrt(l2), uz = d > 1e-6 ? dz / d : fx / Math.sqrt(l2); x = px + ux * r; z = pz + uz * r; }
-        }
         for (const b of s.buildings) {
           if (!SOLID.has(b.kind)) continue;
           const dx = x - b.x, dz = z - b.z;

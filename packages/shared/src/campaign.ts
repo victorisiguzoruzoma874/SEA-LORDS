@@ -68,8 +68,8 @@ export type Place =
   | { rival: number }
   /** The centre of an island (see islands.ts). */
   | { island: string }
-  /** The village square of an island (see settlements.ts): pair with `ashore` + `r`. */
-  | { village: string };
+  /** The landing of an island (see settlements.ts): pair with `ashore` + `r`. */
+  | { landing: string };
 
 /** A story ship the stage spawns (an NPC with a name and a will to fight you). Never respawns once sunk. */
 export interface SpawnSpec {
@@ -420,11 +420,11 @@ export const STAGES: StageDef[] = [
     objectives: [
       { kind: 'salvage', n: 12, place: { nearest: 'wreck' }, text: 'Salvage wrecks for supplies ({n})',
         hailStart: H(WREN, 'The Saltborn waste nothing. Strip the wrecks. Your hold will thank you.') },
-      { kind: 'dock', place: { island: 'saltborn_cay' }, text: 'Moor at Saltwick\'s pier (B, slowly)',
-        hailStart: H(WREN, 'Saltwick has a proper pier on the near shore of the cay. Slow right down beside it and press B to moor.'),
-        hailDone: H(WREN, 'Neat berthing. Now press F to step onto the pier and walk into the village.') },
-      { kind: 'hold', ashore: true, place: { village: 'saltborn_cay' }, r: 40, sec: 20, text: 'Trade at Saltwick\'s market: stand in the village square ({n})',
-        hailStart: H(WREN, 'Walk inland to Saltwick, the village in the middle of the cay. Stand by the well while the Saltborn trade.'),
+      { kind: 'dock', place: { island: 'saltborn_cay' }, text: 'Moor at the Saltborn Cay pier (B, slowly)',
+        hailStart: H(WREN, 'The cay has a proper pier on its near shore. Slow right down beside it and press B to moor.'),
+        hailDone: H(WREN, 'Neat berthing. Now press F to step onto the pier and walk up to the landing.') },
+      { kind: 'hold', ashore: true, place: { landing: 'saltborn_cay' }, r: 40, sec: 20, text: 'Trade at the landing: stand by the merchant\'s stand ({n})',
+        hailStart: H(WREN, 'Walk up the beach to the landing. Stand by the merchant\'s stand while the Saltborn trade.'),
         hailDone: H(WREN, 'Good. Now back to your ship (R) before the sharks learn your name.') },
       { kind: 'fish', n: 4, text: 'Catch fish to fill your stores ({n})',
         hailStart: H(WREN, 'An empty belly is a slow ship. Fish while you sail slow.') },
@@ -575,7 +575,7 @@ export const STAGES: StageDef[] = [
     subs: [
       S('a', 'sell', 4, 'Make four sales', 55),
       S('b', 'buy', 2, 'Restock with two purchases', 45),
-      S('c', 'dock', 1, 'Moor at a village pier (B)', 60),
+      S('c', 'dock', 1, 'Moor at a pier (B)', 60),
     ],
     outro: [
       P(VESS, 'Four admirals. Four shares. The ledger does not lie, Captain, and neither do I.'),
@@ -606,7 +606,7 @@ export const STAGES: StageDef[] = [
         hailStart: H(FENN, 'Clear them out. My ships cannot pass until you do.'),
         hailDone: H(FENN, 'The road is open. And you are exactly who I hoped you were.') },
       { kind: 'dock', place: { island: 'crescent_bay' }, text: 'Moor at Turtle Cove\'s pier to trade (B)',
-        hailStart: H(FENN, 'The far market is the village pier at Turtle Cove, on the east coast. Moor there; a ship that is tied up can trade with the village.') },
+        hailStart: H(FENN, 'The far market is the pier at Turtle Cove, on the east coast. Moor there; a ship that is tied up can trade at the landing.') },
       { kind: 'sell', n: 2, place: { island: 'crescent_bay' }, text: 'Sell your haul at the Turtle Cove market ({n})',
         hailStart: H(FENN, 'Sell what you carry. Honest trade closes the road.') },
     ],
@@ -750,11 +750,11 @@ export const STAGES: StageDef[] = [
       { kind: 'landfall', place: { island: 'lone_palm' }, text: 'Make landfall on Lone Palm',
         hailStart: H(WREN, 'Lone Palm lies east of centre. Reach it, jump (F) and swim to the single tall palm.'),
         hailDone: H(WREN, 'Fresh water under the sand, if you dig. Rest here a moment.') },
-      { kind: 'hold', ashore: true, place: { village: 'lone_palm' }, r: 40, sec: 15, text: 'Rest in Palmrest village and talk to the elder ({n})',
-        hailStart: H(WREN, 'There is a village inland, Palmrest. Rest by its well and let the elder see you.'),
-        hailDone: H(WREN, 'The elder says the tide has been strange lately. Now to the water.') },
-      { kind: 'spot', n: 2, text: 'Find two kinds of island animals ({n})',
-        hailStart: H(WREN, 'The island is alive. Walk the village and the beach: chickens in the village, and something grey that keeps to the deep wood. Get within a few strides of two different kinds.'),
+      { kind: 'hold', ashore: true, place: { landing: 'lone_palm' }, r: 40, sec: 15, text: 'Rest at the Lone Palm landing ({n})',
+        hailStart: H(WREN, 'There is a landing on the beach. Rest by its fire for a moment.'),
+        hailDone: H(WREN, 'The tide has been strange lately. Now to the water.') },
+      { kind: 'spot', n: 1, text: 'Find an island animal ({n})',
+        hailStart: H(WREN, 'The island is alive. Walk the beach and the wood: something grey keeps to the deep wood. Get within a few strides of it.'),
         hailDone: H(WREN, 'Good eyes. The Saltborn say an island that feeds you is an island that likes you.') },
       { kind: 'observe', n: 4, text: 'Dive the coral shelf and see four kinds of sea life ({n})',
         hailStart: H(WREN, 'The shelf around Lone Palm is the richest water on the map. Slip in, dive (V) and watch.'),
@@ -1043,7 +1043,7 @@ export const STAGE_HINTS: Record<number, StageHints> = {
   },
   7: {
     tips: ['Fish and salvage both fill your hold. Sell or bank before it is full.', 'To go ashore: park off Saltborn Cay, press F to jump overboard, swim to the beach. On land you walk and are safe from sharks. Press R to swim back to your ship.', 'Dive for the sub-mission: swim over water at least 3 m deep and press V. Your air lasts 40 seconds, so surface in time.', 'The smugglers arrive 30 seconds into the last step. Keep your guns loaded.', 'Mooring: slow below 4 m/s within 60 m of the pier and press B. Your ship eases into a berth beside the pier and stops. F steps you onto the pier; B again casts off. Only the captain can moor.', 'The sky matters ashore: the optional sub-mission needs rain, so if it is dry wait for a front. Storms also make the swell too heavy to moor.'],
-    steps: ['Follow the marker to a wreck and park beside it. You need twelve units.', 'Sail to the pier on Saltborn Cay, slow right down and press B to moor. Then press F to step onto the pier.', 'Walk along the pier and inland (W/A/S/D steer your walker) to the village of Saltwick and stand near the well for 20 seconds. Houses and trees are solid; follow the dirt path.', 'Return to your ship (R), slow down, press 5 and fish until the counter hits 4.', 'Stay afloat for 90 seconds. Smugglers arrive at the 30-second mark: fight them off with Q/E.', 'Return to your harbor and press X.'],
+    steps: ['Follow the marker to a wreck and park beside it. You need twelve units.', 'Sail to the pier on Saltborn Cay, slow right down and press B to moor. Then press F to step onto the pier.', 'Walk along the pier to the landing (W/A/S/D steer your walker) and stand by the merchant\'s stand for 20 seconds. The stand and the trees are solid; follow the dirt path.', 'Return to your ship (R), slow down, press 5 and fish until the counter hits 4.', 'Stay afloat for 90 seconds. Smugglers arrive at the 30-second mark: fight them off with Q/E.', 'Return to your harbor and press X.'],
   },
   8: {
     tips: ['Press F while near the enemy hull to jump overboard, swim to it and climb. Pressing F again near the hull climbs aboard.', 'On the deck use keys 1–5 for boarding actions. Break something (helm, mast, cannons) to sabotage the ship.', 'Beware of sharks if you stay in the water too long, and of the crew throwing you off.', 'R returns you to your own ship if you get in trouble.'],
@@ -1079,7 +1079,7 @@ export const STAGE_HINTS: Record<number, StageHints> = {
   },
   16: {
     tips: ['You start far from home with little. Fish and salvage first, and keep your food store full.', 'Lone Palm\'s coral shelf is the best place on the map for sea life. Dive with V; your air lasts 40 seconds.', 'The marauders arrive in two groups, at 30 and 80 seconds. Keep ammo.', 'Fish steadily at station 5 and keep the sail down while fishing.', 'Animals wander, so wait a moment if the square looks empty. Crabs and tortoises are on the beach, goats on the high ground, boars and monkeys in the forest.'],
-    steps: ['Slow down, press 5 and fish six.', 'Sail to the nearest wreck and salvage ten units.', 'Sail to Lone Palm, press F to jump overboard and swim onto the beach.', 'Walk inland to the village of Palmrest and rest near its well for 15 seconds.', 'Look around the village and the beach: get within a few strides of two different kinds of animals (chickens in the village, a wolf in the deep wood).', 'Walk back to the shore and swim into the shallows, then dive (V). Watch for four different kinds of sea life.', 'Return to your ship (R). Hold out for two minutes; marauders arrive twice.', 'The home marker points the way. Sail there, slow down and press X.'],
+    steps: ['Slow down, press 5 and fish six.', 'Sail to the nearest wreck and salvage ten units.', 'Sail to Lone Palm, press F to jump overboard and swim onto the beach.', 'Walk up to the landing and rest near its fire for 15 seconds.', 'Look around the beach and the wood: get within a few strides of an island animal (a wolf in the deep wood).', 'Walk back to the shore and swim into the shallows, then dive (V). Watch for four different kinds of sea life.', 'Return to your ship (R). Hold out for two minutes; marauders arrive twice.', 'The home marker points the way. Sail there, slow down and press X.'],
   },
   17: {
     tips: ['Black Pearl is a bigger ship than yours. Do not fight her broadside to broadside: swim over instead.', 'Her two guards will shoot at you, so sink or avoid them while you swim.', 'Press F to jump and swim; F again near her hull climbs.'],

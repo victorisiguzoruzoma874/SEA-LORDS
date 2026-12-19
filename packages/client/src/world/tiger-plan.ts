@@ -75,7 +75,7 @@ export const TIGER_TUNING = {
   /** Emergency braking when the way ahead is suddenly not walkable (rare: routes are checked before they are taken). */
   blockDecel: 6,
   /** Keep clear of buildings / palisade / caves (m). */
-  buildingMargin: 6, fenceMargin: 6, caveMargin: 24, treeMargin: 1.4, rockMargin: 1.2,
+  buildingMargin: 6, caveMargin: 24, treeMargin: 1.4, rockMargin: 1.2,
   /** Land rules. */
   minGround: 0.6, ringMinGround: 0.45, ring: 3, maxGrade: 0.5,
   /** How often a failed plan may repeat before the tiger rests instead. */
@@ -135,7 +135,6 @@ function buildKeepout(def: IslandDef): Keepout {
   const T = TIGER_TUNING, circles: Circle[] = [];
   for (const s of lay.settlements) {
     circles.push({ x: s.x, z: s.z, r: s.radius + 4 });
-    if (s.fence) circles.push({ x: s.x, z: s.z, r: s.fence.radius + T.fenceMargin });
     for (const b of s.buildings) circles.push({ x: b.x, z: b.z, r: Math.hypot(b.w, b.d) / 2 + T.buildingMargin });
   }
   for (const c of cavesOf(def.id)) {

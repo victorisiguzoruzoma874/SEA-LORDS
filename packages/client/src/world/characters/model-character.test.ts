@@ -1,33 +1,22 @@
 import { describe, expect, it } from 'vitest';
 import { FACTION_IDS } from '@ahoy/shared';
-import { VILLAGER_MODELS } from '../folk';
 import { WORLD_MODELS } from '../model-library';
 import { CharacterFigure } from './figure';
 import { createCrewCharacter, crewModel, poseStandIn } from './model-character';
 import type { Pose } from './index';
 
 describe('ship characters from the world models', () => {
-  it('casts every captain and hand from a rigged model, the same one every time', () => {
+  it('casts every merchant as the Merchant and everyone else as a rigged model, the same one every time', () => {
     for (const owner of [...FACTION_IDS, 'npc', 'merchant'] as const) {
-      const cap = crewModel('captain', owner, 5);
-      expect(WORLD_MODELS[cap]).toHaveProperty('rigged', true);
       for (let look = 0; look < 200; look += 7) {
-        for (const role of ['crew', 'npc_sailor', 'smuggler', 'merchant'] as const) {
+        for (const role of ['captain', 'crew', 'npc_sailor', 'smuggler', 'merchant'] as const) {
           const m = crewModel(role, owner, look);
-          expect(VILLAGER_MODELS).toContain(m);
+          expect(WORLD_MODELS[m]).toHaveProperty('rigged', true);
           expect(crewModel(role, owner, look)).toBe(m);
-          // The captain stands out: no hand wears the captain's model (aboard a merchant ship everyone is the Merchant, captain included).
-          if (role !== 'merchant' && owner !== 'merchant') expect(m).not.toBe(cap);
           if (role === 'merchant' || owner === 'merchant') expect(m).toBe('merchant');
         }
       }
     }
-  });
-  it('gives each faction its own captain and a varied crew', () => {
-    expect(new Set(FACTION_IDS.map(f => crewModel('captain', f, 0))).size).toBe(FACTION_IDS.length);
-    const hands = new Set<string>();
-    for (let look = 0; look < 400; look++) hands.add(crewModel('crew', 'saltborn', look * 2654435 + 17));
-    expect(hands.size).toBeGreaterThanOrEqual(4);
   });
   it('stands upright on deck and lies low in the water', () => {
     const h = 2.1;

@@ -31,12 +31,11 @@ describe('clip choice (the tiger rules, per model)', () => {
 });
 
 describe('the shipped models carry the tiger clips', () => {
-  for (const [file, joints] of [['dog.glb', 'Head_16'], ['wolf.glb', 'head']] as const) {
+  for (const [file, joints] of [['wolf.glb', 'head']] as const) {
     it(`${file}: idle, walk, trot, gallop, roar with the same lengths as the tiger's, a skin, a head bone`, () => {
       const j = glbJson(file), t = glbJson('siberian_tiger.glb');
       const names = j.animations.map(a => a.name);
       for (const k of CANINE_CLIPS) expect(names, k).toContain(k);
-      if (file === 'dog.glb') for (const k of CANINE_SIT_CLIPS) expect(names, k).toContain(k);
       expect(j.nodes.some(n => n.name === joints)).toBe(true);
       expect(j.skins).toHaveLength(1);
       expect(j.skins[0]!.joints.length).toBeLessThanOrEqual(255);

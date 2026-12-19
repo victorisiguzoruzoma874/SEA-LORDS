@@ -6,7 +6,7 @@ const at = (hour: number, day = 3) => ATMOSPHERE_EPOCH_MS + day * DAY_LENGTH_MS 
 
 describe('npcPlaceAt', () => {
   it('everyone with a trade walks, and is deterministic', () => {
-    expect(WALKING_NPCS.length).toBeGreaterThanOrEqual(9);
+    expect(WALKING_NPCS.length).toBeGreaterThanOrEqual(3);
     for (const n of WALKING_NPCS) expect(npcPlaceAt(n, at(10))).toEqual(npcPlaceAt(n, at(10)));
   });
   it('never teleports: speed between samples stays near walking pace', () => {

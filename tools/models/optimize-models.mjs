@@ -36,47 +36,20 @@ await MeshoptSimplifier.ready;
 //   tiny UV islands: they cannot be simplified far with their UVs intact (the careful pass stops at ~10x the budget, the
 //   sloppy pass smears the atlas). Sampled at the source's millions of vertices and welded by position, they simplify
 //   cleanly and match the game's vertex-coloured look. flat: no normals in the file (the loader shades the faces flat).
-// Up to 34 villagers are on screen at once (settlements.ts VILLAGER_CAP): 4.5 k triangles each keeps a village near 150 k.
 const RIGGED = { tris: 4500, tex: 512 };
 const MODELS = {
   characters: {
-    crimson_pirate: { src: 'characters-animated/crimson_pirate_the_rain_duelist.glb', rigged: true, ...RIGGED },
-    dwarf_runesmith: { src: 'characters-animated/dwarven_runesmith_with_rune_war_hammer.glb', rigged: true, ...RIGGED },
-    goblin_scavenger: { src: 'characters-animated/goblin_scavenger_with_pot_helmet.glb', rigged: true, ...RIGGED },
     bounty_hunter: { src: 'characters-animated/grim_bounty_hunter_dark_fantasy_manhunter.glb', rigged: true, ...RIGGED },
-    harbour_cutthroat: { src: 'characters-animated/harbour_cutthroat_iron_hook_brigand.glb', rigged: true, ...RIGGED },
-    crimson_warlord: { src: 'characters-animated/low_poly_crimson_warlord.glb', rigged: true, ...RIGGED },
-    minotaur: { src: 'characters-animated/minotaur_warrior_with_labrys_axe.glb', rigged: true, ...RIGGED },
-    mercenary_captain: { src: 'characters-animated/scarred_mercenary_captain_looted_armor.glb', rigged: true, ...RIGGED },
-    sellsword: { src: 'characters-animated/sellsword_duelist_rapier_and_buckler.glb', rigged: true, ...RIGGED },
   },
   creatures: {
-    dog_warrior: { src: 'characters-static/dog_warrior.glb', tris: 5000, tex: 512 },
-    female_spirit: { src: 'characters-static/female_spirit.glb', tris: 7000, colors: true },
-    orc_warchief: { src: 'characters-static/orc_warchief_with_iron_crown_and_cleaver.glb', tris: 7000, colors: true },
-    guardian_angel: { src: 'characters-static/rhythm_guardian_angel.glb', tris: 7000, tex: 512 },
-    orc_brute: { src: 'characters-static/skull_belted_orc_brute.glb', tris: 7000, colors: true },
     raider_human: { src: 'characters-static/raider_human.glb', tris: 5000, tex: 1024 },
-    medieval_peasant: { src: 'characters-static/medieval_peasant.glb', tris: 16000, colors: true },
   },
   animals: {
     deer: { src: 'animals-animated/male_deer_animal.glb', rigged: true, tris: 3500, tex: 512 },
-    wolf: { src: 'animals-animated/midium_poly_wolf_animal.glb', rigged: true, tris: 4500, colors: true },
-    donkey: { src: 'animals-static/donkey_standing.glb', tris: 4500, colors: true },
     elephant: { src: 'animals-static/giant_elephant.glb', tris: 7000, colors: true },
-    highland_cattle: { src: 'animals-static/highland_cattle_standing.glb', tris: 4500, colors: true },
     chital: { src: 'animals-static/low_poly_chital_deer.glb', tris: 3500, tex: 512 },
   },
-  buildings: {
-    rusty_house_a: { src: 'buildings/rusty_roof_wooden_house.glb', tris: 5000, colors: true, flat: true },
-    rusty_house_b: { src: 'buildings/wooden_house_with_rusty_roof.glb', tris: 5000, colors: true, flat: true },
-    rusty_house_c: { src: 'buildings/wooden_with_rusty_roof_house.glb', tris: 5000, colors: true, flat: true },
-    // CC-BY-NC-4.0: non-commercial only (incoming-models/CREDITS.md). Remove this line and the file for a commercial build.
-    prehistoric_house: { src: 'buildings/prehistoric_house_asparn.glb', tris: 8000, colors: true },
-    tree_house: { src: 'buildings/tree_house.glb', tris: 40000, tex: 512, drop: /^Sphere/ },
-  },
   props: {
-    meat_rail: { src: 'props/butcher_meat_hook_rail_cured_ham_sausages.glb', tris: 3000, colors: true },
     // The ship's gun (client world/ship-cannons.ts instances it once per gun): a whole carriage, barrel, wheels and tackle in one vertex-coloured mesh. Barrel along X, muzzle toward -X (breech dome and handle at +X), wheels on the lowest y.
     cannon: { src: 'props/old_cannon.glb', tris: 3800, colors: true },
     // Mid-range LOD of the same gun (client world/ship-cannons.ts swaps to it beyond ~100 m): same source, same vertex colours, 500 triangles (the pipeline's floor).

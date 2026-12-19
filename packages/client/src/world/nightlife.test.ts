@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ISLANDS, groundY, hasVillage, islandLayout, pushOutOfStructures } from '@ahoy/shared';
+import { ISLANDS, groundY, islandLayout, pushOutOfStructures } from '@ahoy/shared';
 import { FIREFLY_CAP, LIGHT_BUDGET } from './islandlife';
 import { LightPool, NightLife, alongPath, lampSpots, nearestSpots } from './nightlife';
 
@@ -16,16 +16,13 @@ describe('lamp spots', () => {
     expect(alongPath([{ x: 0, z: 0 }], 10, 1)).toEqual([]);
     expect(alongPath([{ x: 0, z: 0 }, { x: 0, z: 0 }], 10, 1)).toEqual([]);
   });
-  it('give every island path lamps, pier lamps, one bonfire and tavern windows, all standing clear on solid ground', () => {
+  it('give every island pier lamps and one bonfire, all standing clear on solid ground', () => {
     for (const def of ISLANDS) {
       const spots = lampSpots(def);
       const posts = spots.filter(s => s.kind === 'post'), pier = spots.filter(s => s.kind === 'pier');
-      const walled = hasVillage(def.id);
-      // A landing has no village lamps: only the castaway's fire and the pier's lamps.
-      if (walled) { expect(posts.length).toBeGreaterThan(5); expect(posts.length).toBeLessThanOrEqual(26); }
+      // A landing has no lamp posts: only the bonfire and the pier's lamps.
       expect(pier).toHaveLength(6);
       expect(spots.filter(s => s.kind === 'bonfire')).toHaveLength(1);
-      expect(spots.filter(s => s.kind === 'tavern')).toHaveLength(walled ? 2 : 0);
       for (const s of posts) { expect(groundY(s.x, s.z)).toBeGreaterThan(0.5); expect(pushOutOfStructures(s.x, s.z, 0.3).blocked).toBe(false); }
       const village = islandLayout(def).settlements[0];
       const bf = spots.find(s => s.kind === 'bonfire')!;

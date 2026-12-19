@@ -3,8 +3,8 @@
 import {
   COMBAT_C2S_TYPES, ISLANDS_C2S_TYPES, QUEST_C2S_TYPES, islandNear, playerLevel, rollLoot, saltbornLayout, normalizeWeapons, makeRng,
   islandById, ISLANDS, islandLayout, caveSnakes, wraithSpawnPlan, wraithVariant, tigerSpawnPlan, hushwaterSpawnPlan, primateSpawnPlan, wolfSpawnPlan, scaleEnemyDamage, KILLER_CROC_DOWN_FLAG, type ClientMessage, type ServerMessage,
-  npcPlaceAt, tradeOfNpc, CASTAWAY_DIALOGUE, CASTAWAY_NPCS, castawayOf, castawayPosition, SALTBORN_DIALOGUE, SALTBORN_NPCS, SALTBORN_QUESTS, npcPosition, VOYAGE, VOYAGE_CHAIN, VOYAGE_DIALOGUES, VOYAGE_NPCS, VOYAGE_QUESTS, VOYAGE_ZONE,
-  anchoragePos, activeChampionStep, countPrize, championSpot, voyageNpcPosition, stepByChampion, castCheck, rollCatch, spotById, VOYAGE_BAIT, bindOf, bindPointById, bindIslandAt, withBind, restPointById, voyageDay, withRest, withReadyDay, timerDue, VOYAGE_QUEST, VOYAGE_HULL_READY_FLAG, canPassStormWall, barrierPush, diveGateReason, stormWall, stormWallPush, STORM_WALL_NOTICE,
+  npcPlaceAt, CASTAWAY_DIALOGUE, CASTAWAY_NPCS, castawayPosition, VOYAGE, VOYAGE_CHAIN,
+  activeChampionStep, countPrize, championSpot, stepByChampion, castCheck, rollCatch, spotById, VOYAGE_BAIT, bindOf, bindPointById, bindIslandAt, withBind, canPassStormWall, barrierPush, diveGateReason, stormWall, stormWallPush, STORM_WALL_NOTICE,
 } from '@ahoy/shared';
 import type { Game, Player } from './game.js';
 import { setFightHost } from './world/boardfight.js';
@@ -26,7 +26,6 @@ export class IslandMod {
   private readonly encounterOf = new Map<string, string>();
 
   constructor(private readonly game: Game) {
-    const anchorage = anchoragePos();
     this.quests = new QuestService({
       progress: pid => game.land.progress(pid),
       setProgress: (pid, p) => game.land.setProgress(pid, p),
@@ -36,20 +35,12 @@ export class IslandMod {
       now: () => game.now(),
       send: (pid, msg) => game.send(pid, msg),
       broadcast: msg => { for (const pl of game.players.values()) game.sendTo(pl, msg); },
-      // Shipwright: once the supplies are delivered, "ready by tomorrow" starts on the player's own voyage clock.
-      onEffects: (pid, fx) => {
-        if (fx.some(e => e.t === 'objective_done' && e.quest === VOYAGE_QUEST.hull && e.objective === 'supplies')) {
-          const p = game.land.progress(pid);
-          p.flags = withReadyDay(p.flags, voyageDay(p.flags, game.now()) + VOYAGE.shipwright.readyAfterDays);
-        }
-      },
     }, {
-      quests: [...SALTBORN_QUESTS, ...VOYAGE_QUESTS],
-      npcs: [...SALTBORN_NPCS, ...VOYAGE_NPCS, ...CASTAWAY_NPCS],
-      dialogues: [...SALTBORN_DIALOGUE, ...VOYAGE_DIALOGUES, ...CASTAWAY_DIALOGUE],
-      positions: n => (castawayOf(n.id) ? castawayPosition(n.id) : VOYAGE_NPCS.some(v => v.id === n.id) ? voyageNpcPosition(n.id) : npcPosition(n)),
-      livePositions: (n, ms) => (tradeOfNpc(n) ? npcPlaceAt(n, ms) : npcPosition(n)),
-      zones: [{ id: VOYAGE_ZONE.anchorage, x: anchorage.x, z: anchorage.z, radius: anchorage.radius }],
+      quests: [],
+      npcs: [...CASTAWAY_NPCS],
+      dialogues: [...CASTAWAY_DIALOGUE],
+      positions: n => castawayPosition(n.id),
+      livePositions: (n, ms) => npcPlaceAt(n, ms),
     });
     this.combat = new CombatSystem(worldCombatHost(game.world, game.land));
     setFightHost(game.world, { spawn: e => this.combat.spawn(e), despawn: p => this.combat.despawn(p), count: p => this.combat.count(p), hpOf: id => this.combat.hpOf(id), hold: (id, sec) => this.combat.hold(id, sec) });
@@ -193,7 +184,6 @@ export class IslandMod {
       if (st) this.game.sendTo(player, st);
       return true;
     }
-    if (t === 'isl_rest') { this.rest(player, (msg as unknown as { point: string }).point); return true; }
     if (t === 'isl_bind') { this.bind(player, (msg as unknown as { point: string }).point); return true; }
     if (t === 'isl_fish') { this.fish(player, (msg as unknown as { spot: string }).spot); return true; }
     if (t === 'isl_gate') { this.runtime.tryGate(player.id, (msg as { gateId: string }).gateId); return true; }
@@ -201,14 +191,14 @@ export class IslandMod {
     return false;
   }
 
-  /** Set the player's home port. Must be ashore within reach of that lighthouse; says what happened either way. */
+  /** Set the player's home port. Must be ashore within reach of that landing fire; says what happened either way. */
   private bind(player: Player, pointId: string): void {
     const say = (ok: boolean, message: string) => this.game.send(player.id, { t: 'quest_result', ok, message });
     const sw = this.game.world.swimmers.get(player.id);
     const point = bindPointById(pointId);
     if (!point) return say(false, 'That is not a home port.');
-    if (!sw || !sw.ashore || sw.state.phase === 'dead') return say(false, 'You must be standing at the lighthouse.');
-    if (Math.hypot(sw.state.x - point.x, sw.state.z - point.z) > VOYAGE.bind.reachM + 1.5) return say(false, 'Too far from the lighthouse.');
+    if (!sw || !sw.ashore || sw.state.phase === 'dead') return say(false, 'You must be standing at the landing fire.');
+    if (Math.hypot(sw.state.x - point.x, sw.state.z - point.z) > VOYAGE.bind.reachM + 1.5) return say(false, 'Too far from the landing fire.');
     const p = this.game.land.progress(player.id);
     if (bindOf(p.flags) === point.id) return say(true, `${point.name} is already your home port.`);
     p.flags = withBind(p.flags, point.id);
@@ -216,32 +206,6 @@ export class IslandMod {
     say(true, `Home port set: ${point.name}.`);
   }
 
-  /** Sleep at a tavern door: pays the price, skips this player's own voyage clock forward, and finishes any work that is due. */
-  private rest(player: Player, pointId: string): void {
-    const say = (ok: boolean, message: string) => this.game.send(player.id, { t: 'quest_result', ok, message });
-    const sw = this.game.world.swimmers.get(player.id);
-    const point = restPointById(pointId);
-    if (!point) return say(false, 'There is no bed here.');
-    if (!sw || !sw.ashore || sw.state.phase === 'dead') return say(false, 'You must be standing at the tavern door.');
-    if (Math.hypot(sw.state.x - point.x, sw.state.z - point.z) > VOYAGE.rest.reachM + 1.5) return say(false, 'Too far from the tavern door.');
-    const prof = player.profile;
-    if (prof.gold < VOYAGE.rest.price) return say(false, `A bed costs ${VOYAGE.rest.price} gold, and you do not have it.`);
-    prof.gold -= VOYAGE.rest.price;
-    this.game.profileChanged(player);
-    const p = this.game.land.progress(player.id);
-    p.flags = withRest(p.flags, VOYAGE.rest.days);
-    const done = this.finishDueWork(player.id);
-    this.quests.sync(player.id);
-    say(true, `You sleep until morning. It is day ${voyageDay(p.flags, this.game.now())} of your voyage.${done ? ' Wright Tolliver\'s work on your hull is done.' : ''}`);
-  }
-
-  /** Shipwright timer: when the player's voyage day reaches the ready day, flag the work as done. Returns true if it just finished. */
-  private finishDueWork(pid: string): boolean {
-    const p = this.game.land.progress(pid);
-    if (!timerDue(p.flags, this.game.now())) return false;
-    p.flags = [...withReadyDay(p.flags, undefined), VOYAGE_HULL_READY_FLAG];
-    return true;
-  }
   /** A ship was seized: it counts toward the player's active chain step. The last one needed breaks the fleet, same as beating the champion. */
   onPrizeSeized(pid: string): void {
     const p = this.game.land.progress(pid);
@@ -254,24 +218,14 @@ export class IslandMod {
     this.quests.report(pid, { kind: 'kill', target: step.champion.id });
     this.game.send(pid, { t: 'dialogue', view: { npc: step.champion.id, node: 'defeat', text: step.champion.defeatLine, choices: [], opens: [] } });
   }
-  private timerAcc = 0;
-  private checkTimers(dt: number): void {
-    this.timerAcc += dt; if (this.timerAcc < 1) return; this.timerAcc = 0;
-    for (const pl of this.game.players.values()) {
-      if (!this.finishDueWork(pl.id)) continue;
-      this.quests.sync(pl.id);
-      this.game.send(pl.id, { t: 'quest_result', ok: true, message: 'Wright Tolliver\'s work on your hull should be done by now.' });
-    }
-  }
-
   private readonly castAt = new Map<string, number>();
-  /** Cast a line at a fishing rack: needs a rod and one bait (bait is spent either way). Every refusal says what is missing. */
+  /** Cast a line from the pier: needs a rod and one bait (bait is spent either way). Every refusal says what is missing. */
   private fish(player: Player, spotId: string): void {
     const no = (message: string) => this.game.send(player.id, { t: 'quest_result', ok: false, message });
     const sw = this.game.world.swimmers.get(player.id);
     if (!sw || !sw.ashore || sw.state.phase === 'dead') return no('You must be standing ashore to fish.');
     const spot = spotById(spotId);
-    if (!spot || Math.hypot(sw.state.x - spot.x, sw.state.z - spot.z) > VOYAGE.fishing.spotReachM + 1.5) return no('There is no fishing rack within reach.');
+    if (!spot || Math.hypot(sw.state.x - spot.x, sw.state.z - spot.z) > VOYAGE.fishing.spotReachM + 1.5) return no('There is no fishing spot within reach.');
     const chk = castCheck(this.game.land.progress(player.id).items);
     if (!chk.ok) return no(chk.reason);
     const now = this.game.now();
@@ -308,21 +262,7 @@ export class IslandMod {
     if (n !== p) this.game.land.setProgress(pid, n);
   }
 
-  private nearSaltborn = new Set<string>();
-  private departTimer = 0;
   /** Tell the quest chain when a crew sails away from Saltborn Cay (the 'sail onward' step). */
-  private checkDepartures(dt: number): void {
-    this.departTimer += dt; if (this.departTimer < 1) return; this.departTimer = 0;
-    const isl = islandById('saltborn_cay'); if (!isl) return;
-    for (const pl of this.game.players.values()) {
-      const ship = pl.shipId ? this.game.world.ships.get(pl.shipId) : undefined;
-      if (!ship) { this.nearSaltborn.delete(pl.id); continue; }
-      const d = Math.hypot(ship.x - isl.x, ship.z - isl.z);
-      if (d < isl.radius + 60) this.nearSaltborn.add(pl.id);
-      else if (d > isl.radius + 200 && this.nearSaltborn.delete(pl.id)) this.quests.departed(pl.id);
-    }
-  }
-
   private readonly sailShips = new Set<string>();
   private readonly stormNoticeAt = new Map<string, number>();
   /**
@@ -351,8 +291,6 @@ export class IslandMod {
 
   /** Run after stepSwimmers each tick. */
   step(dt: number): void {
-    this.checkDepartures(dt);
-    this.checkTimers(dt);
     this.stepStormWall();
     const events = this.combat.step(dt);
     this.runtime.step(dt);

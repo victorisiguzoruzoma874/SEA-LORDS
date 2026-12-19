@@ -8,13 +8,8 @@ export const ITEM = {
   keyWatchtower: 'key_watchtower', chartNext: 'chart_saltborn_next',   // (reg, protected)
 } as const;
 
-export const NPC = {
-  harborMaster: 'npc_harbor_master', merchant: 'npc_cay_merchant', elder: 'npc_saltfolk_elder',
-  bladeHand: 'npc_blade_hand', castaway: 'npc_castaway', board: 'npc_tavern_board',
-} as const;
-
 export const ZONE = {
-  netLanding: 'saltborn_net_landing', village: 'saltborn_saltwick', scrub: 'saltborn_palm_scrub',
+  scrub: 'saltborn_palm_scrub',
   cove: 'saltborn_cove', wreck: 'saltborn_broken_hull', ridge: 'saltborn_watchtower_ridge',
 } as const;
 
@@ -26,8 +21,3 @@ export const FLAG = {
   introDone: 'flag_saltborn_intro_done',
 } as const;
 
-export const QUEST = {
-  landing: 'q_saltborn_landing', wreck: 'q_saltborn_wreck', survive: 'q_saltborn_scavengers',
-  village: 'q_saltborn_village', supplies: 'q_saltborn_supplies', dock: 'q_saltborn_dock',
-  ridge: 'q_saltborn_ridge', sail: 'q_saltborn_sail', blade: 'q_saltborn_blade',
-} as const;

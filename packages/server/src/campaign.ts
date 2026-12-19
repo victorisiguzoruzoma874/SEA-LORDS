@@ -3,7 +3,7 @@
 // objective each tick, spawns story ships, sends hails + live progress to the captain, and on extraction decides
 // whether the stage is cleared and pays the reward. Clients never report progress; they only display it.
 import {
-  DIVE, FACTION_IDS, HARBOR_POSITIONS, SEABED_CHESTS, islandById, landAt, pushOffIslands, observableSpecies, villageOf, spottableAnimals, onPier, atmosphereAt, SHIP_CLASS_ORDER, SHIP_CLASSES, STAGES, ENDINGS, addCargo, awardXp, cargoUsed, emptyCampaign,
+  DIVE, FACTION_IDS, HARBOR_POSITIONS, SEABED_CHESTS, islandById, landAt, pushOffIslands, observableSpecies, landingOf, spottableAnimals, onPier, atmosphereAt, SHIP_CLASS_ORDER, SHIP_CLASSES, STAGES, ENDINGS, addCargo, awardXp, cargoUsed, emptyCampaign,
   objectiveList, relativeClass, stageById, stageUnlocked,
   type CampaignEnding, type CampaignRunPublic, type GameEvent, type Hail, type Objective, type Place, type SpawnSpec,
   type StageDef, type StageResult, type SubKind,
@@ -275,8 +275,8 @@ export class CampaignDirector implements StoryTap {
           const sw = this.swimmer(run);
           const isl = sw && sw.ashore ? (landAt(sw.state.x, sw.state.z) ?? onPier(sw.state.x, sw.state.z)) : null;
           if (isl && o.place && 'island' in o.place && isl.id === o.place.island) run.clock += dt;
-          else if (isl && o.place && 'village' in o.place) {
-            const v = villageOf(o.place.village);
+          else if (isl && o.place && 'landing' in o.place) {
+            const v = landingOf(o.place.landing);
             if (v && Math.hypot(sw!.state.x - v.x, sw!.state.z - v.z) <= (o.r ?? 40)) run.clock += dt;
           }
           done = run.clock >= (o.sec ?? 30); break;
@@ -387,7 +387,7 @@ export class CampaignDirector implements StoryTap {
       const p = pushOffIslands(h.x * place.harbor, h.z * place.harbor, 40);
       return { x: p.x, z: p.z };
     }
-    if ('village' in place) { const v = villageOf(place.village); return v ? { x: v.x, z: v.z } : null; }
+    if ('landing' in place) { const v = landingOf(place.landing); return v ? { x: v.x, z: v.z } : null; }
     if ('island' in place) { const isl = islandById(place.island); return isl ? { x: isl.x, z: isl.z } : null; }
     if ('rival' in place) {
       const rivals = FACTION_IDS.filter(f => f !== ship.faction);

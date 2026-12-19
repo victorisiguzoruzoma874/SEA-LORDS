@@ -15,7 +15,7 @@ export const SALTWICK_ISLAND_ID = 'saltborn_cay';
 export const GORILLA_KING_ID = 'boss_gorilla_king';
 export const GORILLA_KING_NAME = 'Gorrak, the Mound King';
 
-/** Where the Net Landing / village sits (the way in comes from there); a test pins it to the real village so a terrain change cannot drift it. */
+/** Where the landing of the island sits (the way in comes from there); a test pins it to the real village so a terrain change cannot drift it. */
 export const SALTWICK_LANDING_HINT = { x: -442, z: -378 } as const;
 
 /** Arena radius (m): the open ground inside the stones. */

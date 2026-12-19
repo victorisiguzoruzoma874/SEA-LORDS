@@ -2,14 +2,13 @@
 // layout and its position at time `t` from a lazy loop around that home, so the server (which counts which animals a walker
 // has spotted) and the client (which draws them) always agree.
 //
-// Land: chickens live in the villages; wolves den in the forest; the creature folk camp on their own islands.
+// Land: wolves den in the forest; Varkhen the Oathbreaker keeps the summit of Rumour Rock.
 
 import { ISLANDS, groundY, hash, islandRel, shoreRadius, type IslandDef } from './islands.js';
 import { islandLayout, pushOutOfStructures } from './settlements.js';
 import type { AtmosphereState } from './atmosphere.js';
 
-export type AnimalId = 'chicken' | 'wolf'
-  | 'goblin' | 'orc_brute' | 'orc_warchief' | 'minotaur' | 'huntress' | 'oathbreaker' | 'guardian';
+export type AnimalId = 'wolf' | 'oathbreaker';
 
 export interface AnimalSpecies {
   id: AnimalId;
@@ -18,8 +17,8 @@ export interface AnimalSpecies {
   blurb: string;
   color: string;
   /** Where it lives. */
-  habitat: 'village' | 'forest' | 'wilds';
-  /** Not an animal: one of the folk that are not human (goblins, orcs, the minotaur …). They camp on certain islands only. */
+  habitat: 'forest' | 'wilds';
+  /** Not an animal: one of the folk that are not human (Varkhen). It keeps to one island only. */
   creature?: boolean;
   /** Flies (its height above the ground is well above 1 m). */
   flies: boolean;
@@ -29,28 +28,15 @@ export interface AnimalSpecies {
 }
 
 export const ANIMALS: Record<AnimalId, AnimalSpecies> = {
-  chicken: { id: 'chicken', name: 'Chicken', color: '#c8553d', habitat: 'village', flies: false, speed: 0.5, roam: 5, blurb: 'Scratching about the village squares as if they owned them.' },
   wolf: { id: 'wolf', name: 'Grey Wolf', color: '#6f6a5c', habitat: 'forest', flies: false, speed: 1.5, roam: 20, blurb: 'Keeps to the deep wood by day. At dusk the pack comes down to hunt.' },
   // Folk that are not human. Each kind keeps to its own island (CREATURE_ISLANDS below).
-  goblin: { id: 'goblin', name: 'Goblin Scavenger', color: '#7c8a3e', habitat: 'wilds', creature: true, flies: false, speed: 1.2, roam: 12, blurb: 'Picks the tideline clean of anything a wreck gives up. Wears a cooking pot and is proud of it.' },
-  orc_brute: { id: 'orc_brute', name: 'Orc Brute', color: '#5e7a44', habitat: 'wilds', creature: true, flies: false, speed: 0.7, roam: 9, blurb: 'Skull-belted, slow to anger and slower to calm down. Guards the war camp.' },
-  orc_warchief: { id: 'orc_warchief', name: 'Orc Warchief', color: '#4f6a3a', habitat: 'wilds', creature: true, flies: false, speed: 0.4, roam: 4, blurb: 'Iron crown, a cleaver the size of an oar. The camp fire is his, and so is everything it lights.' },
-  minotaur: { id: 'minotaur', name: 'Minotaur', color: '#6a4a36', habitat: 'wilds', creature: true, flies: false, speed: 0.9, roam: 14, blurb: 'Paces the high ground with a labrys on its shoulder. Nobody has asked what it is guarding.' },
-  huntress: { id: 'huntress', name: 'Dusk Huntress', color: '#c98a5a', habitat: 'wilds', creature: true, flies: false, speed: 0.8, roam: 12, blurb: 'A spirit of the old wood in a hunter\'s shape. She walks from dusk to first light and is gone by day.' },
   oathbreaker: { id: 'oathbreaker', name: 'Varkhen the Oathbreaker', color: '#2a2630', habitat: 'wilds', creature: true, flies: false, speed: 0.3, roam: 5, blurb: 'Obsidian armour and a broken vow. He keeps the summit and listens for the key.' },
-  guardian: { id: 'guardian', name: 'Rhythm Guardian', color: '#d8a15a', habitat: 'wilds', creature: true, flies: false, speed: 0.2, roam: 2, blurb: 'Dances a slow watch over the graves in the shallows. The still water is her doing.' },
 };
 
-/** Which creatures camp where: every island has its own strangers (see islandHomes). */
+/** Which creatures live where (see islandHomes). */
 export const CREATURE_ISLANDS: Record<string, readonly AnimalId[]> = {
-  saltborn_cay: ['goblin'],
-  sleepers_isle: ['minotaur', 'guardian', 'huntress'],
-  rumour_rock: ['oathbreaker', 'huntress'],
-  crescent_bay: ['orc_warchief', 'orc_brute', 'goblin'],
+  rumour_rock: ['oathbreaker'],
 };
-
-/** A creature camp: a fire and a curing rack the client draws, at the middle of the creatures' homes. */
-export interface CreatureCamp { id: string; islandId: string; kind: 'orc' | 'goblin'; x: number; z: number }
 
 /** The species a walker can still meet (the field guide lists these). */
 export const ANIMAL_IDS = Object.keys(ANIMALS) as AnimalId[];
@@ -79,29 +65,17 @@ export interface Animal {
 
 /** Whether a species is awake, sheltering, or away for the given sky. */
 export function animalMood(species: AnimalId, a: AtmosphereState): { awake: boolean; shelter: boolean; present: boolean } {
-  const day = a.daylight > 0.35, dark = a.daylight < 0.25;
   const wet = a.rain > 0.45 || a.storm > 0.3;
   let awake = true, present = true;
   switch (species) {
-    case 'chicken': awake = day; break;
     case 'wolf': awake = a.daylight < 0.62; break; // hunts from dusk to dawn, lies up through the bright hours
-    case 'goblin': awake = a.daylight < 0.85; break; // dozes through the noon heat
-    case 'orc_brute': case 'orc_warchief': awake = a.daylight > 0.1; break; // asleep by the fire in the dead of night
-    case 'huntress': awake = true; present = a.daylight < 0.4; break; // a dusk spirit: not there at all by day
-    case 'minotaur': case 'oathbreaker': case 'guardian': awake = true; break; // they do not sleep
+    case 'oathbreaker': awake = true; break; // he does not sleep
   }
   return { awake, shelter: wet && present, present };
 }
 
 const TAU = Math.PI * 2;
 const homesCache = new Map<string, AnimalHome[]>();
-const campsCache = new Map<string, CreatureCamp[]>();
-
-/** The creature camps of an island (cached; filled by islandHomes). */
-export function creatureCamps(def: IslandDef): CreatureCamp[] {
-  islandHomes(def);
-  return campsCache.get(def.id) ?? [];
-}
 
 function polar(def: IslandDef, angle: number, rel: number): { x: number; z: number } {
   const r = shoreRadius(def, angle) * rel;
@@ -113,7 +87,7 @@ export function islandHomes(def: IslandDef): AnimalHome[] {
   const hit = homesCache.get(def.id);
   if (hit) return hit;
   const lay = islandLayout(def);
-  const village = lay.settlements[0];
+  const landing = lay.settlements[0]!;
   const out: AnimalHome[] = [];
   let n = 0;
   const put = (species: AnimalId, x: number, z: number, roam = ANIMALS[species].roam) => {
@@ -121,14 +95,6 @@ export function islandHomes(def: IslandDef): AnimalHome[] {
     const h = hash(n, 7, def.seed);
     out.push({ id: `${def.id}.${species}${n++}`, species, islandId: def.id, x, z, radius: Math.min(roam, sp.roam) * (0.6 + 0.4 * h), speed: sp.speed * (0.7 + 0.6 * hash(n, 8, def.seed)), phase: hash(n, 9, def.seed) * TAU });
   };
-  // Village: chickens about the houses, the square and the pier.
-  const spot = (settle: { x: number; z: number; radius: number }, k: number, rr: number) => {
-    const a = hash(k, 11, def.seed) * TAU, r = settle.radius * rr * (0.4 + 0.6 * hash(k, 12, def.seed));
-    return { x: settle.x + Math.cos(a) * r, z: settle.z + Math.sin(a) * r };
-  };
-  for (let i = 0; i < 6; i++) { const p = spot(village, i, 0.9); put('chicken', p.x, p.z); }
-  // Hamlets: a chicken or two.
-  lay.settlements.slice(1).forEach((h, j) => { const p = spot(h, 50 + j, 0.8); put('chicken', p.x, p.z, 4); });
   // Inland trees only, so a roaming animal never wanders off the beach into the sea.
   const trees = lay.trees.filter(t => t.y > 2.5).length >= 8 ? lay.trees.filter(t => t.y > 2.5) : lay.trees;
   // Open ground only: the wolves are large.
@@ -143,17 +109,16 @@ export function islandHomes(def: IslandDef): AnimalHome[] {
       }
       return null;
     };
-    // The wolves den far from the village.
+    // The wolves den far from the landing.
     let den: { x: number; z: number } | null = null, far = 0;
-    for (let i = 0; i < 10; i++) { const p = glade(i, 191, 4); if (!p) continue; const d = Math.hypot(p.x - village.x, p.z - village.z); if (d > far) { far = d; den = p; } }
+    for (let i = 0; i < 10; i++) { const p = glade(i, 191, 4); if (!p) continue; const d = Math.hypot(p.x - landing.x, p.z - landing.z); if (d > far) { far = d; den = p; } }
     if (den) for (let j = 0; j < 3; j++) {
       const a = (j / 3) * TAU + hash(j, 193, def.seed), q = { x: den.x + Math.cos(a) * 3, z: den.z + Math.sin(a) * 3 };
       if (open(q.x, q.z, 0.8)) put('wolf', q.x, q.z);
     }
   }
-  // Folk that are not human. A site is open ground well clear of the settlements,
+  // Varkhen's site is open ground well clear of the settlements,
   // inside a band of the island (rel = share of the shoreline radius) and of heights.
-  const camps: CreatureCamp[] = [];
   const site = (salt: number, rel0: number, rel1: number, g0: number, g1: number): { x: number; z: number } | null => {
     for (const relax of [1, 0.5, 0]) for (let k = 0; k < 240; k++) {
       const p = polar(def, hash(k, salt, def.seed) * TAU, rel0 + (rel1 - rel0) * hash(k, salt + 1, def.seed));
@@ -164,46 +129,13 @@ export function islandHomes(def: IslandDef): AnimalHome[] {
     }
     return null;
   };
-  const band = (species: AnimalId, c: { x: number; z: number }, count: number, ring: number, salt: number) => {
-    for (let j = 0, placed = 0; j < count * 6 && placed < count; j++) {
-      const a = (j / count) * TAU + hash(j, salt, def.seed) * 1.5, r = ring * (0.7 + 0.6 * hash(j, salt + 1, def.seed));
-      const q = { x: c.x + Math.cos(a) * r, z: c.z + Math.sin(a) * r };
-      if (open(q.x, q.z, 0.8)) { put(species, q.x, q.z); placed++; }
-    }
-  };
   const mine = CREATURE_ISLANDS[def.id] ?? [];
-  if (mine.includes('orc_warchief')) {
-    const c = site(211, 0.35, 0.7, 2.5, def.peak * 0.8);
-    if (c) { camps.push({ id: `${def.id}.orc_camp`, islandId: def.id, kind: 'orc', x: c.x, z: c.z }); band('orc_warchief', c, 1, 3, 213); band('orc_brute', c, 3, 6, 215); if (mine.includes('goblin')) band('goblin', c, 2, 9, 217); }
-  } else if (mine.includes('goblin')) {
-    // A goblin crew working the beach.
-    const c = site(221, 0.8, 0.93, 1.2, 4);
-    if (c) { camps.push({ id: `${def.id}.goblin_camp`, islandId: def.id, kind: 'goblin', x: c.x, z: c.z }); band('goblin', c, 4, 6, 223); }
-  }
-  if (mine.includes('minotaur')) { const c = site(241, 0.15, 0.5, def.peak * 0.45, def.peak * 1.3) ?? site(241, 0.2, 0.7, 3, def.peak * 1.3); if (c) put('minotaur', c.x, c.z); }
   if (mine.includes('oathbreaker')) { const c = site(251, 0.05, 0.4, def.peak * 0.5, def.peak * 1.3) ?? site(251, 0.2, 0.7, 3, def.peak * 1.3); if (c) put('oathbreaker', c.x, c.z); }
-  if (mine.includes('guardian')) { const c = site(261, 0.82, 0.94, 1.2, 5) ?? site(261, 0.5, 0.9, 1.2, 12); if (c) put('guardian', c.x, c.z); }
-  if (mine.includes('huntress') && trees.length) for (let i = 0; i < 2; i++) { const t = trees[Math.floor(hash(i, 271, def.seed) * trees.length)], a = hash(i, 272, def.seed) * TAU, q = { x: t.x + Math.cos(a) * 3, z: t.z + Math.sin(a) * 3 }; if (open(q.x, q.z, 0.8)) put('huntress', q.x, q.z); }
-  campsCache.set(def.id, camps);
   homesCache.set(def.id, out);
   return out;
 }
 
 /** Where one animal is at time `t` (seconds). */
-/** Where a village animal waits out the weather: beside the nearest building's door; others stay under the trees. */
-function shelterSpot(home: AnimalHome): { x: number; z: number } {
-  const def = ISLANDS.find(i => i.id === home.islandId)!;
-  if (ANIMALS[home.species].habitat !== 'village') return { x: home.x, z: home.z };
-  let best: { x: number; z: number } | null = null, bd = Infinity;
-  for (const s of islandLayout(def).settlements) for (const b of s.buildings) {
-    if (!['house', 'longhouse', 'tavern', 'storehouse', 'boat_shed', 'hut'].includes(b.kind)) continue;
-    const d = Math.hypot(b.x - home.x, b.z - home.z);
-    if (d < bd) { bd = d; best = { x: b.x + Math.sin(b.yaw) * (b.d / 2 + 1.5) + Math.cos(b.yaw) * (b.w / 4), z: b.z + Math.cos(b.yaw) * (b.d / 2 + 1.5) - Math.sin(b.yaw) * (b.w / 4) }; }
-  }
-  if (best && groundY(best.x, best.z) >= 0.35 && !pushOutOfStructures(best.x, best.z, 0.4).blocked) return best;
-  return { x: home.x, z: home.z };
-}
-
 export function animalAt(home: AnimalHome, t: number, atmo?: AtmosphereState): Animal {
   if (atmo) {
     const mood = animalMood(home.species, atmo);
@@ -211,7 +143,7 @@ export function animalAt(home: AnimalHome, t: number, atmo?: AtmosphereState): A
     if (!mood.present) { const a = animalAt(home, t); return { ...a, hidden: true }; }
     if (!mood.awake || mood.shelter) {
       // Asleep at home, or tucked in out of the weather: stands still.
-      const at = mood.shelter ? shelterSpot(home) : { x: home.x, z: home.z };
+      const at = { x: home.x, z: home.z };
       let x = at.x, z = at.z;
       if (groundY(x, z) < 0.35 || pushOutOfStructures(x, z, 0.4).blocked) { const q = pushOutOfStructures(home.x, home.z, 0.6); x = q.x; z = q.z; }
       return { id: home.id, species: home.species, islandId: home.islandId, x, y: groundY(x, z), z, heading: home.phase, state: 'idle', asleep: !mood.awake, sheltering: mood.shelter };

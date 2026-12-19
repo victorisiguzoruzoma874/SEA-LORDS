@@ -1,5 +1,5 @@
 // @ts-nocheck: the client tsconfig carries no Node types; this file only reads the model files from the repo.
-// Node-side helpers for the domestic-animal tests and tools: read a GLB's JSON and binary chunk without WebGL, pull accessors out
+// Node-side helpers for the model tests and tools: read a GLB's JSON and binary chunk without WebGL, pull accessors out
 // as typed arrays, and strip the texture references so three's GLTFLoader can parse the file in Node (no image decoding).
 // Not imported by the game.
 export interface GlbRaw { json: any; bin: Buffer }

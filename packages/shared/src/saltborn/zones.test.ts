@@ -10,11 +10,11 @@ const L = saltbornLayout();
 const pts = () => [...L.containers, ...L.gatherables, ...L.structures, ...L.encounters.flatMap(e => e.spawns)];
 
 describe('saltborn zones', () => {
-  it('Net Landing and Saltwick still exist (existing features preserved)', () => {
-    const names = islandLayout(def).settlements.map(s => s.name);
-    expect(names).toContain('Net Landing');
-    expect(names).toContain('Saltwick');
-    expect(L.netLanding.name).toBe('Net Landing');
+  it('the landing still exists and is the only settlement', () => {
+    const sets = islandLayout(def).settlements;
+    expect(sets).toHaveLength(1);
+    expect(sets[0]!.kind).toBe('landing');
+    expect(L.landing).toBe(sets[0]);
   });
   it('is deterministic', () => {
     expect(JSON.stringify(saltbornLayout())).toBe(JSON.stringify(saltbornLayout()));
@@ -26,8 +26,8 @@ describe('saltborn zones', () => {
       expect(saltbornStandable(p.x, p.z), JSON.stringify(p)).toBe(true);
     }
   });
-  it('new zones keep clear of the village well hold radius (40 m), the pier and other settlements', () => {
-    const well = L.village;
+  it('new zones keep clear of the landing (40 m) and the pier', () => {
+    const well = L.landing;
     const pier = pierOf(def)!;
     for (const z of L.zones.filter(z => ['saltborn_cove', 'saltborn_palm_scrub', 'saltborn_watchtower_ridge'].includes(z.id))) {
       expect(Math.hypot(z.x - well.x, z.z - well.z)).toBeGreaterThan(40 + 0);

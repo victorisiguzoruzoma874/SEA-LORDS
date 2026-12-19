@@ -2,7 +2,6 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { FolkEnemyFigure, createFolkEnemy, foeAttackPose } from './folk-enemy';
 import type { FolkAct, FolkFigure } from './folk';
-import { VILLAGER_MODELS, villagerModel } from './folk';
 import { WORLD_MODELS } from './model-library';
 
 function fake(): FolkFigure & { acts: FolkAct[]; updates: number } {
@@ -55,14 +54,4 @@ describe('FolkEnemyFigure', () => {
     expect(mat(a.root).emissive.r).toBeGreaterThan(0); expect(mat(b.root).emissive.r).toBe(0); expect(shared.emissive.r).toBe(0);
   });
   it('stays out of the way until the model has loaded (null: the code-built humanoid is drawn)', () => { expect(createFolkEnemy('raider_human', 'x')).toBeNull(); });
-});
-
-describe('the new static people in the cast', () => {
-  it('the models exist in the library and the old man walks the villages as villager, farmer and elder', () => {
-    expect(WORLD_MODELS.medieval_peasant.size).toBeGreaterThan(1.5); expect(WORLD_MODELS.raider_human.size).toBeGreaterThan(1.5);
-    expect(VILLAGER_MODELS).toContain('medieval_peasant');
-    const seen = new Set(Array.from({ length: 200 }, (_, i) => villagerModel(`isle.village.v${i}`, 'elder')));
-    expect(seen.has('medieval_peasant') && seen.has('dwarf_runesmith')).toBe(true);
-    for (const role of ['fisher', 'guard', 'merchant'] as const) expect(Array.from({ length: 60 }, (_, i) => villagerModel(`x${i}`, role))).not.toContain('medieval_peasant');
-  });
 });

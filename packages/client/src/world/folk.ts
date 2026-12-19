@@ -1,10 +1,8 @@
 // Folk: people and creatures drawn from the world models (world/model-library.ts) behind one small interface, so the
-// village crowd, the fishermen and the creature camps drive a rigged model (clips) and a statue-like static model
+// merchant at the stand, the castaway and the enemies drive a rigged model (clips) and a statue-like static model
 // (a breathing sway) the same way. Positions are the caller's: a figure only animates in place.
 import * as THREE from 'three';
-import type { VillagerRole } from '@ahoy/shared';
-import { hashStr } from './mesher';
-import { loadWorldModels, worldModelNow, type ClipInfo, type ClipName, type PlayOptions, type WorldModelId, type WorldModelInstance } from './model-library';
+import { worldModelNow, type ClipInfo, type ClipName, type PlayOptions, type WorldModelId, type WorldModelInstance } from './model-library';
 
 /** What a figure is doing. Rigged models map it to a clip; static ones change how they sway. */
 export type FolkAct = 'idle' | 'walk' | 'run' | 'look' | 'attack';
@@ -72,29 +70,3 @@ export function createFolk(modelId: WorldModelId, seed = 0): FolkFigure | null {
     dispose() { root.removeFromParent(); },
   };
 }
-
-// ───────── Casting ─────────
-
-/** Who plays each village role. Fishers carry the cutthroat's pole across their shoulders; the hall elder is a dwarf or the old man with the staff (a static model: it stands, sways and bobs along, so he is cast where little walking happens). */
-const CAST: Record<VillagerRole, readonly WorldModelId[]> = {
-  villager: ['sellsword', 'bounty_hunter', 'harbour_cutthroat', 'crimson_pirate', 'sellsword', 'bounty_hunter', 'dwarf_runesmith', 'medieval_peasant'],
-  merchant: ['merchant'],
-  fisher: ['harbour_cutthroat'],
-  guard: ['crimson_warlord', 'mercenary_captain'],
-  child: ['sellsword', 'bounty_hunter'],
-  elder: ['dwarf_runesmith', 'medieval_peasant'],
-  farmer: ['bounty_hunter', 'crimson_pirate', 'sellsword', 'medieval_peasant'],
-};
-
-/** The model a villager is drawn with (stable for an id). */
-export function villagerModel(id: string, role: VillagerRole): WorldModelId {
-  const list = CAST[role];
-  return list[Math.min(list.length - 1, Math.floor(hashStr(id, 3) * list.length))];
-}
-
-/** Every model the village crowd may need. */
-export const VILLAGER_MODELS: readonly WorldModelId[] = [...new Set(Object.values(CAST).flat())];
-
-let villagersLoad: Promise<void> | null = null;
-/** Start (or reuse) the load of the villagers' models. */
-export function loadVillagerModels(): Promise<void> { return villagersLoad ??= loadWorldModels(VILLAGER_MODELS); }

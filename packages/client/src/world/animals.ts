@@ -1,4 +1,4 @@
-// Island animals renderer. Draws the deterministic animals from shared fauna.ts (chickens, wolves and the creature folk) as sculpted, jointed models.
+// Island animals renderer. Draws the deterministic animals from shared fauna.ts (wolves and Varkhen) as sculpted, jointed models.
 // POSITIONS ARE NEVER SIMULATED HERE: the shared animalAt() is the single source of truth (the server counts spotted animals from
 // the very same function); this file only samples it ~8 times a second, interpolates between samples, and animates the body from
 // the animal's state (idle/walk/fly). Legs are driven by DISTANCE TRAVELLED (a stance foot stays planted: no sliding), bodies tilt
@@ -12,10 +12,11 @@ import { ANIMALS, animalsNear, groundY, type Animal, type AnimalId, type Atmosph
 import type { Quality } from '../state/store';
 import { hashStr } from './mesher';
 import { createFolk, type FolkFigure } from './folk';
+import { createWolfFigure, loadAmbientWolf } from './ambient-wolf';
 import { GuardianMotion, type GuardianMode } from './guardian-motion';
 import { canLoadWorldModels, loadWorldModels, type WorldModelId } from './model-library';
 import { speciesSpec, SPECIES_IDS, type PartSpec, type Spec } from './animal-species';
-import { DUTY, advanceStride, alertness, easeTo, groundTilt, headBob, idleBehaviour, legCycle, strideLength } from './animal-motion';
+import { DUTY, advanceStride, alertness, easeTo, groundTilt, idleBehaviour, legCycle, strideLength } from './animal-motion';
 import { SKIN_LOOK, applyWetness, createSkinMaterial, disposeSkinTextures, tintFor, type SkinKind } from './animal-skins';
 import { GroundFx, contactStrength, footSurface } from './ground-fx';
 
@@ -25,7 +26,7 @@ export const ANIMAL_RADIUS = 120;
 export const ANIMAL_CAP: Record<Quality, number> = { low: 60, medium: 60, high: 60 }; // Same on every quality level: graphics quality only changes how things are drawn, never what is in the world (fairness).
 /** Seconds between samples of the shared position function; the display interpolates between them. */
 export const SAMPLE_DT = 0.12;
-/** Animals this close (m) to the local player react: crabs scuttle, chickens flutter, heads turn. */
+/** Animals this close (m) to the local player react: heads turn. */
 export const SHY_RANGE = 6;
 /** Animals nearer than this (m) to the camera focus are animated every frame at full detail. */
 export const ANIMATE_RANGE = 70;
@@ -53,12 +54,10 @@ export function selectVisible(animals: readonly Animal[], fx: number, fz: number
 /** Every species has a model. */
 /** Species drawn from a world model (world/model-library.ts) once it has loaded. */
 export const WORLD_ANIMALS: Partial<Record<AnimalId, WorldModelId>> = {
-  wolf: 'wolf',
-  goblin: 'goblin_scavenger', orc_brute: 'orc_brute', orc_warchief: 'orc_warchief', minotaur: 'minotaur',
-  huntress: 'female_spirit', oathbreaker: 'paladin', guardian: 'guardian_angel',
+  oathbreaker: 'paladin',
 };
 /** Creatures that square up to you when you walk in close (the others just watch). */
-const HOSTILE: ReadonlySet<AnimalId> = new Set(['orc_brute', 'orc_warchief', 'minotaur', 'oathbreaker']);
+const HOSTILE: ReadonlySet<AnimalId> = new Set(['oathbreaker']);
 
 export const MODEL_SPECIES = SPECIES_IDS;
 
@@ -134,9 +133,10 @@ export const OATHBREAKER_SCALE = 1.3;
 let folkSeq = 1;
 /** Swap an animal's code-built parts for its world model, if it has one and it has loaded. */
 function useWorldModel(model: AnimalModel): boolean {
+  if (model.fig) return false;
   const id = WORLD_ANIMALS[model.species];
-  if (!id || model.fig) return false;
-  const fig = createFolk(id, (folkSeq++ * 0.6180339887) % 1);   // out of step with its neighbours, the same every run
+  const seed = (folkSeq++ * 0.6180339887) % 1;
+  const fig = model.species === 'wolf' ? createWolfFigure(seed) : id ? createFolk(id, seed) : null;   // out of step with its neighbours, the same every run
   if (!fig) return false;
   for (const p of model.parts) p.mesh.visible = false;
   fig.root.traverse(o => { o.userData.skipAutoShadow = true; });
@@ -235,9 +235,6 @@ export function animateModel(model: AnimalModel, c: AnimCtx): void {
   const scared = c.near > 0.4;
   const duty = DUTY[spec.gait];
   const gait = spec.gait;
-  const fold = sp === 'chicken' && scared && rest < 0.5 ? 0.3 : 1;
-  const flap = sp === 'chicken' && scared && rest < 0.5 ? 0.5 + Math.sin(c.t * 30) * 0.5 : 0;
-  const lag = 0;
   const idleB = c.state === 'idle' && rest < 0.3 ? idleBehaviour(c.t, c.seed, 3) : { which: -1, u: 0 };
   const breathe = Math.sin(c.t * 2.4 + c.seed * 9) * 0.012;
   let minStance = Infinity;
@@ -264,13 +261,10 @@ export function animateModel(model: AnimalModel, c: AnimCtx): void {
         break;
       }
       case 'head': {
-        let pitch = 0;
-        const idle = c.state === 'idle';
-        if (sp === 'chicken') pitch = idle ? Math.max(0, Math.sin(c.t * 3 + c.seed * 9)) * 0.9 : 0;
+        const pitch = 0;
         // Alert: looks up and stands still. Asleep: head down on the chest; hunched: tucked in against the rain.
         mesh.rotation.x = (pitch - alert * 0.32) * (1 - rest) + rest * 1.0 + hunch * 0.45;
         mesh.rotation.y = clamp(c.look, -0.9, 0.9) * c.near * (1 - rest) - spineY * 0.5;
-        if (fam === 'biped' && sp === 'chicken') mesh.position.z += headBob(cycles) * 0.03 * move; // head bob
         break;
       }
       case 'ear': {
@@ -282,23 +276,12 @@ export function animateModel(model: AnimalModel, c: AnimCtx): void {
       }
       case 'tail': {
         mesh.rotation.y = Math.sin(c.t * 5 + c.seed * 4) * 0.35;
-        if (sp === 'chicken') mesh.rotation.x = -0.1 + (walk ? Math.sin(cycles * TAU * 2) * 0.05 : 0) + (idleB.which === 1 ? Math.sin(idleB.u * 18) * 0.12 : 0);
-        break;
-      }
-      case 'wing': {
-        mesh.rotation.set(-fold * 0.95, side * (fold * 1.36 + 0), side * flap * (1 - fold * 0.85));
-        if (rest > 0.5 || hunch > 0.5) mesh.rotation.z = 0;
-        break;
-      }
-      case 'tip': {
-        if (p.tag === 'wing') mesh.rotation.set(0, 0, side * lag * (1 - fold) + side * fold * Math.PI * 0.97);
         break;
       }
       case 'body': {
         mesh.scale.set(1 + breathe * 0.5, 1 + breathe, 1);
         mesh.rotation.y = spineY;
         mesh.rotation.z = Math.sin(cycles * TAU) * 0.02 * move;
-        if (sp === 'chicken' && scared) mesh.position.y += Math.abs(Math.sin(c.t * 14)) * 0.08;
         break;
       }
       default: break;
@@ -341,7 +324,7 @@ interface Entry {
 
 const wrapPi = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 /** Species that leave dust, prints and splashes when their feet land. */
-const LEAVES_PRINTS = new Set<AnimalId>(['chicken', 'wolf']);
+const LEAVES_PRINTS = new Set<AnimalId>(['wolf']);
 
 export interface AnimalUpdate {
   /** Frame clock (seconds) for animation. */
@@ -373,7 +356,7 @@ export class AnimalLayer {
     this.group.name = 'island-animals';
     scene.add(this.group);
     // The big game's sculpted models: animals already out (as code-built stand-ins) change over when the files arrive.
-    if (canLoadWorldModels()) void loadWorldModels(Object.values(WORLD_ANIMALS)).then(() => {
+    if (canLoadWorldModels()) void Promise.all([loadWorldModels(Object.values(WORLD_ANIMALS)), loadAmbientWolf()]).then(() => {
       if (this.disposed) return;
       for (const m of [...this.active.values()].map(e => e.model).concat(...this.pool.values())) useWorldModel(m);
     });

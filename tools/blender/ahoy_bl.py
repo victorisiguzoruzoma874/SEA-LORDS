@@ -1,5 +1,5 @@
 """
-Shared helpers for the AHOY Blender generators (make_island.py, make_trees.py, make_buildings.py).
+Shared helpers for the AHOY Blender generators (make_island.py, make_trees.py).
 
 Everything is authored in GAME coordinates: +X right, +Y up, +Z toward the viewer / the front door, metres.
 A game point (x, y, z) becomes the Blender point (x, -z, y), which the glTF exporter (Y up) turns back into (x, y, z).

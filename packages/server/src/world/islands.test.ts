@@ -129,11 +129,11 @@ describe('diving', () => {
   });
 });
 
-describe('walking through a village', () => {
-  it('stops a walker at the wall of a house', () => {
+describe('walking through a landing', () => {
+  it('stops a walker at the wall of the merchant stand', () => {
     const t = setup();
     const isl = islandById('saltborn_cay')!;
-    const house = islandLayout(isl).settlements[0].buildings.find(b => b.kind === 'house')!;
+    const house = islandLayout(isl).settlements[0]!.buildings.find(b => b.kind === 'storehouse')!;
     // Start 8 m in front of the door and walk straight at it.
     const sx = house.x + Math.sin(house.yaw) * 8, sz = house.z + Math.cos(house.yaw) * 8;
     const sw = jumpTo(t, sx, sz);

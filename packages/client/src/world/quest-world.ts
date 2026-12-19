@@ -1,9 +1,9 @@
-// Client side of Goal 3: keeps the authoritative LandProgress/world flags the server sends, and registers every NPC,
-// container, gatherable and structure of Saltborn Cay with the shared interaction registry (ahoy-eb's InteractRegistry),
+// Client side of Goal 3: keeps the authoritative LandProgress/world flags the server sends, and registers every castaway,
+// container and gatherable of Saltborn Cay with the shared interaction registry (ahoy-eb's InteractRegistry),
 // so exactly one prompt ever wins. All actions go out as QuestC2S requests; the server decides.
 import { npcNowMs } from './npc-clock';
 import {
-  CASTAWAY_NPCS, castawayOf, castawayPosition, SALTBORN_NPCS, SALTBORN_QUEST_DEFS, VOYAGE_NPCS, allCaveContainers, VOYAGE_QUEST_DEFS, emptyLandProgress, indexQuests, npcPosition, voyageNpcPosition, saltbornLayout, npcPlaceAt, tradeOfNpc,
+  CASTAWAY_NPCS, castawayPosition, allCaveContainers, emptyLandProgress, indexQuests, saltbornLayout, npcPlaceAt, tradeOfNpc,
   type InteractRegistry, type LandProgress, type QuestC2S, type QuestDefs, type QuestEffect, type QuestS2C,
 } from '@ahoy/shared';
 
@@ -15,8 +15,8 @@ export interface QuestWorldHooks {
   onProgress?: (p: LandProgress) => void;
 }
 
-/** Saltborn intro chain + the voyage loop (Tavern Guide chart fragments). */
-export const ALL_QUEST_DEFS: QuestDefs = new Map([...SALTBORN_QUEST_DEFS, ...VOYAGE_QUEST_DEFS]);
+/** No quests are given at present: the castaways only talk. */
+export const ALL_QUEST_DEFS: QuestDefs = indexQuests([]);
 
 export class QuestWorld {
   progress: LandProgress = emptyLandProgress();
@@ -44,9 +44,9 @@ export class QuestWorld {
   register(reg: InteractRegistry): () => void {
     this.dispose();
     const L = saltbornLayout();
-    for (const n of [...SALTBORN_NPCS, ...VOYAGE_NPCS, ...CASTAWAY_NPCS]) {
+    for (const n of CASTAWAY_NPCS) {
       // Walking NPCs: the prompt follows them (pos is read each time the registry resolves the winner).
-      const fixed = castawayOf(n.id) ? castawayPosition(n.id) : VOYAGE_NPCS.includes(n) ? voyageNpcPosition(n.id) : npcPosition(n);
+      const fixed = castawayPosition(n.id);
       const pos = tradeOfNpc(n) ? { get x() { return npcPlaceAt(n, npcNowMs()).x; }, get z() { return npcPlaceAt(n, npcNowMs()).z; } } : fixed;
       this.off.push(reg.register({
         id: n.id, kind: n.services.includes('merchant') ? 'merchant' : 'npc', pos, range: n.range, priority: 20,
@@ -76,13 +76,6 @@ export class QuestWorld {
         valid: () => true, activate: () => this.send({ t: 'gather', id: g.id }),
       }));
     }
-    for (const s of L.structures) {
-      this.off.push(reg.register({
-        id: s.id, kind: 'custom', pos: s, range: 3.2, priority: 10, prompt: `Repair ${s.label.toLowerCase()}`,
-        // Each player earns their own repair credit; the repaired model is shown to everyone via worldFlags.
-        valid: () => !this.progress.flags.includes(s.flag), activate: () => this.send({ t: 'repair_structure', id: s.id }),
-      }));
-    }
     return () => this.dispose();
   }
   dispose(): void { for (const f of this.off) f(); this.off = []; }
@@ -91,7 +84,7 @@ export class QuestWorld {
   enterZone(zone: string): void { this.send({ t: 'enter_zone', zone }); }
   choose(npc: string, node: string, index: number): void { this.send({ t: 'npc_choose', npc, node, index }); }
   endTalk(npc: string): void { this.send({ t: 'npc_end', npc }); }
-  /** The visible world-change flags the renderer should react to (repaired stage, cleared cove...). */
+  /** The visible world-change flags the renderer should react to (cleared cove...). */
   worldChanged(flag: string): boolean { return this.isFlag(flag); }
 }
 

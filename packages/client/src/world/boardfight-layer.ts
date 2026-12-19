@@ -18,7 +18,7 @@ import {
 } from '@ahoy/shared';
 import type { Quality } from '../state/store';
 import type { Character, Pose } from './characters';
-import { createCrewCharacter, createPaladinCharacter, createPirateCharacter, preloadPaladin, preloadPirate } from './characters/model-character';
+import { createSailorCharacter, createPaladinCharacter, createPirateCharacter, preloadPaladin, preloadPirate } from './characters/model-character';
 import { worldShake } from './camera-shake';
 import { fightKit, type DrivePose } from './crew';
 import type { Effects } from './effects';
@@ -297,7 +297,7 @@ export class BoardFightLayer {
     // The guards are the boarding player's crew: in YOUR fight they are your ship's NPC sailors, the Void Pirates (they hold your deck when the raiders leap over).
     // The raiders who counter-board are the enemy: Paladins.
     const made = { look, role: kind === 'guard' ? 'crew' as const : 'smuggler' as const, owner, quality: f.quality, mocapCombat: true };
-    const char = kind === 'raider' ? createPaladinCharacter(made) : bf.byPlayerId === f.myPlayerId ? createPirateCharacter(made) : createCrewCharacter(made);
+    const char = kind === 'raider' ? createPaladinCharacter(made) : bf.byPlayerId === f.myPlayerId ? createPirateCharacter(made) : createSailorCharacter(made);
     const kit = fightKit(`${bf.byPlayerId}:${id}`);
     char.setWeapon(kit.weapon); char.setCarry(kit.weapon); char.setDrawn(true);
     char.setFade(0);
@@ -462,7 +462,7 @@ export class BoardFightLayer {
     if (fg && fg.key !== key) { this.dropFighter(); fg = null; }
     if (!fg) {
       const look = bf.look > 0 ? bf.look : defaultLook(bf.byPlayerId);
-      const char = createCrewCharacter({ look, role: 'captain', owner: f.factionOf(mine.e.homeId) ?? 'npc', quality: f.quality, own: true, mocapCombat: true });
+      const char = createSailorCharacter({ look, role: 'captain', owner: f.factionOf(mine.e.homeId) ?? 'npc', quality: f.quality, own: true, mocapCombat: true });
       char.setOwn(true);
       this.scene.add(char.root);
       fg = { key, char, phase: fight.phase, sec: 0, from: null, fp: { x: fight.pos[0], y: 0, z: fight.pos[1], yaw: fight.pos[2], walking: false }, pose: null, jumped: false, down: false, targetId: fight.shipId, homeId: mine.e.homeId };

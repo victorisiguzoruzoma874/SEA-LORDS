@@ -369,7 +369,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
     }
 
     harbors.sync(store);
-    harbors.animate(t, dt, camera.position);
+    harbors.animate(t);
 
     if (store.mode === 'sea') {
       lobbyShip.hide();

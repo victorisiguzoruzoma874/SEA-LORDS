@@ -5,14 +5,9 @@ import { ITEM_BY_ID } from '../islands-mod/items.js';
 import { buyItem, merchantById, sellItem, sellPrice, type BuyerCtx } from '../islands-mod/merchants.js';
 import { emptyLandProgress } from '../mod/contract.js';
 import { parseIslandsMessage } from '../mod/wire.js';
-import { beginTalk, choose, showNode } from '../quests/dialogue.js';
-import { indexQuests } from '../quests/engine.js';
 import { VOYAGE } from './config.js';
-import { VOYAGE_DIALOGUES } from './dialogue.js';
 import { castCheck, fishingSpots, rollCatch, spotById } from './fishing.js';
-import { VOYAGE_BAIT, VOYAGE_MERCHANT, VOYAGE_NPC, VOYAGE_ROD } from './ids.js';
-import { MARROW, NPC_CLEARANCE, VESS, VOYAGE_NPCS, saltbornInteractables, voyageNpcPosition } from './npcs.js';
-import { saltbornStandable } from '../saltborn/zones.js';
+import { VOYAGE_BAIT, VOYAGE_ROD } from './ids.js';
 
 const F = VOYAGE.fishing;
 const ctx = (gold: number, items: Record<string, number> = {}): BuyerCtx => ({ gold, materials: 0, level: 1, reputation: 0, land: { ...emptyLandProgress(), items } });
@@ -48,8 +43,8 @@ describe('rollCatch', () => {
 
 describe('castCheck', () => {
   it('names the missing thing and where to get it', () => {
-    expect(castCheck({})).toMatchObject({ ok: false, reason: expect.stringMatching(/rod.*Old Marrow/) });
-    expect(castCheck({ [VOYAGE_ROD]: 1 })).toMatchObject({ ok: false, reason: expect.stringMatching(/bait.*Old Marrow/) });
+    expect(castCheck({})).toMatchObject({ ok: false, reason: expect.stringMatching(/rod.*Merchants/) });
+    expect(castCheck({ [VOYAGE_ROD]: 1 })).toMatchObject({ ok: false, reason: expect.stringMatching(/bait.*Merchants/) });
     expect(castCheck({ [VOYAGE_ROD]: 1, [VOYAGE_BAIT]: 1 })).toEqual({ ok: true });
   });
 });
@@ -58,16 +53,16 @@ describe('fishing spots', () => {
   it('has unique ids, sits on dry ground and covers several islands', () => {
     const spots = fishingSpots();
     expect(new Set(spots.map(s => s.id)).size).toBe(spots.length);
-    expect(new Set(spots.map(s => s.islandId)).size).toBeGreaterThanOrEqual(2);   // the village islands (the other islands keep only a landing)
+    expect(new Set(spots.map(s => s.islandId)).size).toBeGreaterThanOrEqual(2);   // every island has a pier
     for (const s of spots) expect(groundY(s.x, s.z), s.id).toBeGreaterThan(0.2);
     expect(spotById(spots[0]!.id)).toBe(spots[0]);
     expect(spotById('nope')).toBeUndefined();
   });
 });
 
-describe('merchants: tackle and quartermaster', () => {
-  const fisher = merchantById(VOYAGE_MERCHANT.fisher)!, qm = merchantById(VOYAGE_MERCHANT.quartermaster)!;
-  it('Old Marrow sells a rod once and bait by the unit at the configured prices', () => {
+describe('merchants: tackle and fish', () => {
+  const fisher = merchantById('merch_saltborn')!, qm = fisher;
+  it('the Saltborn landing trader sells a rod once and bait by the unit at the configured prices', () => {
     const r = buyItem(fisher, VOYAGE_ROD, 1, 1, ctx(100));
     expect(r.ok && r.value.gold).toBe(100 - F.rodPrice);
     expect(buyItem(fisher, VOYAGE_ROD, 1, 1, ctx(100, { [VOYAGE_ROD]: 1 }))).toMatchObject({ ok: false, reason: 'already owned' });
@@ -75,7 +70,7 @@ describe('merchants: tackle and quartermaster', () => {
     expect(b.ok && b.value.gold).toBe(100 - 5 * F.baitPrice);
     expect(buyItem(fisher, VOYAGE_ROD, 1, 1, ctx(F.rodPrice - 1))).toMatchObject({ ok: false, reason: 'not enough gold' });
   });
-  it('the quartermaster pays the configured price for every fish and refuses anything else', () => {
+  it('the landing trader pays the configured price for every fish and refuses anything else', () => {
     for (const f of F.fish) {
       expect(sellPrice(qm, f.id)).toBe(Math.floor(f.sell * MERCHANT_SELL_MULT));
       const r = sellItem(qm, f.id, 3, ctx(10, { [f.id]: 3 }));
@@ -83,43 +78,10 @@ describe('merchants: tackle and quartermaster', () => {
       expect(r.ok && r.value.land.items[f.id]).toBeUndefined();
     }
     expect(sellItem(qm, F.fish[0]!.id, 1, ctx(0))).toMatchObject({ ok: false, reason: 'not enough items' });
-    expect(sellItem(qm, 'scrap_iron', 1, ctx(0, { scrap_iron: 1 })).ok).toBe(false);
   });
   it('prices climb with rarity at the counter too', () => {
     const p = F.fish.map(f => sellPrice(qm, f.id));
     expect(p).toEqual([...p].sort((a, b) => a - b));
-  });
-});
-
-describe('Old Marrow and Quartermaster Vess', () => {
-  const defs = indexQuests([]);
-  const talk = (npc: typeof MARROW, dlgId: string) => {
-    const d = VOYAGE_DIALOGUES.find(x => x.id === dlgId)!;
-    const p = beginTalk(defs, emptyLandProgress(), npc).state;
-    const n = showNode(defs, p, d, 'hub')!;
-    return choose(defs, p, d, 'hub', n.choices[0]!.index);
-  };
-  it('their first choice opens the shop', () => {
-    expect(talk(MARROW, 'dlg_marrow').opens).toEqual(['shop']);
-    expect(talk(VESS, 'dlg_vess').opens).toEqual(['shop']);
-  });
-  it('they stand at Net Landing on dry ground, apart from each other', () => {
-    const a = voyageNpcPosition(VOYAGE_NPC.fisher), b = voyageNpcPosition(VOYAGE_NPC.quartermaster);
-    expect(saltbornStandable(a.x, a.z)).toBe(true);
-    expect(saltbornStandable(b.x, b.z)).toBe(true);
-    expect(Math.hypot(a.x - b.x, a.z - b.z)).toBeGreaterThan(1.5);
-  });
-});
-
-describe('voyage NPCs never hide an existing prompt', () => {
-  it('every post keeps clear of every existing Saltborn interactable and of each other', () => {
-    const others = saltbornInteractables();
-    const mine = VOYAGE_NPCS.map(n => ({ id: n.id, ...voyageNpcPosition(n.id) }));
-    for (const m of mine) {
-      for (const o of others) expect(Math.hypot(o.x - m.x, o.z - m.z), `${m.id} vs interactable`).toBeGreaterThanOrEqual(NPC_CLEARANCE);
-      for (const q of mine) if (q.id !== m.id) expect(Math.hypot(q.x - m.x, q.z - m.z), `${m.id} vs ${q.id}`).toBeGreaterThanOrEqual(NPC_CLEARANCE);
-      expect(saltbornStandable(m.x, m.z)).toBe(true);
-    }
   });
 });
 

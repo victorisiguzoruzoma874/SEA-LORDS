@@ -22,7 +22,7 @@ describe('QuestPropsLayer', () => {
     layer.update(0.016, 0, { x: 5000, z: 5000 }, 'medium');
     expect(layer.group.visible).toBe(false);
   });
-  it('keeps draw calls small: only a few meshes besides the six NPC figures', () => {
+  it('keeps draw calls small: only a few meshes', () => {
     const { layer } = setup();
     layer.update(0.016, 0, { x: cay.x, z: cay.z }, 'low');
     let meshes = 0, inst = 0;
@@ -30,14 +30,12 @@ describe('QuestPropsLayer', () => {
     expect(inst).toBe(2);
     expect(meshes).toBeLessThan(40);
   });
-  it('broken landing stage becomes repaired on the world flag, camp vanishes when the cove is cleared', () => {
+  it('the scavenger camp vanishes when the cove is cleared', () => {
     const { layer, world } = setup();
     layer.update(0.016, 0, { x: cay.x, z: cay.z }, 'medium');
-    expect(layer.stageRepaired).toBe(false);
     expect(layer.campVisible).toBe(true);
-    world.onMessage({ t: 'land_world', flags: [FLAG.dockRepaired, FLAG.coveCleared], cleared: [] });
+    world.onMessage({ t: 'land_world', flags: [FLAG.coveCleared], cleared: [] });
     layer.update(0.016, 0.1, { x: cay.x, z: cay.z }, 'medium');
-    expect(layer.stageRepaired).toBe(true);
     expect(layer.campVisible).toBe(false);
   });
   it('dispose removes the group', () => {

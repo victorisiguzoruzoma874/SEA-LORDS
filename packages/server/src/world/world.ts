@@ -9,7 +9,7 @@ import {
   stepFlooding, stepHunger, stepSabotage, defaultLook, holeFromImpact, hullFreeboard, stationSpots,
   type ChestPublic, type ExtractionPublic, type FireSide, type GameEvent, type InspectResult, type MerchantPublic,
   type ProjectilePublic, type ShipPublic, type SinkSplit, type CargoKind, type SkillId, type SwimmerPublic,
-  type WreckPublic, type YouState, type ShipClassId, WORLD_SIZE, type PrizeShip, pushOffIslands, DOCK, ISLANDS, berthFor, marketId, nearestPier, pierOf, villageOf, wrapAngle, type DockInfo, type DockSide, atmosphereAt, mooringWeatherBlock,
+  type WreckPublic, type YouState, type ShipClassId, WORLD_SIZE, type PrizeShip, pushOffIslands, DOCK, ISLANDS, berthFor, marketId, nearestPier, pierOf, landingOf, wrapAngle, type DockInfo, type DockSide, atmosphereAt, mooringWeatherBlock,
 } from '@ahoy/shared';
 import { SERVER } from '../config.js';
 import { minDistToHarbor, pick, rand, randId, randomOpenWater, round, type Rng } from '../util.js';
@@ -276,11 +276,11 @@ export class World {
   /** Dock info for a ship's captain/crew HUD. */
   dockInfoFor(ship: ServerShip): DockInfo | null {
     if (ship.dock) {
-      return { islandId: ship.dock.islandId, village: villageOf(ship.dock.islandId)?.name ?? ship.dock.islandId, dist: 0, state: ship.dock.phase === 'moored' ? 'docked' : 'mooring' };
+      return { islandId: ship.dock.islandId, village: landingOf(ship.dock.islandId)?.name ?? ship.dock.islandId, dist: 0, state: ship.dock.phase === 'moored' ? 'docked' : 'mooring' };
     }
     const c = this.dockCheck(ship);
     if (!c.islandId) return null;
-    return { islandId: c.islandId, village: villageOf(c.islandId)?.name ?? c.islandId, dist: Math.round(c.dist), state: c.reason ? 'far' : 'near', ...(c.reason ? { reason: c.reason } : {}) };
+    return { islandId: c.islandId, village: landingOf(c.islandId)?.name ?? c.islandId, dist: Math.round(c.dist), state: c.reason ? 'far' : 'near', ...(c.reason ? { reason: c.reason } : {}) };
   }
 
   /** Ships cannot sail onto an island: push the hull back to the shoreline, kill most of its way and scrape the keel. */

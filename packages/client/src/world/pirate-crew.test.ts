@@ -16,8 +16,10 @@ describe('the Void Pirates are your own ship\'s NPC sailors, and only those', ()
     expect(specs.filter(s => s.id.startsWith('npc')).every(s => s.pirate)).toBe(true);
     expect(specs.every(s => !s.foe)).toBe(true);
   });
-  it('another player\'s ship keeps its sailors as they were', () => {
-    expect(shipCrewSpecs(ship(false), 'me', false, 0, false).some(s => s.pirate)).toBe(false);
+  it('another player\'s ship: its NPC sailors are Void Pirates too, its humans are not', () => {
+    const specs = shipCrewSpecs(ship(false), 'me', false, 0, false);
+    expect(specs.filter(s => s.id.startsWith('npc')).every(s => s.pirate)).toBe(true);
+    expect(specs.find(s => s.id === 'me')!.pirate).toBeFalsy();
   });
   it('NPC (enemy) ships stay Paladins', () => {
     const specs = shipCrewSpecs(ship(true), 'me', false, 0, false);

@@ -4,7 +4,7 @@
 //   2. a 40-bone skeleton is laid inside the body (joint places read off the scan's silhouette) and the mesh is skinned to it by distance
 //      to the bone segments (four influences per vertex);
 //   3. the Siberian tiger's five clips (idle, walk, trot, gallop, roar) are retargeted onto it (scripts/lib/retarget.mjs), the same way as for
-//      the German Shepherd (scripts/build-canine-clips.mjs), so the wolf moves like the tiger does;
+//      the tiger, so the wolf moves like the tiger does;
 //   4. base-colour texture only (the scan's normal / roughness maps use second and third UV sets), metres, written as one GLB.
 // Usage: node scripts/build-wolf.mjs [--debug-dir dir]
 import fs from 'node:fs';
