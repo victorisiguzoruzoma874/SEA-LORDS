@@ -6,7 +6,7 @@ the server and when a file fails to load, the game keeps its code-built shapes.
 
 ```
 cd tools/ships && npm install        # once (tools/models shares this node_modules)
-cd ../models && node optimize-models.mjs            # everything; or: characters | creatures | animals | ships | trees | nature | <id>
+cd ../models && node optimize-models.mjs            # everything; or: characters | animals | ships | trees | nature | <id>
 ```
 
 Look at the results: `?models=1` (every model on a grid at game size, `&only=wolf&clip=Walk&view=front|side|top`),
@@ -23,7 +23,7 @@ wild land. New NPCs are to be added on top of that.
 | Void Pirate (`voidpirate.glb`) | The NPC sailors of the player's own ship | `world/characters/model-character.ts` |
 | Merchant (`merchant.glb`) | Every merchant: at the stand on each island and on merchant ships | `world/settlements.ts`, `world/characters/model-character.ts` |
 | Grim bounty hunter (`bounty_hunter.glb`) | The castaways (one camp each on Hushwater, Whisper Steps and Turtle Cove) | `world/castaway-props.ts` |
-| Raider (`raider_human.glb`) | The Raider enemy | `world/folk-enemy.ts` |
+| Paladin (island humans) | Every human enemy on the islands (scavengers, raiders, stalkers, brutes, sentinels, champions), with the Paladin's fight and movement clips | `world/enemies-view.ts`, `world/combat-anim.ts` |
 | Wolf (rigged) | Wildlife with homes, daily rhythm and wildlife-log entries | `shared/fauna.ts`, `world/animals.ts` |
 | Banyan, old tree, pine forest | Landmark trees standing where big trees of the shared layout are | `world/pack-trees.ts`, `world/island-folk.ts` |
 | Nature pack (1000 assets) | Forest broadleafs, pines and bushes (17 trees × 3 detail tiers) and an undergrowth scatter | `world/pack-trees.ts`, `world/forest.ts`, `world/island-folk.ts` |

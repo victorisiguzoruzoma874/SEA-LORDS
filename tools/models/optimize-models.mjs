@@ -41,9 +41,6 @@ const MODELS = {
   characters: {
     bounty_hunter: { src: 'characters-animated/grim_bounty_hunter_dark_fantasy_manhunter.glb', rigged: true, ...RIGGED },
   },
-  creatures: {
-    raider_human: { src: 'characters-static/raider_human.glb', tris: 5000, tex: 1024 },
-  },
   animals: {
     deer: { src: 'animals-animated/male_deer_animal.glb', rigged: true, tris: 3500, tex: 512 },
     elephant: { src: 'animals-static/giant_elephant.glb', tris: 7000, colors: true },

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ENEMIES, WEAPONS, decodeAppearance, type HitEvent } from '@ahoy/shared';
 import { clipImpactU } from './characters/poses';
-import { addHitFeedback, attackClip, enemyAttackClip, enemyAttackClipFor, CREW_ACCENT, enemyLook, newFx, propFor, reactionClip, showHealthBar, stancePose, stepFx, timeScale } from './combat-anim';
+import { addHitFeedback, attackClip, enemyAttackClip, enemyAttackClipFor, CREW_ACCENT, PALADIN_ARCHETYPES, enemyLook, newFx, propFor, reactionClip, showHealthBar, stancePose, stepFx, timeScale } from './combat-anim';
 
 const hit = (o: Partial<HitEvent> = {}): HitEvent => ({ t: 'combat_hit', attackerId: 'a', targetId: 'b', targetKind: 'enemy', damage: 10, crit: false, blocked: false, parried: false, guardBroken: false, staggered: false, knockback: 0, killed: false, ...o });
 
@@ -85,7 +85,12 @@ describe('boarding-fight crews', () => {
     }
   });
   it('other enemies keep enemyAttackClip', () => {
-    for (const e of Object.values(ENEMIES)) if (!want[e.id]) for (const a of e.attacks) expect(enemyAttackClipFor(e.id, a)).toEqual(enemyAttackClip(a));
+    for (const e of Object.values(ENEMIES)) if (!want[e.id] && !PALADIN_ARCHETYPES.has(e.id)) for (const a of e.attacks) expect(enemyAttackClipFor(e.id, a)).toEqual(enemyAttackClip(a));
+  });
+  it('island humans fight with the Paladin\'s captured clips', () => {
+    const a = (id: string, atk: string) => enemyAttackClipFor(id, ENEMIES[id]!.attacks.find(x => x.id === atk)!).pose;
+    expect(a('raider', 'slash')).toBe('slash'); expect(a('brute', 'overhead')).toBe('axeDown'); expect(a('stalker', 'ambush_stab')).toBe('daggerStab');
+    expect(a('sentinel', 'shield_bash')).toBe('axeKick'); expect(a('elite', 'combo_a')).toBe('axeCombo'); expect(a('scavenger', 'jab')).toBe('bayonetStab');
   });
   it('boarding defenders flinch on any damage and reel when staggered; island enemies are unchanged', () => {
     expect(reactionClip(hit(), true)?.pose).toBe('hitReact');
