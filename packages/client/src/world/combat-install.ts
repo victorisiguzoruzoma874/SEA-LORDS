@@ -83,6 +83,7 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   const sfx = createCombatAudio();
   // the axe head biting the ground (a chop or the leap's landing blow): a thud and a short, heavy jolt
   slash.onGroundStrike = (_x, _y, _z, heavy) => { sfx.thud(heavy ? 1 : 0.6, 1); const fx = client.fx; if ((heavy ? 0.36 : 0.22) >= fx.shake) fx.shakeFreq = SHAKE_FREQ.heavy; fx.shake = Math.max(fx.shake, heavy ? 0.36 : 0.22); };
+  let stepAt: { x: number; z: number } | null = null, strideLeft = 1.2;
   const timers = new Set<ReturnType<typeof setTimeout>>();
   client.onAttackClip = (ch, w, combo, clip) => {
     slash.start(ch, w, combo, clip, ch instanceof AxeCaptain ? 'axe' : undefined);
@@ -145,7 +146,13 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   win?.addEventListener('mousedown', pdown as EventListener); win?.addEventListener('mouseup', pup as EventListener); win?.addEventListener('contextmenu', ctx); win?.addEventListener('blur', blur);
   return {
     client, stance, audio: sfx, slash,
-    update(dt, t) { client.update(dt, t); slash.update(dt); },
+    update(dt, t) {
+      client.update(dt, t); slash.update(dt);
+      // boots on the ground / deck: one footfall per stride of the local walker (a jump in position, like a respawn or a ship change, is not walking)
+      const p = o.stance?.() === 'none' ? null : (getOnFoot()?.walker() ?? o.deckPose?.() ?? null);
+      if (p && stepAt) { const d = Math.hypot(p.x - stepAt.x, p.z - stepAt.z); if (d < Math.max(0.5, dt * 14)) { strideLeft -= d; if (strideLeft <= 0) { strideLeft += 1.7; sfx.step(0.7); } } }
+      stepAt = p ? { x: p.x, z: p.z } : null;
+    },
     dispose() {
       for (const off of offs) off();
       win?.removeEventListener('keydown', down as EventListener, { capture: true }); win?.removeEventListener('keyup', up as EventListener);
