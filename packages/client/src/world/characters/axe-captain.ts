@@ -74,7 +74,8 @@ export function prepareAxeCaptain(gltf: GLTF): Prepared {
 export function loadAxeCaptain(): Promise<Prepared | null> {
   if (!canLoadWorldModels()) return Promise.resolve(null);
   loading ??= new Promise<Prepared | null>((resolve) => {
-    new GLTFLoader().load(AXE_CAPTAIN_URL, (gltf) => { try { resolve(prepareAxeCaptain(gltf)); } catch { resolve(null); } }, undefined, () => resolve(null));
+    const fail = (why: unknown) => { console.warn('[axe-captain] the model failed to load; will retry on next use.', why); loading = null; resolve(null); };
+    new GLTFLoader().load(AXE_CAPTAIN_URL, (gltf) => { try { resolve(prepareAxeCaptain(gltf)); } catch (e) { fail(e); } }, undefined, fail);
   });
   return loading;
 }
