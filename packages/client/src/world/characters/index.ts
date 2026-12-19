@@ -127,7 +127,7 @@ export function createCharacter(opts: CharacterOptions, standIn = false): Charac
   // The Axe Captain is the player captain: the local player, the lobby showcase and every human captain. NPCs (archetypes, NPC ids, NPC crew) keep their own models.
   // The code-built sea captain stands in underneath until the model has loaded.
   if (!standIn && !opts.archetype && !opts.npcId && (opts.own || (opts.role === 'captain' && opts.owner !== 'npc'))) {
-    return new AxeCaptain(createCharacter({ ...opts, referenceId: opts.referenceId ?? (opts.own ? 'player-captain' : undefined) }, true), opts.quality);
+    return new AxeCaptain(createCharacter({ ...opts, referenceId: opts.referenceId ?? 'tide-reaver-boarder' }, true), opts.quality);
   }
   let ref: ReferenceId | 'custom' | undefined = opts.referenceId;
   if (!ref) {

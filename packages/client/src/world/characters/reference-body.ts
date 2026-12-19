@@ -12,7 +12,6 @@ import { buildHead } from './reference-head';
 import { buildHand } from './reference-hands';
 import { buildHair, buildHeadwear } from './reference-hair';
 import { smoothJointWeights } from './skin-weights';
-import { sculptCaptain } from './captain-body';
 import { sculptNpc } from './npc-body';
 import { clothSheet, foldLathe, ellRings, zoneYs, tatter, hash, smooth, bump, type V3, type Fold } from './cloth-geo';
 
@@ -30,8 +29,6 @@ const shade=(c:string,k:number)=>new T.Color(c).multiplyScalar(k).getStyle();
 /** All parts of one reference body, before merging (scripts/character-stats.ts reads `regionTris`). */
 export function sculptReferenceBody(id: ReferenceId, quality: Quality): Sculpt {
   const r=makeRefCtx(id,quality);
-  // The hero captain (the video reference) has his own garment-based builder; archetype captains keep the code below.
-  if(id==='player-captain')return sculptCaptain(r);
   // Wardrobe NPCs (npc-outfits.ts) are dressed piece by piece from their outfit.
   if(r.c.outfit)return sculptNpc(r);
   const {s,c,d,is,detail,long,ragged,sleeveless,rolled}=r;

@@ -73,6 +73,7 @@ class ModelCharacter implements Character {
   private ep = new Damped(0); private ey = new Damped(0); private ez = new Damped(0); private eased = false;
   /** The code-built figure (not the model) is on screen, for a pose only it can play. */
   private figureShown = false;
+  private readonly holder = new THREE.Group();
   /** This figure's own copies of the shared model materials, made only while it is faded or highlighted. */
   private mine = new Map<THREE.Material, THREE.MeshStandardMaterial>();
   private shared = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
@@ -108,7 +109,10 @@ class ModelCharacter implements Character {
     this.height = inner.height;
     this.rich = isRichModel(modelId);
     this.shotNo = Math.floor(seed * 997);   // fighters start on different cuts
-    this.root.add(inner.root);
+    // The code-built figure lives in a holder that stays hidden until the model is there (and for good for the rich models): a crew member is never seen as the stand-in.
+    this.holder.visible = false;
+    this.holder.add(inner.root);
+    this.root.add(this.holder);
     if (worldModelReady(modelId)) this.adopt();
     else void loadWorldModel(modelId).then(ok => { if (ok && !this.disposed) this.adopt(); });
   }
@@ -127,7 +131,7 @@ class ModelCharacter implements Character {
     const fig = createFolk(this.modelId, this.seed);
     if (!fig) return;
     fig.root.traverse(o => { o.userData.skipAutoShadow = true; if (o instanceof THREE.Mesh) this.shared.set(o, o.material); });
-    this.inner.root.visible = this.figureShown;
+    this.holder.visible = this.figureShown;
     this.root.add(fig.root);
     this.fig = fig;
     if (this.rich) fig.setSpeed(1);   // a fight is timed to the server's clock: no 0.9..1.1 variance
@@ -300,7 +304,7 @@ class ModelCharacter implements Character {
   /** Gold rim for the local player's own figure, and opacity while fading. Models share materials: a styled figure gets its own. */
   private restyle(): void {
     if (!this.fig) return;
-    this.inner.root.visible = this.figureShown && this.fade > 0.01;
+    this.holder.visible = this.figureShown && this.fade > 0.01;
     const styled = this.own || this.fade < 1 || !!this.tint;
     this.fig.root.visible = this.fade > 0.01 && !this.figureShown;
     for (const [mesh, orig] of this.shared) {
@@ -373,5 +377,5 @@ export function createCrewCharacter(opts: CharacterOptions, model?: WorldModelId
  */
 export function createSailorCharacter(opts: CharacterOptions): Character {
   if (opts.role === 'merchant' || opts.owner === 'merchant') return createCrewCharacter(opts);
-  return createCharacter({ ...opts, own: true, referenceId: 'player-captain', unarmedIdle: true, mocap: true });
+  return createCharacter({ ...opts, own: true, referenceId: 'tide-reaver-boarder', unarmedIdle: true, mocap: true });
 }

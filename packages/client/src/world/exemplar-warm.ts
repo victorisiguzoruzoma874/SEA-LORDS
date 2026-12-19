@@ -29,7 +29,7 @@ export function installExemplarWarm(scene: THREE.Scene, quality: Quality): () =>
     for (const prop of BLADES) add(createPaladinCharacter({ look, role: 'npc_sailor', owner: 'npc', quality, mocapCombat: true }), prop);
     add(createPirateCharacter({ look, role: 'npc_sailor', owner: 'npc', quality }), 'cutlass');
     add(createCrewCharacter({ look, role: 'merchant', owner: 'merchant', quality }));
-    add(createCharacter({ look, role: 'crew', owner: 'npc', quality, own: true, referenceId: 'player-captain', unarmedIdle: true, mocap: true }), 'cutlass');
+    add(createCharacter({ look, role: 'crew', owner: 'npc', quality, own: true, referenceId: 'tide-reaver-boarder', unarmedIdle: true, mocap: true }), 'cutlass');
     const wolf = createWolfFigure(0.5); if (wolf) { group.add(wolf.root); figs.push(wolf); }
     scene.add(group);
   }).catch(() => { /* the figures compile on first use, as before */ });

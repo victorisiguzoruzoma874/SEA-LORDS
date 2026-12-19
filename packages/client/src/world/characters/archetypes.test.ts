@@ -38,7 +38,7 @@ describe('archetype table', () => {
       expect(archetypeOfReference(ref)).toBe(id);
       expect(baseReferenceId(ref)).toBe(v.base);
       // Only models whose hair / face suit a woman are used for women.
-      if (v.female) expect(['player-captain', 'stormcaller-saboteur', 'harbor-quartermaster', 'fisher-deckhand']).toContain(v.base);
+      if (v.female) expect(['stormcaller-saboteur', 'harbor-quartermaster', 'fisher-deckhand']).toContain(v.base);
     }
   });
 
@@ -101,9 +101,8 @@ describe('archetype table', () => {
     for (const role of ['captain', 'crew', 'npc_sailor', 'merchant', 'smuggler'] as const) for (const owner of ['npc', 'merchant', 'tide_reavers', 'ember_fleet', 'saltborn', 'stormcallers'] as const) for (const look of [0, 1, 7]) for (const own of [false, true]) {
       expect(referenceForNpc(role, owner, look, undefined, own)).toBe(referenceFor(role, owner, look, own));
     }
-    expect(referenceForNpc('captain', 'npc', 0, 'me', true)).toBe('player-captain');
     expect(referenceFor('npc_sailor', 'npc', 1)).toBe('fisher-deckhand');
-    expect(REFERENCE_CAST).toHaveLength(10);
+    expect(REFERENCE_CAST).toHaveLength(9);
   });
 
   it('mixHex blends and clamps', () => {

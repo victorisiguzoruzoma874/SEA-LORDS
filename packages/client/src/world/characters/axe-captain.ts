@@ -164,9 +164,10 @@ export class AxeCaptain implements Character {
   private shared = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
 
   /** Holds the code-built captain. Hidden as a whole once the model is there: the figure's own code sets its root's `visible` (every fade), so the switch has to sit on a parent it cannot reach. */
-  private readonly standIn = new THREE.Group();
+  private readonly standIn = new THREE.Group();   // never drawn: until the model is there nothing is, so the old code-built captain can no longer flash on screen
 
   constructor(private readonly inner: Character, private readonly quality: Quality) {
+    this.standIn.visible = false;
     this.standIn.add(inner.root);
     this.root.add(this.standIn);
     if (axeCaptainReady()) this.adopt(prepared!); else void loadAxeCaptain().then((p) => { if (p && !this.disposed) this.adopt(p); });

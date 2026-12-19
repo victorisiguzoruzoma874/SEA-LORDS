@@ -16,7 +16,6 @@ const CSS = `
 .cs-skip{position:absolute;right:18px;font-size:12px;color:#e4c680;opacity:.75}
 .cs-skip i{display:block;height:3px;margin-top:4px;background:#e4c680;width:0;transform-origin:left}
 body.cs-playing #ui,body.cs-playing #tutorial{visibility:hidden}
-body.cs-playing a[href="/?cast=1"]{display:none!important}
 `;
 
 const BAR_FRAC = 0.115; // 2.35:1 on a 16:9 screen is ≈ 12% top and bottom

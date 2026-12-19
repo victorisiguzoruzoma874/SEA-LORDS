@@ -33,7 +33,7 @@ describe('far LOD bodies', () => {
   });
 
   it('long coats hang their skirts on the skirt bones', () => {
-    for (const id of ['player-captain', 'ember-fleet-gunner', 'merchant-captain', 'harbor-quartermaster'] as const) {
+    for (const id of ['ember-fleet-gunner', 'merchant-captain', 'harbor-quartermaster'] as const) {
       const idx = buildFarBody(id).getAttribute('skinIndex');
       let l = 0, r = 0;
       for (let i = 0; i < idx.count; i++) { if (idx.getX(i) === B.skL) l++; if (idx.getX(i) === B.skR) r++; }

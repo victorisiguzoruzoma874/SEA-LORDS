@@ -53,7 +53,6 @@ describe('NPC wardrobe', () => {
     // Archetype captains specifically: cut coats and bicornes / felt hats, never the video captain's combination.
     for (let s = 0; s < ARCHETYPE_SLOTS; s++) { const o = variantSpec('captain', s).outfit!; expect(['justaucorps', 'waistcoat', 'jacket']).toContain(o.coat); }
     expect(isCaptainCombo({ ...variantSpec('captain', 0).outfit!, coat: 'frock', hat: 'tricorn', baldric: true })).toBe(true);
-    expect(referenceSpec('player-captain').outfit).toBeUndefined();
   });
 
   it('spreads 40 villagers over at least 10 distinct silhouettes', () => {
@@ -80,8 +79,7 @@ describe('NPC wardrobe', () => {
     expect(referenceFor('npc_sailor', 'npc', 2)).toBe('shipwright-repair-master');
     expect(referenceFor('merchant', 'merchant', 0)).toBe('merchant-captain');
     expect(referenceFor('smuggler', 'npc', 0)).toBe('smuggler-runner');
-    expect(referenceFor('captain', 'npc', 0, true)).toBe('player-captain');
-    expect(REFERENCE_CAST).toHaveLength(10);
+    expect(REFERENCE_CAST).toHaveLength(9);
   });
 
   it('is deterministic per id', () => {
