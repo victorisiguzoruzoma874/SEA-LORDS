@@ -6,6 +6,7 @@
 // controller (onboard.ts) is registered for the UI via onboard-api.ts `getOnboardApi()`.
 import * as THREE from 'three';
 import { ShaderWarmup } from './shader-warmup';
+import { installExemplarWarm } from './exemplar-warm';
 import { ShadowRange } from './shadow-range';
 import type { Connection } from '../net/connection';
 import type { Mode, Store } from '../state/store';
@@ -274,6 +275,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   const warmup = new ShaderWarmup(renderer, scene, () => camera);
   warmup.enabled = !new URLSearchParams(location.search).has('nowarm');
   (window as unknown as { __ahoyWarm?: unknown }).__ahoyWarm = warmup.stats;
+  if (warmup.enabled) installExemplarWarm(scene, quality.quality);   // hidden exemplars of every figure kind, so a new figure never links shaders mid-frame
   void import('./post').then(({ installPostFx }) => installPostFx({
     renderer, scene, camera, store, quality, focus: () => rig.focus, delayMs: () => entities.delayMs,
     beforeScene: () => warmup.tick(),

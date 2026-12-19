@@ -86,7 +86,9 @@ export class EnemyViews {
   /** Dust, chips and rings for the guards' blows; created on first use. */
   private dustFx = (): DustFx => { if (!this.dust) { this.dust = new DustFx(this.quality === 'low' ? 32 : 72, 4); this.group.add(this.dust.group); } return this.dust; };
   /** Terrain height under (x, z); islands are not flat. */
-  constructor(private quality: Quality, private groundY: (x: number, z: number) => number = () => 0) { this.group.name = 'enemies'; if (canLoadWorldModels()) { preloadPaladin(); } }
+  constructor(private quality: Quality, private groundY: (x: number, z: number) => number = () => 0) { this.group.name = 'enemies'; if (canLoadWorldModels()) { preloadPaladin(); }
+    // Blood and dust are built now, not at the first blow: their particle shaders then compile with the rest of the scene (shader-warmup.ts) instead of stalling the frame of the first hit.
+    this.bloodFx(); this.dustFx(); }
 
   count(): number { return this.entries.size; }
   has(id: string): boolean { return this.entries.has(id); }
