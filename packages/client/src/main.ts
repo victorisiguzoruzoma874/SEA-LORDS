@@ -2,6 +2,7 @@
 import { Connection } from './net/connection';
 import { Store } from './state/store';
 import { createWorld } from './world/index';
+import { loadAxeCaptain } from './world/characters/axe-captain';
 import { createUI } from './ui/index';
 import { createAudio } from './audio/index';
 import { createTutorial } from './tutorial/index';
@@ -27,6 +28,7 @@ const store = new Store();
 const net = new Connection(store);
 startPlatform(store); // <html> --vvh / --kb-inset / data-orient / data-device / data-mode, zoom guards, rotate hint
 
+void loadAxeCaptain();   // the Sea Lord is drawn only once his model is here, so fetch it before anything else
 createWorld(document.getElementById('world')!, store, net);
 createUI(document.getElementById('ui')!, store, net);
 createAudio(store);
