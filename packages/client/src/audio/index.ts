@@ -2,6 +2,7 @@
 // No context exists until a gesture; hidden tabs suspend and disposal releases nodes.
 import type { GameEvent } from '@ahoy/shared';
 import type { Store } from '../state/store';
+import { createSampleBank, type SampleBank, type SampleName } from './samples';
 
 const MAX_VOICES = 8;
 export function createAudio(store: Store): void {
@@ -9,7 +10,10 @@ export function createAudio(store: Store): void {
   let noise: AudioBuffer, loop: AudioBufferSourceNode, breeze: AudioBufferSourceNode, swell: OscillatorNode;
   let disposed = false, merchant: string | null = null, nextCreak = 0;
   let lastVoyage = store.lastVoyage;
+  let bank: SampleBank | null = null;
   const voices = new Set<AudioScheduledSourceNode>();
+  /** A recorded clip (counts against the voice cap); false while unloaded so the synthesised sound plays instead. */
+  const clip = (names: readonly SampleName[], gain: number, rate = 1): boolean => !!ctx && !!bank && voices.size < MAX_VOICES && bank.play(names, master, gain, rate);
   const last = new Map<string, number>();
   function allowed(key: string, gap = 0.08): boolean {
     if (!ctx || ctx.state !== 'running' || document.hidden || store.settings.muted || store.settings.volume <= 0 || voices.size >= MAX_VOICES) return false;
@@ -56,11 +60,11 @@ export function createAudio(store: Store): void {
     switch (event.e) {
       case 'cannon_fired': if (allowed('cannon', 0.045) && level > 0.01) { tone(105, 28, 0.7, 0.35 * level); burst(900, 0.42, 0.55 * level); } break;
       case 'splash': if (allowed('splash', 0.12)) burst(1900, 0.45, 0.17 * level, 'bandpass'); break;
-      case 'hit': if (allowed('hit', 0.09)) { burst(1200, 0.22, 0.38 * level); tone(160, 45, 0.18, 0.15 * level, 'triangle'); } break;
+      case 'hit': if (allowed('hit', 0.09)) { clip(['wood'], 0.7 * level, 0.8); burst(1200, 0.22, 0.38 * level); tone(160, 45, 0.18, 0.15 * level, 'triangle'); } break;
       case 'ship_sunk': if (allowed('sink', 0.5)) { tone(110, 24, 2.5, 0.23 * level, 'sawtooth'); burst(450, 1.7, 0.25 * level); } break;
-      case 'chest_collected': if (own && allowed('coin', 0.2)) chime([880, 1320, 1760]); break;
-      case 'extracted': if (own && allowed('coin', 0.2)) chime([523.25, 659.25, 783.99, 1046.5]); break;
-      case 'level_up': if (event.playerId === store.playerId && allowed('level', 0.5)) chime([392, 523.25, 659.25, 783.99], 0.16); break;
+      case 'chest_collected': if (own && allowed('coin', 0.2) && !clip(['coin1', 'coin3'], 0.8)) chime([880, 1320, 1760]); break;
+      case 'extracted': if (own && allowed('coin', 0.2)) { clip(['coin2'], 0.8); chime([523.25, 659.25, 783.99, 1046.5]); } break;
+      case 'level_up': if (event.playerId === store.playerId && allowed('level', 0.5)) { clip(['ui3'], 0.7); chime([392, 523.25, 659.25, 783.99], 0.16); } break;
       case 'out_of_ammo': if (own && allowed('empty', 0.2)) { tone(180, 90, 0.06, 0.08, 'square'); burst(2200, 0.04, 0.045); } break;
       case 'jumped': case 'swimmer_hit': case 'swimmer_died':
         if (allowed('swimmer', 0.15)) burst(1300, 0.4, 0.22 * level, 'bandpass'); break;
@@ -74,7 +78,7 @@ export function createAudio(store: Store): void {
     if (!ctx || disposed) return;
     const volume = Number.isFinite(store.settings.volume) ? Math.max(0, Math.min(1, store.settings.volume)) : 0;
     master.gain.setTargetAtTime(store.settings.muted || document.hidden ? 0 : volume * 0.65, ctx.currentTime, 0.04);
-    if (voyageChanged && store.lastVoyage?.outcome === 'extracted' && allowed('coin', 0.2)) chime([523.25, 659.25, 783.99, 1046.5]);
+    if (voyageChanged && store.lastVoyage?.outcome === 'extracted' && allowed('coin', 0.2)) { clip(['coin2'], 0.8); chime([523.25, 659.25, 783.99, 1046.5]); }
     if (voyageChanged && store.lastVoyage?.outcome === 'sunk' && allowed('sink', 0.5)) { tone(110, 24, 2.5, 0.23, 'sawtooth'); burst(450, 1.7, 0.25); }
     const atSea = store.mode === 'sea' && store.status === 'connected';
     const ship = store.snapshot?.ships.find(s => s.id === store.snapshot?.you?.shipId);
@@ -82,7 +86,7 @@ export function createAudio(store: Store): void {
     ocean.gain.setTargetAtTime(atSea ? 0.055 : 0.022, ctx.currentTime, 0.8);
     wind.gain.setTargetAtTime(atSea ? 0.006 + speed * 0.065 : 0.003, ctx.currentTime, 0.7);
     const near = atSea ? store.snapshot?.you?.nearMerchantId ?? null : null;
-    if (near && near !== merchant && allowed('merchant', 1)) { tone(660, 659, 1.1, 0.14); tone(990, 989, 0.8, 0.065); }
+    if (near && near !== merchant && allowed('merchant', 1)) { clip(['ui2'], 0.5); tone(660, 659, 1.1, 0.14); tone(990, 989, 0.8, 0.065); }
     merchant = near;
     if (atSea && ctx.currentTime > nextCreak) {
       nextCreak = ctx.currentTime + 7 + Math.random() * 6;
@@ -96,6 +100,7 @@ export function createAudio(store: Store): void {
         ctx = new AudioContext(); master = ctx.createGain(); master.gain.value = 0;
         const limiter = ctx.createDynamicsCompressor(); limiter.threshold.value = -12; limiter.ratio.value = 8;
         master.connect(limiter).connect(ctx.destination);
+        bank = createSampleBank(ctx);
         noise = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
         const data = noise.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
         const layer = (frequency: number, type: BiquadFilterType) => {
@@ -114,7 +119,7 @@ export function createAudio(store: Store): void {
   const gesture = () => { void unlock(); };
   const click = (event: MouseEvent) => {
     const target = event.target;
-    if (target instanceof Element && target.closest('button:not(:disabled), [role="button"]') && allowed('ui', 0.05)) tone(650, 480, 0.045, 0.025, 'triangle');
+    if (target instanceof Element && target.closest('button:not(:disabled), [role="button"]') && allowed('ui', 0.05) && !clip(['ui1'], 0.3)) tone(650, 480, 0.045, 0.025, 'triangle');
   };
   const visibility = () => { if (!ctx) return; update(); if (document.hidden) void ctx.suspend().catch(() => {}); else void ctx.resume().catch(() => {}); };
   document.addEventListener('pointerdown', gesture, { passive: true });
