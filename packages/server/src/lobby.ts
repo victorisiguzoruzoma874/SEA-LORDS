@@ -117,8 +117,6 @@ function launch(game: Game, player: Player, shipClass: Parameters<typeof canCraf
   });
   p.gold -= hireCost;
   p.npcRecruits -= hired;
-  // Wright Tolliver's hull plating (voyage loop side quest): a permanent bonus on every ship this player launches.
-  if (game.land.itemCount(player.id, 'hull_plating') > 0) { ship.maxHull = Math.round(ship.maxHull * (1 + VOYAGE.shipwright.hullBonusFrac)); ship.hull = ship.maxHull; }
   ship.captainId = player.id;
   ship.crew.push({ playerId: player.id, name: p.name, station: 'helm', isCaptain: true });
   game.world.addShip(ship);

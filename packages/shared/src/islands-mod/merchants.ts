@@ -48,6 +48,7 @@ const W = (family: WeaponFamily, unlock?: Unlock): StockLine => L(weaponId(famil
 export const MERCHANTS: readonly MerchantDef[] = [
   { id: 'merch_saltborn', islandId: 'saltborn_cay', name: 'Net Landing Trader', buys: ['fish', 'forage', 'creature_drop', 'material'], upgradeCeiling: 2,
     stock: [W('dagger'), W('cutlass'), L('dull_blade', 150, 1), L('cool_steel', 400, 1, { level: 2 }), L('ration', 5, 20), L('healing_tonic', 14, 6), L('lantern_oil', 6, 6), L('scrap_iron', 9, 15, { level: 2 }),
+      L('fishing_rod', VOYAGE.fishing.rodPrice, 1), L('bait', VOYAGE.fishing.baitPrice, VOYAGE.fishing.baitStock),
       ...WEAPON_FAMILIES.map(f => L(`recipe_${weaponId(f, 2)}`, 150, 1, { level: 3 }))] },
   { id: 'merch_sleepers', islandId: 'sleepers_isle', name: 'Wreck Broker', buys: ['material', 'treasure', 'creature_drop'], upgradeCeiling: 3,
     stock: [L('ration', 5, 10), L('healing_tonic', 14, 4), L('tempered_steel', 40, 4, { flags: ['flag_wreck_captain_down'] }),
@@ -57,11 +58,6 @@ export const MERCHANTS: readonly MerchantDef[] = [
       L('healing_tonic', 14, 4), L('antivenom', 22, 3), L('obsidian_shard', 36, 6, { minTier: 2 }),
       L('forge_ember', 120, 2, { minTier: 3 }),
       ...WEAPON_FAMILIES.map(f => L(`recipe_${weaponId(f, 4)}`, 900, 1, { items: [`recipe_${weaponId(f, 3)}`, 'key_forge_gate'] }))] },
-  // Voyage loop: Old Marrow sells the rod and bait; Quartermaster Vess buys fish. Both stand at Net Landing on Saltborn Cay.
-  { id: 'merch_fisher', islandId: 'saltborn_cay', name: 'Old Marrow\'s Tackle', buys: [], upgradeCeiling: 1,
-    stock: [L('fishing_rod', VOYAGE.fishing.rodPrice, 1), L('bait', VOYAGE.fishing.baitPrice, VOYAGE.fishing.baitStock)] },
-  { id: 'merch_quartermaster', islandId: 'saltborn_cay', name: 'Quartermaster Vess\'s Counter', buys: ['fish'], upgradeCeiling: 1,
-    stock: [L('ration', 5, 20)] },
   { id: 'merch_lonepalm', islandId: 'lone_palm', name: 'Pearl Diver\'s Stall', buys: ['fish', 'forage', 'treasure'], upgradeCeiling: 1,
     stock: [W('dagger'), L('katana', 900, 1, { level: 3 }), L('ration', 5, 10), L('herb_bundle', 8, 8), L('lantern_oil', 6, 4)] },
   { id: 'merch_crescent', islandId: 'crescent_bay', name: 'Bay Chandler', buys: ['fish', 'forage', 'creature_drop'], upgradeCeiling: 2,

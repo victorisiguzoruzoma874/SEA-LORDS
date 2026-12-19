@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { GORILLA_KING_ID, ISLANDS, saltwickPit } from '@ahoy/shared';
-import { stripTextures } from './domestic-glb-util';
+import { stripTextures } from './glb-util';
 import { GORILLA_BOSS_CLIPS } from './gorilla-boss';
 import { GorrakView, buildGorrakView, type GorrakExtra } from './gorrak-view';
 import { buildSaltwickPitView, type PitView } from './saltwick-pit-view';

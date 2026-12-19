@@ -6,7 +6,7 @@ import * as THREE from 'three';
 import { defaultLook, type FactionId, type SeizePublic, type ShipPublic } from '@ahoy/shared';
 import type { Quality } from '../state/store';
 import { createCharacter, type Character } from './characters';
-import { createCrewCharacter, createPaladinCharacter, createPirateCharacter, preloadPaladin, preloadPirate } from './characters/model-character';
+import { createSailorCharacter, createPaladinCharacter, createPirateCharacter, preloadPaladin, preloadPirate } from './characters/model-character';
 import { fightKit } from './crew';
 import type { Effects } from './effects';
 import { seizeActors, type ActorState } from './seize-choreo';
@@ -95,7 +95,7 @@ export class SeizeLayer {
     const made = { look, role: a.leader ? 'captain' as const : a.team === 'def' ? 'smuggler' as const : 'crew' as const, owner, quality: f.quality, own, mocapCombat: true };
     // The defenders are the enemy crew: Paladins. YOUR boarding party's hands are your ship's NPC sailors: Void Pirates (you, the leader, stay yourself).
     const mineHand = a.team !== 'def' && !a.leader && s.byPlayerId === f.myPlayerId;
-    const char = a.team === 'def' ? createPaladinCharacter(made) : mineHand ? createPirateCharacter(made) : createCrewCharacter(made);
+    const char = a.team === 'def' ? createPaladinCharacter(made) : mineHand ? createPirateCharacter(made) : createSailorCharacter(made);
     // Everyone fights armed: a spear (two-handed thrusts) or a sword (the captured cuts), stable per fighter; captains keep the sword.
     const kit = a.leader ? { weapon: 'cutlass' as const } : fightKit(`${e.seize.byPlayerId}:${a.id}`);
     char.setWeapon(kit.weapon); char.setCarry(kit.weapon); char.setDrawn(true);

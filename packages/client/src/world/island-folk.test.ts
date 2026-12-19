@@ -1,27 +1,14 @@
 import { describe, expect, it } from 'vitest';
-import { ANIMALS, CREATURE_ISLANDS, ISLANDS, creatureCamps, groundY, islandHomes, islandLayout, pushOutOfStructures } from '@ahoy/shared';
-import { VILLAGER_MODELS, villagerModel } from './folk';
-import { buildIslandFolk, fishingBoats, undergrowthPlan, UNDERGROWTH_DENSITY } from './island-folk';
-import { WORLD_MODELS, WORLD_MODEL_IDS, worldModelNow } from './model-library';
+import { ANIMALS, ISLANDS, groundY, islandLayout, pushOutOfStructures } from '@ahoy/shared';
+import { buildIslandFolk, undergrowthPlan, UNDERGROWTH_DENSITY } from './island-folk';
+import { WORLD_MODEL_IDS, worldModelNow } from './model-library';
 import { landmarkTrees } from './pack-trees';
 import { WORLD_ANIMALS } from './animals';
 
 describe('world models', () => {
   it('never loads outside a browser: callers keep their built-in shapes', () => {
-    expect(worldModelNow('wolf')).toBeNull();
+    expect(worldModelNow('paladin')).toBeNull();
     expect(buildIslandFolk(ISLANDS[0], 'high')).toBeNull();
-  });
-  it('casts every villager role from the rigged people (bar the old man with the staff, a static model, among villagers, farmers and elders), stably', () => {
-    for (const role of ['villager', 'merchant', 'fisher', 'guard', 'child', 'elder', 'farmer'] as const) {
-      for (const id of ['saltborn_cay.village.v3', 'a', 'b', 'c', 'd', 'e', 'f', 'g']) {
-        const m = villagerModel(id, role);
-        expect(VILLAGER_MODELS).toContain(m);
-        if (m === 'medieval_peasant') expect(['villager', 'farmer', 'elder']).toContain(role);   // static: only where little walking happens
-        else expect(WORLD_MODELS[m]).toHaveProperty('rigged', true);
-        expect(villagerModel(id, role)).toBe(m);
-      }
-    }
-    expect(villagerModel('x', 'fisher')).toBe('harbour_cutthroat');
   });
   it('draws the big game and every creature from a model', () => {
     for (const id of Object.keys(ANIMALS) as (keyof typeof ANIMALS)[]) if (ANIMALS[id].creature) expect(WORLD_ANIMALS[id], id).toBeTruthy();
@@ -38,13 +25,6 @@ describe('island scenery plans', () => {
       expect(undergrowthPlan(def)).toEqual(plan);
     }
   });
-  it('anchors fishing boats in shallow water off every island', () => {
-    for (const def of ISLANDS) {
-      const boats = fishingBoats(def);
-      expect(boats.length, def.id).toBeGreaterThan(0);
-      for (const b of boats) { const depth = -groundY(b.x, b.z); expect(depth).toBeGreaterThan(0.9); expect(depth).toBeLessThan(9); }
-    }
-  });
   it('turns a few big trees of the shared layout into landmarks, clear of the settlements', () => {
     for (const def of ISLANDS) {
       const marks = landmarkTrees(def), lay = islandLayout(def);
@@ -56,13 +36,5 @@ describe('island scenery plans', () => {
       }
       expect(new Set(marks.map(l => l.tree)).size).toBe(marks.length);
     }
-  });
-  it('gives every island its own strangers, and a camp where orcs or goblins live', () => {
-    for (const def of ISLANDS) {
-      const kinds = new Set(islandHomes(def).filter(h => ANIMALS[h.species].creature).map(h => h.species));
-      expect([...kinds].sort(), def.id).toEqual([...(CREATURE_ISLANDS[def.id] ?? [])].sort());
-    }
-    expect(creatureCamps(ISLANDS.find(i => i.id === 'crescent_bay')!).map(c => c.kind)).toEqual(['orc']);
-    expect(creatureCamps(ISLANDS.find(i => i.id === 'saltborn_cay')!).map(c => c.kind)).toEqual(['goblin']);
   });
 });

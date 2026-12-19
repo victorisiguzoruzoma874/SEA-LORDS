@@ -280,7 +280,7 @@ function keepoutsNear(def: IslandDef, x0: number, z0: number, x1: number, z1: nu
     k.segs.push({ ax: a.x, az: a.z, bx: b.x, bz: b.z, hw: p.width / 2 });
   }
   for (const s of lay.settlements) {
-    if (inBox(s.x, s.z, s.radius)) k.plazas.push({ x: s.x, z: s.z, r: s.radius * (s.kind === 'village' ? 0.55 : 0.45) });
+    if (inBox(s.x, s.z, s.radius)) k.plazas.push({ x: s.x, z: s.z, r: s.radius * 0.45 });
     for (const b of s.buildings) { const r = Math.max(b.w, b.d) * 0.62 + 0.3; if (inBox(b.x, b.z, r)) k.circles.push({ x: b.x, z: b.z, r }); }
   }
   for (const p of lay.pois) {

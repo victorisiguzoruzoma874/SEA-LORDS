@@ -75,13 +75,12 @@ describe('species geometry', () => {
       disposeAnimalModel(m);
     }
   });
-  it('gives the families their anatomy: legs with knees, eyes, wings with hands', () => {
+  it('gives the families their anatomy: legs with knees and eyes', () => {
     const n = (sp: Parameters<typeof speciesSpec>[0], a: string) => speciesSpec(sp).parts.filter(p => p.anim === a).length;
     for (const sp of ['wolf'] as const) { expect(n(sp, 'leg')).toBe(4); expect(n(sp, 'shin')).toBe(4); expect(n(sp, 'eyes')).toBe(1); }
-    for (const sp of ['chicken'] as const) { expect(n(sp, 'wing')).toBe(2); expect(n(sp, 'tip')).toBeGreaterThanOrEqual(2); }
   });
   it('feet stand on the ground when at rest (legs reach y = 0)', () => {
-    for (const sp of ['wolf', 'chicken'] as const) {
+    for (const sp of ['wolf'] as const) {
       const m = buildAnimalModel(sp); const box = new THREE.Box3();
       for (const { mesh } of m.parts) { mesh.geometry.computeBoundingBox(); box.union(mesh.geometry.boundingBox!.clone().translate(mesh.position)); }
       expect(Math.abs(box.min.y), sp).toBeLessThan(0.03);
@@ -177,10 +176,10 @@ describe('snake', () => {
 });
 
 describe('layer extras', () => {
-  const village = ISLANDS.find(i => i.id === 'lone_palm')!;
+  const village = ISLANDS.find(i => islandHomes(i).some(h => h.species === 'wolf'))!;
   it('tilts walkers to the ground within the cap and plants them at the shared height', () => {
     const scene = new THREE.Scene(), layer = new AnimalLayer(scene);
-    const home = islandHomes(village).find(h => h.species === 'chicken')!;
+    const home = islandHomes(village).find(h => h.species === 'wolf')!;
     const a = animalAt(home, 0);
     for (let i = 0; i < 40; i++) layer.update({ t: i * 0.05, worldT: i * 0.05, focus: { x: a.x, z: a.z }, self: null, quality: 'high' });
     const group = scene.children.find(c => c.name === 'island-animals')!;
@@ -193,7 +192,7 @@ describe('layer extras', () => {
   });
   it('casts real shadows only for near animals on high, and frees its materials on dispose', () => {
     const scene = new THREE.Scene(), layer = new AnimalLayer(scene);
-    const home = islandHomes(village).find(h => h.species === 'chicken')!, a = animalAt(home, 0);
+    const home = islandHomes(village).find(h => h.species === 'wolf')!, a = animalAt(home, 0);
     const run = (q: 'low' | 'high') => { for (let i = 0; i < 30; i++) layer.update({ t: i * 0.05, worldT: i * 0.05, focus: { x: a.x, z: a.z }, self: null, quality: q }); };
     const casting = () => { let n = 0; scene.traverse(o => { if ((o as THREE.Mesh).isMesh && (o as THREE.Mesh).castShadow && o.parent && o.parent.parent?.parent?.name === 'island-animals') n++; }); return n; };
     run('low'); expect(casting()).toBe(0);

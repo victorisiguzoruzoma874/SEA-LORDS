@@ -1,5 +1,5 @@
 /**
- * Dump the shared world rules to JSON for the Blender generators (make_island.py, make_trees.py, make_buildings.py).
+ * Dump the shared world rules to JSON for the Blender generators (make_island.py, make_trees.py).
  * The heights come straight from groundY(), so the Blender terrain uses the server's own numbers instead of a port
  * of the formula that could drift.
  *
@@ -55,7 +55,7 @@ const islands = ISLANDS.map(def => {
     id: def.id, name: def.name, x: def.x, z: def.z, radius: def.radius, peak: def.peak, seed: def.seed, grids, rocks, gravel: gravelGrid, detail: detailGrid, shore, buildings,
     settlements: lay.settlements.map(s => ({ id: s.id, kind: s.kind, x: r3(s.x - def.x), z: r3(s.z - def.z), radius: s.radius })),
     paths: lay.paths.map(p => ({ width: p.width, points: p.points.map(q => ({ x: r3(q.x - def.x), z: r3(q.z - def.z) })) })),
-    // where each animal is at world time 0 (make_scene.py stands the Blender-made species there)
+    // where each animal is at world time 0
     animals: islandHomes(def).map(h => { const a = animalAt(h, 0); return { id: h.id, species: h.species, x: r3(a.x - def.x), z: r3(a.z - def.z), y: r3(a.y), heading: a.heading }; }),
     trees: lay.trees.map(t => ({ x: r3(t.x - def.x), z: r3(t.z - def.z), y: r3(t.y), kind: t.kind, h: r3(t.h), r: t.r, w: r3(t.w ?? 1),
       // the game's own picks (world/forest.ts): model variant, turn about the trunk

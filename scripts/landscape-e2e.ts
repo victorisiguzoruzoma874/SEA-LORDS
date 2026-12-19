@@ -2,7 +2,7 @@
  * Run: npx tsx scripts/landscape-e2e.ts [outDir] [--islands=id,id] [--quality=low|medium|high] [--times=0.5,0.764] [--w=800 --h=450]
  *
  * Starts a voyage, takes a deck view at each time of day (the islands and the mountain ranges on the horizon), then for every
- * island puts the player ashore inland of the village and WALKS (server movement, the real collision) across the island past
+ * island puts the player ashore inland of the landing and WALKS (server movement, the real collision) across the island past
  * its centre in three legs, with a screenshot and the frame's triangle / draw-call count at the end of each leg. Finally it
  * asks the server where every sea creature is and checks none is over dry ground.
  * Writes <outDir>/<shot>.jpg and results.json. Ports: game 8852, Vite 5452, CDP 9352, control 8862. */
@@ -57,12 +57,10 @@ if (process.argv.includes('--fixture-server')) {
       } else if (u.pathname === '/islands') {
         out = shared.ISLANDS.map(d => {
           const lay = shared.islandLayout(d);
-          return { id: d.id, x: d.x, z: d.z, radius: d.radius, peak: d.peak, village: lay.settlements.find(s => s.kind === 'village'), pois: lay.pois.map(p => ({ kind: p.kind, x: p.x, z: p.z })) };
+          return { id: d.id, x: d.x, z: d.z, radius: d.radius, peak: d.peak, village: lay.settlements[0], pois: lay.pois.map(p => ({ kind: p.kind, x: p.x, z: p.z })) };
         });
       } else if (u.pathname === '/caves') {
         out = shared.allCaves().map(c => ({ id: c.id, x: c.x, z: c.z, yaw: c.yaw, enter: c.enter, outside: c.outside, nodes: c.nodes, edges: c.edges, containers: c.containers.map(k => ({ id: k.id, x: k.x, z: k.z, tier: k.tier, kind: k.kind })), snakes: c.snakes, creatures: c.creatures.map(k => ({ kind: k.kind, x: k.x, z: k.z })) }));
-      } else if (u.pathname === '/npc') {
-        const n = shared.SALTBORN_NPCS.find(n => n.id === u.searchParams.get('id'))!; out = shared.npcPosition(n);
       }
     } catch (e) { out = { error: String(e) }; }
     res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(out));
@@ -217,7 +215,7 @@ async function main() {
     for (const tod of times) { await setTime(tod); await delay(2500); await page.shot(`sea-${tod}`); }
     for (const isl of islands.filter((i: any) => !only.length || only.includes(i.id))) {
       const r: Record<string, unknown> = {};
-      // Ashore on the inland side of the village, then walk across the island toward (and past) its centre.
+      // Ashore on the inland side of the landing, then walk across the island toward (and past) its centre.
       const v = isl.village ?? { x: isl.x, z: isl.z };
       const ang = Math.atan2(v.z - isl.z, v.x - isl.x);
       const sx = isl.x + Math.cos(ang) * isl.radius * 0.62, sz = isl.z + Math.sin(ang) * isl.radius * 0.62;

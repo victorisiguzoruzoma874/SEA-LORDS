@@ -4,7 +4,6 @@
 import { readFileSync, statSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { crewModel } from './characters/model-character';
-import { VILLAGER_MODELS, villagerModel } from './folk';
 import { WORLD_MODELS } from './model-library';
 
 const glb = new URL('../../public/models/world/characters/merchant.glb', import.meta.url);
@@ -17,15 +16,11 @@ describe('the Merchant model', () => {
   it('is registered as a rigged character at the game\'s height', () => {
     expect(WORLD_MODELS.merchant).toMatchObject({ rigged: true, size: 2.1, anchor: 'mixamorigHips' });
   });
-  it('every merchant ashore, at sea and in a quest resolves to it', () => {
-    for (const id of ['m1', 'trader-7', 'harbour-shop', 'x']) expect(villagerModel(id, 'merchant')).toBe('merchant');
-    expect(VILLAGER_MODELS).toContain('merchant');
+  it('every merchant, at sea and ashore, resolves to it', () => {
     for (let look = 0; look < 100; look += 13) {
       expect(crewModel('merchant', 'merchant', look)).toBe('merchant');   // a merchant ship's hand
       expect(crewModel('merchant', 'npc', look)).toBe('merchant');        // a merchant anywhere else
     }
-    // other villagers keep their own models
-    expect(villagerModel('v1', 'guard')).not.toBe('merchant');
   });
   it('carries the base clips and every Locomotion Pack clip; walk and run keep their natural speed', () => {
     const j = gltfJson(glb), names = j.animations.map((a) => a.name);

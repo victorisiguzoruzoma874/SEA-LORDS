@@ -6,7 +6,7 @@ import {
   type DialogueDef, type IslandWorldState, type LandProgress, type NpcDef, type QuestC2S, type QuestDef, type QuestEffect,
   type QuestEvent, type QuestS2C,
 } from '@ahoy/shared';
-import { DEPART, SALTBORN_DIALOGUE, SALTBORN_NPCS, SALTBORN_QUESTS, npcPosition, saltbornLayout, normalizeWeapons, allCaveContainers, type Container } from '@ahoy/shared';
+import { saltbornLayout, normalizeWeapons, allCaveContainers, type Container } from '@ahoy/shared';
 
 export interface QuestCtx {
   progress(pid: string): LandProgress;
@@ -41,10 +41,10 @@ export class QuestService {
   private readonly zones = new Map(saltbornLayout().zones.map(z => [z.id, z]));
 
   constructor(private readonly ctx: QuestCtx, content?: QuestContent) {
-    const c = content ?? { quests: SALTBORN_QUESTS, npcs: SALTBORN_NPCS, dialogues: SALTBORN_DIALOGUE };
+    const c: QuestContent = content ?? { quests: [], npcs: [], dialogues: [] };
     this.defs = indexQuests(c.quests);
     this.live = c.livePositions;
-    const pos = c.positions ?? npcPosition;
+    const pos = c.positions ?? (() => ({ x: 0, z: 0 }));
     for (const n of c.npcs) { this.npcs.set(n.id, n); this.npcPos.set(n.id, pos(n)); }
     for (const d of c.dialogues) this.dialogues.set(d.id, d);
     for (const z of c.zones ?? []) this.zones.set(z.id, z as never);
@@ -83,7 +83,6 @@ export class QuestService {
     for (const pid of Array.isArray(pids) ? pids : [pids]) this.report(pid, { kind: 'clear', target: encounterId });
   }
   /** The player's ship left Saltborn Cay (host calls this on departure); feeds the final `visit` objective. */
-  departed(pid: string): void { this.report(pid, { kind: 'visit', target: DEPART }); }
 
   handle(pid: string, m: QuestC2S): void {
     const reply = (ok: boolean, message: string) => this.ctx.send(pid, { t: 'quest_result', ok, message });

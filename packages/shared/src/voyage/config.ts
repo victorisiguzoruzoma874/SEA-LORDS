@@ -15,7 +15,7 @@ export const VOYAGE = {
     stormcallers: { hp: 360, gold: 140 },  // tunable starting value
   },
   /** Radius (m) around the starter rudder-pin dive object at Sleeper's Isle that stays diveable without the charm,
-   *  so the existing Brannock quest keeps working. tunable starting value */
+   *  so the starter rudder-pin dive keeps working. tunable starting value */
   starterDiveFreeRadiusM: 30,
   /** Storm wall: a disc of storm around Lone Palm that ships cannot cross without the Stormcaller's sail. */
   stormWall: {
@@ -59,19 +59,6 @@ export const VOYAGE = {
   bind: {
     reachM: 4,            // how close to the lighthouse you must stand to set it. tunable starting value
     launchOutM: 100,      // metres of open sea between the island's shore and a bound launch. tunable starting value
-  },
-  /** Shipwright side quest (hull plating). */
-  shipwright: {
-    supplyItem: 'driftwood',   // what the Wright wants delivered (a Saltborn Cay gatherable). tunable starting value
-    supplyQty: 6,              // tunable starting value
-    readyAfterDays: 1,         // "ready by tomorrow": days of the player's voyage clock after the delivery. tunable starting value
-    hullBonusFrac: 0.15,       // permanent +15% max hull on every ship you launch. tunable starting value
-  },
-  /** Tavern rest: skips your own voyage clock forward. */
-  rest: {
-    price: 15,                 // gold per night. tunable starting value
-    days: 1,                   // days skipped per rest. tunable starting value
-    reachM: 3.5,               // how close to the tavern door you must stand. tunable starting value
   },
   /** Reward for reaching the final destination with the assembled chart. tunable starting value */
   finalGold: 250,

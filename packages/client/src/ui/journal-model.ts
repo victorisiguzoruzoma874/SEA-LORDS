@@ -59,7 +59,7 @@ export function trackerLine(v: JournalView): string | null {
 /** Dialogue choices that open a screen nobody has built yet must not dead-end: say so. 'shop' is handled by ui/island-shop.ts. */
 export function opensNotice(opens: readonly string[] | undefined): string | null {
   if (!opens?.length) return null;
-  if (opens.includes('train')) return 'The Blade-Hand talks you through it. Formal training is not open yet.';
+  if (opens.includes('train')) return 'Formal training is not open yet.';
   if (opens.includes('board') && !opens.includes('shop')) return 'No contracts are posted on the board yet.';
   return null;
 }

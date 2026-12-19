@@ -50,17 +50,14 @@ const TAVERN_KIT: Addon[] = ['barrels', 'bench', 'crates', 'firewood', 'waterBut
 const LONG_KIT: Addon[] = ['firewood', 'nets', 'hay', 'tools', 'bench', 'waterButt', 'barrels'];
 
 /** Whether the code gives this building a chimney (and its smoke): some houses, every tavern and longhouse. Same rule as before. */
-export function variantChimney(b: Pick<Building, 'id' | 'kind'>): boolean {
-  if (b.kind !== 'house' && b.kind !== 'tavern' && b.kind !== 'longhouse') return false;
-  return hashStr(b.id) < (b.kind === 'house' ? 0.55 : 1);
-}
+export function variantChimney(_b: Pick<Building, 'id' | 'kind'>): boolean { return false; }
 
 /** The variant of a building. Pure and deterministic in (id, kind, roof, w, d). */
 export function buildingVariant(b: Pick<Building, 'id' | 'kind' | 'roof' | 'w' | 'd'>): BuildingVariant {
   const h = (salt: number) => hashStr(b.id, 100 + salt);
-  const store = b.kind === 'storehouse' || b.kind === 'boat_shed';
-  const tavern = b.kind === 'tavern';
-  const long = b.kind === 'longhouse';
+  const store = b.kind === 'storehouse';
+  const tavern = false as boolean;
+  const long = false as boolean;
   const wall: WallStyle = store ? (h(1) < 0.7 ? 'batten' : 'board')
     : tavern ? 'plaster'
       : long ? (h(1) < 0.6 ? 'plaster' : 'clapboard')

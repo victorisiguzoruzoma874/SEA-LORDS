@@ -19,7 +19,7 @@ export class Minimap {
   private cssSize = 0;
   private dpr = 1;
   /** Settlement markers drawn last frame (canvas px), for the hover tooltip. */
-  private marks: { x: number; y: number; name: string; village: boolean; landing?: boolean; pier?: boolean }[] = [];
+  private marks: { x: number; y: number; name: string; landing?: boolean; pier?: boolean }[] = [];
 
   constructor() {
     this.canvas = h('canvas', 'minimap-canvas', { 'aria-label': 'Minimap' });
@@ -28,7 +28,7 @@ export class Minimap {
       const r = this.canvas.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
       let best = '', bd = 81;
-      for (const m of this.marks) { const d = (m.x - x) ** 2 + (m.y - y) ** 2; if (d < bd) { bd = d; best = m.pier ? m.name : `${m.name} (${m.village ? 'village' : m.landing ? 'landing' : 'hamlet'})`; } }
+      for (const m of this.marks) { const d = (m.x - x) ** 2 + (m.y - y) ** 2; if (d < bd) { bd = d; best = m.pier ? m.name : `${m.name} (landing)`; } }
       if (this.canvas.title !== best) this.canvas.title = best;
     });
     this.el = h('div', 'minimap panel', null, this.canvas,
@@ -95,30 +95,22 @@ export class Minimap {
       trace(1); ctx.fillStyle = '#c9b985'; ctx.fill();
       ctx.strokeStyle = '#6f9a45'; ctx.lineWidth = 1; ctx.stroke();
     }
-    // Settlements: a little house for each village (named when the map is big enough), a dot for each hamlet.
+    // Landings: a small campfire mark on each island, named so every island is labelled.
     this.marks = [];
     for (const isl of ISLANDS) {
       for (const st of islandLayout(isl).settlements) {
-        const x = px(st.x), y = pz(st.z), village = st.kind === 'village';
-        this.marks.push({ x, y, name: st.name, village, landing: st.kind === 'landing' });
-        if (village) {
-          ctx.fillStyle = '#f3e3b8'; ctx.fillRect(x - 2.2, y - 1, 4.4, 3.2);
-          ctx.fillStyle = '#b4503a'; ctx.beginPath(); ctx.moveTo(x - 3, y - 1); ctx.lineTo(x, y - 3.8); ctx.lineTo(x + 3, y - 1); ctx.closePath(); ctx.fill();
-        } else if (st.kind === 'landing') {
-          // A landing (an island without a village): a small campfire mark, named like a village so every island is labelled.
-          ctx.fillStyle = '#e9a24a'; ctx.beginPath(); ctx.moveTo(x - 2.6, y + 2); ctx.lineTo(x, y - 3.2); ctx.lineTo(x + 2.6, y + 2); ctx.closePath(); ctx.fill();
-        } else {
-          ctx.fillStyle = '#e8c88a'; ctx.beginPath(); ctx.arc(x, y, 1.6, 0, Math.PI * 2); ctx.fill();
-        }
+        const x = px(st.x), y = pz(st.z);
+        this.marks.push({ x, y, name: st.name, landing: true });
+        ctx.fillStyle = '#e9a24a'; ctx.beginPath(); ctx.moveTo(x - 2.6, y + 2); ctx.lineTo(x, y - 3.2); ctx.lineTo(x + 2.6, y + 2); ctx.closePath(); ctx.fill();
       }
     }
 
-    // Each island's name (its village: Saltwick, Hushwater, Whisper Steps...) at the centre of the island, small so neighbours never overlap.
+    // Each island's name (its landing) at the centre of the island, small so neighbours never overlap.
     {
       const fs = S >= 190 ? 7.5 : S >= 120 ? 6.5 : 5.5;
       ctx.font = `600 ${fs}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
       for (const isl of ISLANDS) {
-        const sts = islandLayout(isl).settlements, name = (sts.find(st => st.kind === 'village') ?? sts.find(st => st.kind === 'landing'))?.name;   // Hushwater, Whisper Steps and Turtle Cove are landings, not villages
+        const sts = islandLayout(isl).settlements, name = sts[0]?.name;
         if (!name) continue;
         const w = ctx.measureText(name).width / 2 + 2, x = Math.max(w, Math.min(S - w, px(isl.x))), y = pz(isl.z);
         ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(8, 20, 32, 0.85)'; ctx.strokeText(name, x, y);
@@ -127,7 +119,7 @@ export class Minimap {
       ctx.textBaseline = 'alphabetic';
     }
 
-    // Piers: a small anchor at each village pier, ringed in gold when you can moor there or are moored.
+    // Piers: a small anchor at each pier, ringed in gold when you can moor there or are moored.
     for (const isl of ISLANDS) {
       const pier = pierOf(isl);
       if (!pier) continue;
@@ -140,7 +132,7 @@ export class Minimap {
       ctx.moveTo(x - 1.6, y - 1.6); ctx.lineTo(x + 1.6, y - 1.6); // stock
       ctx.moveTo(x - 2.6, y + 1.2); ctx.quadraticCurveTo(x, y + 4.6, x + 2.6, y + 1.2); // flukes
       ctx.stroke();
-      this.marks.push({ x, y, name: `${isl.name} pier`, village: false, pier: true });
+      this.marks.push({ x, y, name: `${isl.name} pier`, pier: true });
     }
 
     const you = snap.you;

@@ -129,35 +129,6 @@ function birdWings(add: Add, w: WingStyle, x: number, y: number, z: number, tag 
   }
 }
 
-function chicken(): Spec {
-  const base = C('chicken'), gold = R('#d8913a'), black = R('#1d2420'), green = R('#2c5a4a'), red = R('#c42a2a');
-  const plume = coat(base, { belly: shade(base, 0.7), bellyAmt: 0.5, mottle: gold, mottleAmt: 0.6, mottleScale: 22, seed: 41, mark: (a, c) => (a.s < 0.28 ? mixRGB(c, black, 0.7 * (1 - a.s / 0.28)) : c) });
-  const parts: PartSpec[] = [];
-  const add: Add = p => parts.push(p) - 1;
-  add({ anim: 'body', pos: [0, 0.26, 0], skin: 'feather', build: c => make(mb => body(mb, [st(0, -0.01, 0.17, 0.02, 0.025), st(0, -0.015, 0.12, 0.075, 0.085), st(0, 0, 0, 0.085, 0.095), st(0, 0.02, -0.1, 0.07, 0.085), st(0, 0.05, -0.18, 0.035, 0.05), st(0, 0.07, -0.22, 0.012, 0.02)], c, plume, { rings: 10 })) });
-  const head = add({ anim: 'head', pos: [0, 0.33, 0.11], skin: 'feather', build: c => make(mb => {
-    const hackle: Shader = a => mixRGB(gold, shade(base, 0.9), a.s * 0.4 + 0.1 * Math.sin(a.p[1] * 160));
-    body(mb, [st(0, -0.015, -0.012, 0.046, 0.046), st(0, 0.05, 0.002, 0.03, 0.03), st(0, 0.105, 0.022, 0.02, 0.022)], c, hackle, { rings: 7, capStart: false });
-    mb.ellipsoid(0, 0.145, 0.04, 0.019, 0.022, 0.03, R('#dcc9a8'), undefined, undefined, 7);
-    body(mb, [st(0, 0.145, 0.062, 0.011, 0.01), st(0, 0.14, 0.085, 0.006, 0.006), st(0, 0.136, 0.1, 0.002, 0.002)], c, a => mixRGB(R('#e8b24a'), R('#a8742a'), a.s), { rings: 4, sides: 5 });
-    for (let i = 0; i < 3; i++) mb.ellipsoid(0, 0.172 + (i === 1 ? 0.012 : 0.0), 0.022 + i * 0.016, 0.004, i === 1 ? 0.02 : 0.015, 0.014, red, undefined, undefined, 5);
-    mb.ellipsoid(0, 0.11, 0.068, 0.005, 0.02, 0.008, red, undefined, undefined, 5);
-    for (const s of [-1, 1]) mb.ellipsoid(s * 0.016, 0.122, 0.044, 0.004, 0.011, 0.008, R('#d4c4b0'), undefined, undefined, 4);
-  }) });
-  add({ anim: 'eyes', pos: [0, 0.33, 0.11], skin: 'eye', attach: { to: head, offset: [0, 0, 0] }, build: eyesPart(0.0195, 0.153, 0.05, 0.0065, R('#c46a1a')) });
-  add({ anim: 'tail', pos: [0, 0.32, -0.17], skin: 'feather', build: c => make(mb => {
-    const nf = c.lod ? 3 : 6;
-    for (let i = 0; i < nf; i++) {
-      const u = i / (nf - 1) - 0.5, dx = u * 0.1;
-      const col = (a: LoftSample): RGB => mixRGB(mixRGB(green, black, 0.35), gold, smoothstep(0.85, 1, a.s) * 0.5);
-      body(mb, [st(0, 0, 0, 0.018, 0.004), st(dx * 0.6, 0.06, -0.035, 0.022, 0.004), st(dx * 1.1, 0.1, -0.1, 0.022, 0.004), st(dx * 1.4, 0.09, -0.17, 0.012, 0.003)], c, col, { rings: 6, sides: 4, up: [Math.cos(u * 1.4), 0, Math.sin(u * 1.4)] });
-    }
-  }) });
-  birdWings(add, { arm: 0.09, hand: 0.1, chord: 0.12, cover: shade(gold, 0.95), second: base, primary: shade(base, 0.7), tip: black, shaftCol: R('#e9d8b8'), nPrim: 7, nSec: 7, thick: 0.012 }, 0.082, 0.32, 0.05);
-  birdLegs(add, { x: 0.04, y: 0.2, z: -0.01, up: 0.09, low: 0.11, r: 0.0085, col: R('#d6aa48'), thigh: plume, toeLen: 0.05, ntoes: 3, hind: 0.4 });
-  return { parts, scale: 1, yawOffset: 0, amp: 0.7, family: 'biped', gait: 'bird', legLen: 0.2, halfLen: 0.15, halfWid: 0.06 };
-}
-
 // ───────── Stand-ins for the big game and the creatures ─────────
 // These species are drawn from their rigged / sculpted world models (WORLD_ANIMALS in animals.ts) in the browser; the plain
 // shapes below are what shows until the model has loaded, and what tests and a failed download see.
@@ -207,10 +178,7 @@ function standInBiped(id: AnimalId, h: number, wide = 0.26): () => Spec {
 }
 
 const BUILDERS: Record<AnimalId, () => Spec> = {
-  chicken,
-  goblin: standInBiped('goblin', 1.4, 0.4), orc_brute: standInBiped('orc_brute', 2.7, 0.36), orc_warchief: standInBiped('orc_warchief', 2.8, 0.36),
-  minotaur: standInBiped('minotaur', 2.9, 0.4), huntress: standInBiped('huntress', 2.4),
-  oathbreaker: standInBiped('oathbreaker', 2.7, 0.32), guardian: standInBiped('guardian', 3.6, 0.3),
+  oathbreaker: standInBiped('oathbreaker', 2.7, 0.32),
   wolf: standInQuad('wolf', { h: 0.75, len: 1.15, wid: 0.32, neck: 0.1, head: 0.3 }),
 };
 

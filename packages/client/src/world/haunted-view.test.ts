@@ -98,9 +98,8 @@ describe('the haunted island elsewhere', () => {
   });
 
   it('the landing is drawn ruined: a fire (no chimney smoke) and geometry, finite', () => {
-    const b = buildIslandBuildings(rock, 'high', null);
+    const b = buildIslandBuildings(rock, 'high');
     expect(b.fires.length).toBe(1);
-    expect(b.modelled).toBe(0);
     const pos = b.solid.getAttribute('position').array as Float32Array;
     expect(pos.length).toBeGreaterThan(0);
     expect(pos.every(Number.isFinite)).toBe(true);

@@ -15,28 +15,26 @@ const mk = (kind: BuildingKind, id: string, w = 6, d = 5, h = 2.8, roof: Buildin
 
 describe('building variants', () => {
   it('are deterministic and ids differ', () => {
-    const a = buildingVariant(mk('house', 'x.house1')), b = buildingVariant(mk('house', 'x.house1'));
+    const a = buildingVariant(mk('storehouse', 'x.store1')), b = buildingVariant(mk('storehouse', 'x.store1'));
     expect(a).toEqual(b);
     const seen = new Set<string>();
-    for (let i = 0; i < 30; i++) { const v = buildingVariant(mk('house', `y.house${i}`)); seen.add(`${v.wall}|${v.shutter}|${v.pitch.toFixed(2)}|${Object.values(v.addons).join(',')}`); }
-    expect(seen.size).toBeGreaterThan(10);
+    for (let i = 0; i < 30; i++) { const v = buildingVariant(mk('storehouse', `y.store${i}`)); seen.add(`${v.wall}|${v.shutter}|${v.pitch.toFixed(2)}|${Object.values(v.addons).join(',')}`); }
+    expect(seen.size).toBeGreaterThan(5);
   });
-  it('keeps the old chimney rule and sane ranges', () => {
+  it('has sane ranges and no chimney on the stand', () => {
     for (let i = 0; i < 40; i++) {
-      const b = mk('house', `z.h${i}`), v = buildingVariant(b);
+      const b = mk('storehouse', `z.s${i}`), v = buildingVariant(b);
       expect(v.chimney).toBe(variantChimney(b));
       expect(Math.abs(v.doorU)).toBeLessThanOrEqual(0.28);
       expect(v.pitch).toBeGreaterThan(0.85); expect(v.pitch).toBeLessThan(1.2);
     }
-    expect(buildingVariant(mk('tavern', 't', 10, 7.5, 3.4, 'tile')).chimney).toBe(true);
     expect(buildingVariant(mk('storehouse', 's', 6, 5, 3, 'plank')).chimney).toBe(false);
   });
 });
 
 describe('detailed buildings', () => {
   const KINDS: [BuildingKind, number, number, number, Building['roof']][] = [
-    ['house', 6, 5, 2.8, 'thatch'], ['house', 6.5, 5, 2.8, 'tile'], ['house', 6, 5, 2.8, 'plank'], ['tavern', 10, 7.5, 3.4, 'tile'], ['longhouse', 15, 7, 3.2, 'thatch'],
-    ['storehouse', 6, 5, 3, 'plank'], ['boat_shed', 7, 5, 2.6, 'plank'], ['hut', 3.6, 3.4, 2.2, 'thatch'], ['well', 2.2, 2.2, 1.1, 'none'], ['market_stall', 3, 2, 2.4, 'none'], ['dock', 3, 18, 1, 'none'],
+    ['storehouse', 6, 5, 3, 'plank'], ['dock', 3, 18, 2.8, 'none'],
   ];
   it.each(KINDS)('%s (%s roof) is finite and stays near its footprint', (kind, w, d, h, roof) => {
     const b = mk(kind, `t.${kind}.${roof}`, w, d, h, roof);
@@ -58,28 +56,26 @@ describe('detailed buildings', () => {
   it('detail levels grow monotonically and level 0 has no windows', () => {
     for (const [kind, w, d, h, roof] of KINDS) {
       const b = mk(kind, `m.${kind}`, w, d, h, roof), t: number[] = [];
-      for (const lv of [0, 1, 2] as const) { const o = newBuildOut(); buildBuilding(b, def, lv, o); t.push(o.solid.triangles + o.windows.triangles); if (lv === 0 && kind === 'house') expect(o.windows.triangles).toBe(0); }
+      for (const lv of [0, 1, 2] as const) { const o = newBuildOut(); buildBuilding(b, def, lv, o); t.push(o.solid.triangles + o.windows.triangles); if (lv === 0) expect(o.windows.triangles).toBe(0); }
       expect(t[1], kind).toBeGreaterThanOrEqual(t[0]); expect(t[2], kind).toBeGreaterThanOrEqual(t[1]);
     }
   });
 
   it('is deterministic', () => {
-    const b = mk('tavern', 'det.tavern', 10, 7.5, 3.4, 'tile');
+    const b = mk('storehouse', 'det.store', 6, 5, 3, 'plank');
     const a = newBuildOut(), c = newBuildOut(); buildBuilding(b, def, 2, a); buildBuilding(b, def, 2, c);
     expect(a.solid.pos).toEqual(c.solid.pos); expect(a.solid.col).toEqual(c.solid.col);
   });
 
-  it('keeps the chimney smoke, lit windows and the ruined variant', () => {
-    let smokes = 0;
-    for (let i = 0; i < 20; i++) { const o = newBuildOut(); buildBuilding(mk('house', `s.h${i}`), def, 2, o); smokes += o.smokes.length; expect(o.windows.triangles).toBeGreaterThan(0); }
-    expect(smokes).toBeGreaterThan(3);
+  it('keeps lit windows and the ruined variant', () => {
+    for (let i = 0; i < 5; i++) { const o = newBuildOut(); buildBuilding(mk('storehouse', `s.h${i}`, 6, 5, 3, 'plank'), def, 2, o); expect(o.windows.triangles).toBeGreaterThan(0); }
     const o = newBuildOut(); o.solid.base(0, 0, 0, 0);
     expect(ruinedBuilding(mk('storehouse', 'r.s', 6, 5, 3, 'plank'), 2, o)).toBe(true);
     expect(o.solid.triangles).toBeGreaterThan(0);
   });
 
   it('island triangle budgets hold on every quality', () => {
-    for (const q of ['low', 'medium', 'high'] as Quality[]) for (const d of ISLANDS) expect(buildIslandBuildings(d, q).triangles).toBeLessThan(90_000);
+    for (const q of ['low', 'medium', 'high'] as Quality[]) for (const d of ISLANDS) expect(buildIslandBuildings(d, q).triangles).toBeLessThan(40_000);
   });
 });
 

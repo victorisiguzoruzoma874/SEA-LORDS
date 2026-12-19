@@ -106,8 +106,7 @@ export interface NpcDef {
   island: string;
   /** Where they stand: bound to the generated layout so nothing is hard-coded. */
   anchor:
-    | { by: 'villager_role'; settlement: 'village' | 'hamlet'; hamlet?: string; role: 'merchant' | 'fisher' | 'guard' | 'child' | 'elder' | 'villager'; index?: number }
-    | { by: 'building'; settlement: 'village' | 'hamlet'; hamlet?: string; building: string }
+    | { by: 'building'; settlement: 'landing'; building: string }
     | { by: 'zone'; zone: ZoneId };
   services: NpcService[];
   /** Interaction range (m). */

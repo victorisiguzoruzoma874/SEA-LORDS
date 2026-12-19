@@ -1,74 +1,22 @@
-// The three themed islands: Saltwick and Palmrest keep a palisaded village, Hushwater gets mountains with a trail and a
-// waterfall that hides a cave, Whisper Steps is a desolate haunted rock, and every island without a village keeps only a landing.
+// The themed islands: Hushwater gets mountains with a trail and a waterfall that hides a cave, Whisper Steps is a desolate
+// haunted rock, and every island keeps only a landing (a pier, a merchant stand and a castaway fire).
 import { describe, expect, it } from 'vitest';
 import {
-  FALLS_MOUTH, FALLS_POOL, ISLANDS, caveAt, caveDepth, caveEntrancePadY, caveFloorY, caveRoofY, cavesOf, validateCaves, groundY, hasVillage, hushwaterPeaks, hushwaterTrail, islandById, islandLayout, landAt,
-  pushOutOfStructures, villageOf, waterfallOf, type Building,
+  FALLS_MOUTH, FALLS_POOL, ISLANDS, caveAt, caveDepth, caveEntrancePadY, caveFloorY, caveRoofY, cavesOf, validateCaves, groundY, hushwaterPeaks, hushwaterTrail, islandById, islandLayout, landAt,
+  pushOutOfStructures, waterfallOf,
 } from './index.js';
 
 const def = (id: string) => islandById(id)!;
-const SHORE_KINDS: Building['kind'][] = ['dock', 'boat_shed', 'lighthouse'];
 
-describe('villages and their palisade', () => {
-  it('only Saltwick and Palmrest have a village, and each has a palisade with a gate on every path out', () => {
-    for (const i of ISLANDS) expect(!!villageOf(i.id)?.fence, i.id).toBe(hasVillage(i.id));
-    expect(ISLANDS.filter(i => hasVillage(i.id)).map(i => villageOf(i.id)!.name).sort()).toEqual(['Palmrest', 'Saltwick']);
-    for (const id of ['saltborn_cay', 'lone_palm']) {
-      const v = villageOf(id)!, f = v.fence!;
-      expect(f.height, id).toBeGreaterThanOrEqual(4);
-      expect(f.runs.length, id).toBeGreaterThan(20);
-      expect(f.gates.length, id).toBeGreaterThanOrEqual(1);
-      // every run stands on dry land, a fixed distance from the village centre (the ring), and no run crosses a gate
-      for (const r of f.runs) {
-        for (const [x, z] of [[r.x1, r.z1], [r.x2, r.z2]] as const) {
-          expect(groundY(x, z), id).toBeGreaterThan(0.9);
-          expect(Math.hypot(x - v.x, z - v.z), id).toBeGreaterThan(f.radius - 0.6);
-          expect(Math.hypot(x - v.x, z - v.z), id).toBeLessThan(f.radius + 0.6);
-        }
-        for (const g of f.gates) expect(Math.hypot((r.x1 + r.x2) / 2 - g.x, (r.z1 + r.z2) / 2 - g.z), id).toBeGreaterThan(g.width / 2 - 0.2);
-      }
-      // the village inside is whole: every house, the tavern, the hall, the stalls and the tower stand within the ring
-      for (const b of v.buildings.filter(b => !SHORE_KINDS.includes(b.kind))) expect(Math.hypot(b.x - v.x, b.z - v.z), `${id} ${b.id}`).toBeLessThan(f.radius - 2);
-      // the settlement's cleared ground reaches the palisade, so nothing is built or planted on it
-      expect(v.radius, id).toBeGreaterThanOrEqual(f.radius);
-    }
-  });
-
-  it('is solid, except at the gates', () => {
-    for (const id of ['saltborn_cay', 'lone_palm']) {
-      const f = villageOf(id)!.fence!;
-      let blocked = 0;
-      for (const r of f.runs.filter((_, k) => k % 7 === 0)) {
-        // stand on the log line itself: the walker is pushed out
-        const mx = (r.x1 + r.x2) / 2, mz = (r.z1 + r.z2) / 2;
-        const p = pushOutOfStructures(mx, mz, 0.5);
-        if (p.blocked) blocked++;
-      }
-      expect(blocked, id).toBeGreaterThan(3);
-      for (const g of f.gates) {
-        // through the gate: from inside to outside along the path direction is clear of the palisade
-        const sin = Math.sin(g.yaw), cos = Math.cos(g.yaw);
-        for (const d of [-3, -1, 0, 1, 3]) {
-          const x = g.x + sin * d, z = g.z + cos * d;
-          if (groundY(x, z) < 1) continue;
-          const lat = pushOutOfStructures(x, z, 0.5);
-          // a gate is wide enough for a walker (it may still brush a house or tree, never the palisade): moved less than 1 m at most
-          expect(Math.hypot(lat.x - x, lat.z - z), `${id} gate`).toBeLessThan(2.6);
-        }
-      }
-    }
-  });
-});
-
-describe('islands without a village', () => {
-  it('keep a landing: pier, merchant shed and a castaway fire, nothing more', () => {
-    for (const i of ISLANDS.filter(i => !hasVillage(i.id))) {
+describe('every island', () => {
+  it('keeps a landing: pier, merchant stand and a castaway fire, nothing more', () => {
+    for (const i of ISLANDS) {
       const l = islandLayout(i);
       expect(l.settlements, i.id).toHaveLength(1);
       const v = l.settlements[0]!;
       expect(v.kind).toBe('landing');
       expect(v.buildings.map(b => b.kind).sort()).toEqual(['campfire', 'dock', 'storehouse']);
-      expect(v.villagers.map(x => x.role)).toEqual(['merchant']);
+      expect(v.merchant).toBeDefined();
       expect(landAt(v.x, v.z)?.id, i.id).toBe(i.id);
       expect(pushOutOfStructures(v.x, v.z, 0.5).blocked, `${i.id} fire is in the open`).toBe(false);
     }

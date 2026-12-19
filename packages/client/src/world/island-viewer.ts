@@ -5,7 +5,7 @@
 // models=0 turns the Blender island / tree / building models off, to compare with the code-built island.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { ISLANDS, animalAt, composeAtmosphere, groundY, islandHomes, islandLayout, villageOf } from '@ahoy/shared';
+import { ISLANDS, animalAt, composeAtmosphere, groundY, islandHomes, islandLayout, landingOf } from '@ahoy/shared';
 import type { Quality } from '../state/store';
 import { IslandLayer } from './islands';
 import { setEnvModelsEnabled } from './env-models';
@@ -56,7 +56,7 @@ export function createIslandViewer(): void {
 
   const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 0.5, 6000);
   const controls = new OrbitControls(camera, renderer.domElement);
-  const village = villageOf(def.id);
+  const village = landingOf(def.id);
   const vx = village?.x ?? def.x, vz = village?.z ?? def.z;
   const R = def.radius;
   const at = (x: number, z: number, up: number) => new THREE.Vector3(x, Math.max(0, groundY(x, z)) + up, z);
@@ -115,10 +115,10 @@ export function createIslandViewer(): void {
     const ri = renderer.info.render;
     info.textContent = `${def.name} · ${quality} · view ${view} · time ${time} · storm ${storm}\n`
       + `island: ${v?.model ? 'Blender model' : 'code-built'}   trees: ${v?.forest.usesModels ? 'tree models' : 'code-built'}   `
-      + `buildings: ${v?.settle.stats.modelled ?? 0}/${v?.settle.stats.buildings ?? 0} from models\n`
+      + `buildings: ${v?.settle.stats.buildings ?? 0}\n`
       + `triangles ${ri.triangles.toLocaleString()} · draw calls ${ri.calls} · ${fps.toFixed(0)} fps`;
     (window as unknown as { __islandViewer: unknown }).__islandViewer = {
-      ready: frames > 20, island: !!v?.model, trees: !!v?.forest.usesModels, modelled: v?.settle.stats.modelled ?? 0, buildings: v?.settle.stats.buildings ?? 0,
+      ready: frames > 20, island: !!v?.model, trees: !!v?.forest.usesModels, buildings: v?.settle.stats.buildings ?? 0,
       triangles: ri.triangles, calls: ri.calls, fps,
     };
     requestAnimationFrame(tick);

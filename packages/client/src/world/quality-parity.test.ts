@@ -1,10 +1,10 @@
 // Fairness guard: graphics quality may change HOW the world is drawn, never WHAT is in it. Players complained that
-// high-quality clients were shown more of the game (villagers, animals, trees, sea life, weather, crew, labels) than
+// high-quality clients were shown more of the game (animals, trees, sea life, weather, crew, labels) than
 // low-quality ones. Every content budget must be identical across levels; only rendering knobs may differ.
 import { describe, expect, it } from 'vitest';
 import type { Quality } from '../state/store';
 import { QUALITY_PRESETS } from './quality';
-import { VILLAGER_CAP, DETAIL } from './settlements';
+import { DETAIL } from './settlements';
 import { FOREST_KEEP } from './forest';
 import { ANIMAL_CAP } from './animals';
 import { SHALLOWS_CAP } from './underwater';
@@ -19,7 +19,7 @@ const same = <T>(table: Record<Quality, T>) => { for (const q of LEVELS) expect(
 
 describe('graphics quality never changes what is in the world', () => {
   it('islands: villagers, settlement props, trees, terrain shape, lights, fireflies, mist, rain', () => {
-    same(VILLAGER_CAP); same(DETAIL); same(FOREST_KEEP); same(TERRAIN_STEP); same(LIGHT_BUDGET); same(FIREFLY_CAP);
+    same(DETAIL); same(FOREST_KEEP); same(TERRAIN_STEP); same(LIGHT_BUDGET); same(FIREFLY_CAP);
     for (const q of LEVELS) {
       expect(splashCount(1, q)).toBe(splashCount(1, 'high'));
       for (const id of ['sleepers_isle', 'lone_palm']) expect(mistSprites({ id }, q)).toBe(mistSprites({ id }, 'high'));

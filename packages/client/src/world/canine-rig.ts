@@ -1,5 +1,5 @@
 // The German Shepherd and the wolf, played like the tiger: skinned models that carry the Siberian tiger's five clips (idle, walk, trot,
-// gallop, roar), retargeted offline onto their skeletons (scripts/build-canine-clips.mjs for dog.glb, scripts/build-wolf.mjs for wolf.glb).
+// gallop, roar), retargeted offline onto their skeletons (scripts/build-wolf.mjs for wolf.glb).
 // The rig picks a clip from the ground speed with a little hysteresis, times it so the paws do not slide (the clip's natural speed, measured
 // offline, scaled by the clip's time scale), and cross-fades between them: the same method as TigerRig in tigers.ts. A turn on the spot,
 // a slope and a lean come from the body pose. Pure three.js; no DOM.
@@ -10,7 +10,7 @@ export type CanineClip = 'idle' | 'walk' | 'trot' | 'gallop' | 'roar' | 'sit' | 
 export type CanineGait = 'idle' | 'walk' | 'trot' | 'gallop';
 /** The five clips every model carries (the tiger's, retargeted) ... */
 export const CANINE_CLIPS: readonly CanineClip[] = ['idle', 'walk', 'trot', 'gallop', 'roar'];
-/** ... and the two the German Shepherd alone has (authored, scripts/lib/dog-sit.mjs): sitting down (played back to front to stand up) and sitting scratching its flank. */
+/** ... and the two the German Shepherd alone has (authored): sitting down (played back to front to stand up) and sitting scratching its flank. */
 export const CANINE_SIT_CLIPS: readonly CanineClip[] = ['sit', 'scratch'];
 /** ... and the four only the Timber Wolf (the boss wolf, wolf-timber.glb) has: its guard stance (a loop) and three one-shots played over the gait: a bite, a pounce and a flinch. */
 export const CANINE_COMBAT_CLIPS: readonly CanineClip[] = ['combat', 'bite', 'jump', 'recoil'];
@@ -26,7 +26,7 @@ export interface CanineSpec {
   /** Ground speed (m/s) at which each clip's planted paws do not slide (timeScale 1), measured offline from the baked clips. */
   natural: { walk: number; trot: number; gallop: number };
 }
-/** dog.glb: 0.2 m per unit, faces +X, body centre x = -0.305. Natural speeds measured on the retargeted clips (walk .65-.70, trot ~1.5, gallop 2.5 x trot). */
+/** A dog-sized test body: 0.2 m per unit, faces +X, body centre x = -0.305. Natural speeds measured on the retargeted clips (walk .65-.70, trot ~1.5, gallop 2.5 x trot). */
 export const DOG_CLIP_SPEC: CanineSpec = { scale: 0.2, yaw: -Math.PI / 2, centre: [-0.305, 0], natural: { walk: 0.68, trot: 1.5, gallop: 3.8 } };
 /** wolf.glb: metres, faces +Z, the paws centre sits a little behind the origin. */
 export const WOLF_CLIP_SPEC: CanineSpec = { scale: 1, yaw: 0, centre: [0, -0.06], natural: { walk: 0.87, trot: 1.7, gallop: 4.3 } };

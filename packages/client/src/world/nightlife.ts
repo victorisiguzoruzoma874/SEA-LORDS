@@ -1,5 +1,5 @@
-// Island night life: when the light fades (daylight < 0.4) the villages light up. Lamp posts along the dirt paths and on the
-// pier, a bonfire in the plaza, glowing tavern windows, and fireflies drifting through the forest at dusk and after dark
+// Island night life: when the light fades (daylight < 0.4) the landings light up. Lamp posts along the dirt paths and on the
+// pier, a bonfire at the landing, and fireflies drifting through the forest at dusk and after dark
 // (not in rain or a gale). Almost everything is emissive sprites and meshes; only a handful of REAL point lights exist
 // (LIGHT_BUDGET per quality), created once in a pool and moved to the lamps nearest the camera, so the number of lights in
 // the scene (and with it every material's shader) never changes while playing.
@@ -10,7 +10,7 @@ import { FIREFLY_CAP, LIGHT_BUDGET, lampLevel, fireflyLevel } from './islandlife
 import { glowTexture } from './settlements';
 import { hashStr } from './mesher';
 
-export interface LampSpot { x: number; y: number; z: number; kind: 'post' | 'pier' | 'bonfire' | 'tavern' }
+export interface LampSpot { x: number; y: number; z: number; kind: 'post' | 'pier' | 'bonfire' }
 
 /** The most lamp posts one island gets. */
 const MAX_POSTS = 26;
@@ -60,15 +60,9 @@ export function lampSpots(def: IslandDef): LampSpot[] {
       out.push({ x: dock.x + fx * along + rx * side * (dock.w / 2 - 0.15), y: dock.y + 0.4, z: dock.z + fz * along + rz * side * (dock.w / 2 - 0.15), kind: 'pier' });
     }
   }
-  // The plaza bonfire, off the well.
+  // The landing bonfire, a few steps from the campfire.
   const bf = pushOutOfStructures(village.x + 4.2, village.z - 1.6, 0.9);
   out.push({ x: bf.x, y: groundY(bf.x, bf.z), z: bf.z, kind: 'bonfire' });
-  // Tavern windows.
-  const tavern = village.buildings.find(b => b.kind === 'tavern');
-  if (tavern) {
-    const fx = Math.sin(tavern.yaw), fz = Math.cos(tavern.yaw), rx = Math.cos(tavern.yaw), rz = -Math.sin(tavern.yaw);
-    for (const side of [-0.3, 0.3]) out.push({ x: tavern.x + fx * (tavern.d / 2 + 0.25) + rx * side * tavern.w, y: Math.max(tavern.y, 0.4) + 1.7, z: tavern.z + fz * (tavern.d / 2 + 0.25) + rz * side * tavern.w, kind: 'tavern' });
-  }
   return out;
 }
 
@@ -186,12 +180,6 @@ export class NightLife {
       for (const o of [pm, hm]) { o.frustumCulled = false; o.userData.skipAutoShadow = true; this.group.add(o); }
       this.owned.push(postGeo, postMat, headGeo, { dispose: () => { pm.dispose(); hm.dispose(); } });
     }
-    // Tavern window glow.
-    for (const s of this.spots.filter(x => x.kind === 'tavern')) {
-      const g = new THREE.Sprite(this.glowMat);
-      g.position.set(s.x - def.x, s.y, s.z - def.z); g.scale.setScalar(3.6); g.visible = false; g.userData.skipAutoShadow = true;
-      this.glows.push(g); this.group.add(g);
-    }
     // Bonfire: crossed logs, two flames, a big warm glow.
     this.bonfire = this.spots.find(s => s.kind === 'bonfire')!;
     const logGeo = new THREE.CylinderGeometry(0.1, 0.1, 1.3, 5).rotateZ(Math.PI / 2);
@@ -241,7 +229,7 @@ export class NightLife {
 
   /** Lamp spots with their glow strength, in world coordinates, for the shared light pool. */
   lightSpots(): PooledSpot[] {
-    return this.spots.filter(s => s.kind === 'bonfire' || s.kind === 'tavern' || s.kind === 'post').map(s => ({ x: s.x, y: s.y, z: s.z, strength: s.kind === 'bonfire' ? 1.6 : s.kind === 'tavern' ? 0.9 : 0.6 }));
+    return this.spots.filter(s => s.kind === 'bonfire' || s.kind === 'post').map(s => ({ x: s.x, y: s.y, z: s.z, strength: s.kind === 'bonfire' ? 1.6 : 0.6 }));
   }
 
   get stats(): NightStats { return { posts: this.spots.filter(s => s.kind === 'post' || s.kind === 'pier').length, sprites: this.glows.length + this.fire.length + 1, fireflies: this.flies ? (this.flies.geometry.attributes.aBase.count) : 0, spots: this.spots.length }; }

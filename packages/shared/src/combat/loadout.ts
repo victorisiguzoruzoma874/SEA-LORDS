@@ -6,8 +6,6 @@
 import { FOUND_WEAPONS, WEAPON_FAMILIES, isFoundWeapon, weaponId, type LandProgress, type WeaponFamily, type WeaponId, type WeaponSlotFamily, type WeaponTier } from '../mod/contract.js';
 import { MERCHANTS, unlockMet, weaponFamilyOf, weaponTierOf, type BuyerCtx } from '../islands-mod/merchants.js';
 import { islandById } from '../islands.js';
-import { SALTBORN_QUESTS } from '../saltborn/quests.js';
-import { SALTBORN_NPCS } from '../saltborn/npcs.js';
 import { WEAPONS } from './weapons.js';
 
 /** Equipment slot order and labels (one slot per weapon family the game supports). */
@@ -113,13 +111,6 @@ export function weaponSources(family: WeaponFamily, p: LandProgress, ctx: { leve
     if (!line) continue;
     const ok = unlockMet(line.unlock, buyer);
     out.push({ kind: 'merchant', label: m.name, where: islandById(m.islandId)?.name ?? m.islandId, price: line.price, available: ok, ...(ok ? {} : { note: line.unlock?.level ? `Needs level ${line.unlock.level}` : 'Not yet unlocked' }) });
-  }
-  for (const q of SALTBORN_QUESTS) {
-    if (!q.rewards?.items?.some(i => i.item === id)) continue;
-    const st = p.quests[q.id];
-    if (st === 'claimed') continue;
-    const giver = q.giver ? SALTBORN_NPCS.find(n => n.id === q.giver) : undefined;
-    out.push({ kind: 'mission', label: q.name, where: `${islandById(q.island ?? '')?.name ?? q.island ?? ''}${giver ? ' · ' + giver.name : ''}`, available: true, ...(st === 'active' || st === 'completed' ? { note: st === 'completed' ? 'Ready to claim' : 'In progress' } : {}) });
   }
   return out;
 }

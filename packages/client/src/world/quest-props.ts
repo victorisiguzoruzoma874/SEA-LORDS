@@ -1,46 +1,24 @@
-// 3D for Goal 3 on Saltborn Cay: named NPC figures at their fixed posts, the broken hull and searchable containers in
-// Smuggler's Cove, gatherables, and two visible world changes: the Net Landing stage (broken -> repaired on
-// flag_net_landing_dock_repaired) and the scavenger camp in the cove (gone once flag_saltborn_cove_cleared is set).
-// Budget: everything repeated is an InstancedMesh (3 draw calls for all containers/gatherables); the hull and stage are a
-// handful of boxes sharing two materials; figures are one skinned draw call each (6 NPCs). The whole group is built
+// 3D for Saltborn Cay: the broken hull and searchable containers in Smuggler's Cove, gatherables, and the scavenger camp
+// in the cove (gone once flag_saltborn_cove_cleared is set).
+// Budget: everything repeated is an InstancedMesh (2 draw calls for all containers/gatherables); the hull is a
+// handful of boxes sharing two materials. The whole group is built
 // lazily when the camera first nears the cay and hidden when far, so open sea pays nothing.
 import * as THREE from 'three';
-import { npcPlaceAt, FLAG, ISLANDS, SALTBORN, SALTBORN_NPCS, VOYAGE_NPCS, VOYAGE_NPC_STYLE, groundY, voyageNpcPosition, npcLook, npcPosition, saltbornLayout, type Container } from '@ahoy/shared';
+import { FLAG, ISLANDS, SALTBORN, groundY, saltbornLayout, type Container } from '@ahoy/shared';
 import type { Quality } from '../state/store';
-import type { Character } from './characters';
-import { createCrewCharacter } from './characters/model-character';
-import type { WorldModelId } from './model-library';
-import { hashStr } from './mesher';
-import { npcNowMs } from './npc-clock';
-import type { Pose } from './characters';
-import { archetypeForQuestNpc } from './characters/archetypes';
 import type { QuestWorld } from './quest-world';
 
 const SHOW_DIST = 260;     // m from the cay centre (focus) before anything is built/shown
-const NPC_DIST = 110;      // figures animate only when the focus is this close to them
 const def = ISLANDS.find(i => i.id === SALTBORN)!;
-
-/** The rigged incoming character playing each voyage NPC (same casting as the harbor pier folk in harbors.ts). */
-const VOYAGE_MODEL: Record<string, WorldModelId> = { 'tavern-guide': 'sellsword', 'fisher-deckhand': 'harbour_cutthroat', 'harbor-quartermaster': 'mercenary_captain', 'shipwright-repair-master': 'dwarf_runesmith' };
-const TOWN_FOLK: readonly WorldModelId[] = ['sellsword', 'bounty_hunter', 'harbour_cutthroat', 'crimson_pirate', 'dwarf_runesmith'];
-/** Model for a Saltborn quest NPC: merchants and trainers keep a fitting look, everyone else is cast by id. */
-function questNpcModel(n: (typeof SALTBORN_NPCS)[number]): WorldModelId {
-  if (n.services.includes('merchant')) return 'merchant';
-  if (n.services.includes('training')) return 'crimson_warlord';
-  return TOWN_FOLK[Math.floor(hashStr(n.id, 3) * TOWN_FOLK.length)];
-}
 
 const mat = (c: number, rough = 0.9) => new THREE.MeshStandardMaterial({ color: c, roughness: rough, flatShading: true });
 
 export class QuestPropsLayer {
   readonly group = new THREE.Group();
   private built = false;
-  private npcs: { n: (typeof SALTBORN_NPCS)[number]; ch: Character; x: number; z: number; doing: string }[] = [];
   private containers!: THREE.InstancedMesh;
   private containerData: Container[] = [];
   private gather!: THREE.InstancedMesh;
-  private stageBroken = new THREE.Group();
-  private stageFixed = new THREE.Group();
   private camp = new THREE.Group();
   private lastSig = '';
   private owned: { dispose(): void }[] = [];
@@ -52,8 +30,6 @@ export class QuestPropsLayer {
   }
 
   get isBuilt(): boolean { return this.built; }
-  /** True when the repaired model is the one shown (tests). */
-  get stageRepaired(): boolean { return this.stageFixed.visible; }
   get campVisible(): boolean { return this.camp.visible; }
 
   update(dt: number, t: number, focus: { x: number; z: number }, quality: Quality): void {
@@ -63,21 +39,9 @@ export class QuestPropsLayer {
     this.group.visible = near && this.built;
     if (!this.group.visible) return;
     this.syncWorld();
-    for (const o of this.npcs) {
-      if (Math.hypot(focus.x - o.x, focus.z - o.z) < NPC_DIST) {
-        // Their day: they walk between post, errands, tavern and home by the server's clock (shared/npc-walk.ts).
-        const w = npcPlaceAt(o.n, npcNowMs());
-        o.x = w.x; o.z = w.z;
-        o.ch.root.position.set(w.x, groundY(w.x, w.z), w.z);
-        o.ch.root.rotation.y = w.yaw;
-        const pose: Pose = w.moving ? 'walk' : w.doing;
-        if (pose !== o.doing) { o.doing = pose; o.ch.setPose(pose); }
-        o.ch.update(dt, t);
-      }
-    }
   }
 
-  private build(quality: Quality): void {
+  private build(_quality: Quality): void {
     this.built = true;
     const L = saltbornLayout();
     const wood = mat(0x7a5a38), dark = mat(0x3d2c1c), rope = mat(0xb09a6a), sail = mat(0xd8caa0);
@@ -87,32 +51,6 @@ export class QuestPropsLayer {
       const me = new THREE.Mesh(g, m); me.position.set(x, y, z); me.rotation.set(rx, ry, rz); me.castShadow = true; me.userData.skipAutoShadow = false;
       return me;
     };
-
-    // ── NPC figures (dedicated, fixed posts; face the village centre) ──
-    for (const n of SALTBORN_NPCS) {
-      if (n.services.length === 1 && n.services[0] === 'board') continue;       // the contract board is a prop, below
-      const p = npcPosition(n);
-      const ch = createCrewCharacter({ look: npcLook(n.id, n.services.includes('merchant') ? 'merchant' : 'npc_sailor'), role: n.services.includes('merchant') ? 'merchant' : 'npc_sailor', owner: n.services.includes('merchant') ? 'merchant' : 'npc', quality, archetype: archetypeForQuestNpc(n), npcId: n.id }, questNpcModel(n));
-      ch.root.position.set(p.x, groundY(p.x, p.z), p.z);
-      ch.root.rotation.y = Math.atan2(L.village.x - p.x, L.village.z - p.z);
-      ch.setPose(n.services.includes('merchant') ? 'trade' : n.services.includes('training') ? 'attack' : 'idle');
-      this.group.add(ch.root);
-      this.npcs.push({ n, ch, x: p.x, z: p.z, doing: '' });
-      this.owned.push(ch);
-    }
-    // Voyage-loop NPCs (Tavern Guide, Old Marrow, Quartermaster Vess) reuse the existing cast reference models.
-    for (const n of VOYAGE_NPCS) {
-      const p = voyageNpcPosition(n.id), style = VOYAGE_NPC_STYLE[n.id]!;
-      const ch = createCrewCharacter({ look: 0, role: 'npc_sailor', owner: 'npc', quality, referenceId: style.model }, VOYAGE_MODEL[style.model]);
-      ch.root.position.set(p.x, groundY(p.x, p.z), p.z);
-      ch.root.rotation.y = Math.atan2(L.village.x - p.x, L.village.z - p.z);
-      ch.setPose(style.pose);
-      this.group.add(ch.root);
-      this.npcs.push({ n, ch, x: p.x, z: p.z, doing: '' });
-      this.owned.push(ch);
-    }
-    const board = SALTBORN_NPCS.find(n => n.services.includes('board'));
-    if (board) { const p = npcPosition(board); const b = box(1.4, 1.2, 0.12, wood, p.x, groundY(p.x, p.z) + 1, p.z); this.group.add(b); }
 
     // ── Containers: one InstancedMesh (crate-ish box; kind sets size/colour) ──
     this.containerData = L.containers;
@@ -146,16 +84,6 @@ export class QuestPropsLayer {
     hull.add(box(2.2, 0.35, 2.0, dark, 0.1, 0.4, 4.6, 0.4, 0, -0.35));   // stern timbers
     this.group.add(hull);
 
-    // ── Net Landing stage: broken vs repaired ──
-    const st = L.structures.find(s => s.id === 'struct_net_landing_dock')!;
-    const sy = groundY(st.x, st.z);
-    const place = (g: THREE.Group) => { g.position.set(st.x, sy, st.z); g.rotation.y = Math.atan2(L.netLanding.x - st.x, L.netLanding.z - st.z); this.group.add(g); };
-    this.stageBroken.add(box(3.2, 0.14, 0.8, wood, -0.8, 0.5, 0, 0, 0, 0.35), box(2.4, 0.14, 0.8, wood, 1.2, 0.2, 0.2, 0.2, 0, -0.25),
-      box(0.18, 1.0, 0.18, dark, -2.2, 0.5, -0.6), box(0.18, 0.6, 0.18, dark, 2.2, 0.3, 0.7, 0, 0.5));
-    for (let i = 0; i < 6; i++) this.stageFixed.add(box(0.7, 0.12, 2.2, wood, -2.1 + i * 0.84, 0.55, 0));
-    this.stageFixed.add(box(0.2, 1.1, 0.2, dark, -2.4, 0.55, -1.0), box(0.2, 1.1, 0.2, dark, 2.4, 0.55, -1.0), box(0.2, 1.1, 0.2, dark, -2.4, 0.55, 1.0), box(0.2, 1.1, 0.2, dark, 2.4, 0.55, 1.0), box(4.8, 0.06, 0.06, rope, 0, 1.05, -1.0));
-    place(this.stageBroken); place(this.stageFixed);
-
     // ── Scavenger camp in the cove (removed once the cove is cleared) ──
     const cz = L.zones.find(z => z.id === 'saltborn_cove')!;
     const e = L.encounters.find(x => x.id === 'enc_cove_scavengers')!;
@@ -173,12 +101,11 @@ export class QuestPropsLayer {
   private syncWorld(force = false): void {
     const w = this.getWorld();
     if (!w) return;
-    const repaired = w.worldChanged(FLAG.dockRepaired), cleared = w.worldChanged(FLAG.coveCleared);
+    const cleared = w.worldChanged(FLAG.coveCleared);
     const opened = this.containerData.map(c => w.progress.claimedRewards.includes(`container:${c.id}`));
-    const sig = `${repaired}|${cleared}|${opened.map(o => (o ? 1 : 0)).join('')}|${w.progress.flags.includes(FLAG.weaponsFound)}`;
+    const sig = `${cleared}|${opened.map(o => (o ? 1 : 0)).join('')}|${w.progress.flags.includes(FLAG.weaponsFound)}`;
     if (!force && sig === this.lastSig) return;
     this.lastSig = sig;
-    this.stageFixed.visible = repaired; this.stageBroken.visible = !repaired;
     this.camp.visible = !cleared;
     const m = new THREE.Matrix4(), c = new THREE.Color();
     const size: Record<Container['kind'], [number, number, number, number]> = {
@@ -200,6 +127,6 @@ export class QuestPropsLayer {
   dispose(): void {
     this.group.removeFromParent();
     for (const o of this.owned) o.dispose();
-    this.owned = []; this.npcs = []; this.built = false;
+    this.owned = []; this.built = false;
   }
 }

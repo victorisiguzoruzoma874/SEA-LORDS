@@ -23,7 +23,7 @@ describe('dive UI helpers', () => {
   });
 });
 
-import { ANIMALS, ANIMAL_IDS, animalsNear, spottableAnimals, villageOf } from '@ahoy/shared';
+import { ANIMALS, ANIMAL_IDS, ISLANDS, animalsNear, islandHomes, spottableAnimals } from '@ahoy/shared';
 import { ANIMAL_HABITAT, newAnimals, parseAnimals } from './dive';
 import { objectiveLabel } from './campaign';
 
@@ -32,16 +32,16 @@ describe('island animal log helpers', () => {
     expect(parseAnimals(null)).toEqual([]);
     expect(parseAnimals('{}')).toEqual([]);
     expect(parseAnimals('nope')).toEqual([]);
-    expect(parseAnimals('["chicken","dragon","wolf","turtle","goat"]')).toEqual(['chicken', 'wolf']);
+    expect(parseAnimals('["oathbreaker","dragon","wolf","turtle","goat"]')).toEqual(['wolf', 'oathbreaker']);
   });
   it('finds only the animals that are new, once, in a stable order', () => {
-    expect(newAnimals(new Set(['chicken'] as const), ['chicken', 'wolf', 'wolf', 'goblin'])).toEqual(['wolf', 'goblin'].sort((a, b) => ANIMAL_IDS.indexOf(a as never) - ANIMAL_IDS.indexOf(b as never)));
+    expect(newAnimals(new Set(['oathbreaker'] as const), ['oathbreaker', 'wolf', 'wolf'])).toEqual(['wolf']);
     expect(newAnimals(new Set(ANIMAL_IDS), ANIMAL_IDS)).toEqual([]);
   });
   it('round-trips through storage text: what is discovered is what is read back', () => {
     const known = new Set<string>();
-    const v = villageOf('lone_palm')!;
-    const a = animalsNear(v.x, v.z, 0, 70).find(x => x.state !== 'fly')!;
+    const wolf = ISLANDS.flatMap(i => islandHomes(i)).find(h => h.species === 'wolf')!;
+    const a = animalsNear(wolf.x, wolf.z, 0, 70).find(x => x.state !== 'fly')!;
     const seen = spottableAnimals(a.x, a.z, 0);
     expect(seen).toContain(a.species);
     for (const id of newAnimals(new Set(), seen)) known.add(id);
@@ -51,7 +51,7 @@ describe('island animal log helpers', () => {
   });
   it('has a place hint for every habitat any animal lives in', () => {
     for (const id of ANIMAL_IDS) expect(ANIMAL_HABITAT[ANIMALS[id].habitat], id).toBeTruthy();
-    expect(Object.keys(ANIMAL_HABITAT).sort()).toEqual(['forest', 'village', 'wilds']);
+    expect(Object.keys(ANIMAL_HABITAT).sort()).toEqual(['forest', 'wilds']);
   });
 });
 

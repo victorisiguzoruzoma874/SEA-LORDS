@@ -11,7 +11,6 @@ describe('equipment panel model', () => {
     expect(c.slice(0, 2).map((x) => [x.family, x.state, x.badge])).toEqual([['dagger', 'empty', 'Empty'], ['cutlass', 'empty', 'Empty']]);
     expect(c.slice(2).every((x) => x.state === 'locked' && x.badge === 'Locked')).toBe(true); expect(c.length).toBe(2 + FOUND_WEAPONS.length);
     for (const x of c.filter((y) => y.family !== 'sword')) { expect(x.equip).toBeNull(); expect(x.weapon).toBeNull(); expect(x.sources.length).toBeGreaterThan(0); expect(x.title).toBe('Nothing equipped'); }
-    expect(c[0].sources.some((s) => s.startsWith('Mission:'))).toBe(true);
     expect(c[0].sources.some((s) => s.startsWith('Buy from Net Landing Trader'))).toBe(true);
   });
   it('distinguishes equipped, owned (equippable) and empty; equipping the live selection wins over a stale save', () => {

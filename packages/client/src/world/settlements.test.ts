@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ISLANDS, groundY, hasVillage, islandLayout, villageOf, type Building, type BuildingKind } from '@ahoy/shared';
+import { ISLANDS, groundY, islandLayout, landingOf, type Building, type BuildingKind } from '@ahoy/shared';
 import {
-  DETAIL, VILLAGER_CAP, VillagerCrowd, buildBuilding, buildIslandBuildings, buildPaths, buildSettlementView, currentDaylight, floorY,
-  footprintCorners, glowTexture, newBuildOut, padDepth, villagerPose,
+  DETAIL, MerchantStand, buildBuilding, buildIslandBuildings, buildPaths, buildSettlementView, currentDaylight, floorY,
+  footprintCorners, glowTexture, newBuildOut, padDepth, standPose,
 } from './settlements';
 import type { Quality } from '../state/store';
 
 const QUALITIES: Quality[] = ['low', 'medium', 'high'];
-const KINDS: BuildingKind[] = ['house', 'longhouse', 'tavern', 'storehouse', 'market_stall', 'watchtower', 'lighthouse', 'dock', 'boat_shed', 'well', 'hut', 'tent', 'fishing_rack', 'campfire'];
+const KINDS: BuildingKind[] = ['storehouse', 'dock', 'campfire'];
 
 describe('footprints and foundations', () => {
   it('footprintCorners is the oriented w × d rectangle around the building', () => {
@@ -36,7 +36,7 @@ describe('footprints and foundations', () => {
 });
 
 describe('building meshes', () => {
-  const fake = (kind: BuildingKind): Building => ({ id: `t.${kind}`, kind, x: ISLANDS[0].x + 30, z: ISLANDS[0].z + 5, y: 3, yaw: 0.4, w: kind === 'longhouse' ? 15 : 6, d: kind === 'dock' ? 18 : 5, h: kind === 'lighthouse' ? 15 : kind === 'watchtower' ? 9 : 2.8, roof: 'thatch' });
+  const fake = (kind: BuildingKind): Building => ({ id: `t.${kind}`, kind, x: ISLANDS[0].x + 30, z: ISLANDS[0].z + 5, y: 3, yaw: 0.4, w: 6, d: kind === 'dock' ? 18 : 5, h: 2.8, roof: 'thatch' });
 
   it.each(KINDS)('%s builds finite geometry at every detail level, richer at higher detail', (kind) => {
     const tris: number[] = [];
@@ -51,22 +51,19 @@ describe('building meshes', () => {
     expect(tris[2]).toBeGreaterThanOrEqual(tris[1]);
   });
 
-  it('houses get windows and chimney smoke only above low detail; lighthouses carry a beacon; campfires a fire', () => {
+  it('the merchant stand gets windows only above low detail; campfires a fire and smoke', () => {
     const low = newBuildOut(), med = newBuildOut();
-    const h = { ...fake('house'), id: 'a.house0' };
+    const h = { ...fake('storehouse'), id: 'a.store0' };
     buildBuilding(h, ISLANDS[0], 0, low); buildBuilding(h, ISLANDS[0], 1, med);
     expect(low.windows.triangles).toBe(0);
     expect(med.windows.triangles).toBeGreaterThan(0);
-    const l = newBuildOut(); buildBuilding(fake('lighthouse'), ISLANDS[0], 1, l);
-    expect(l.beacons).toHaveLength(1);
-    expect(l.beacons[0].y).toBeGreaterThan(10);
     const c = newBuildOut(); buildBuilding(fake('campfire'), ISLANDS[0], 1, c);
     expect(c.fires).toHaveLength(1);
     expect(c.smokes).toHaveLength(1);
   });
 
   it('a building stays within its footprint (plus eaves, porch, props and pad)', () => {
-    for (const kind of ['house', 'storehouse', 'hut', 'well', 'watchtower'] as BuildingKind[]) {
+    for (const kind of ['storehouse'] as BuildingKind[]) {
       const b = { ...fake(kind), yaw: 0 };
       const o = newBuildOut(); buildBuilding(b, ISLANDS[0], 2, o);
       const g = o.solid.toGeometry();
@@ -86,12 +83,11 @@ describe('island buildings', () => {
     res.forEach(r => expect(r.buildings).toBe(counts));
     expect(res[0].triangles).toBeLessThanOrEqual(res[1].triangles);
     expect(res[1].triangles).toBeLessThanOrEqual(res[2].triangles);
-    expect(res[2].triangles).toBeLessThan(90_000);
-    expect(res[0].triangles).toBeGreaterThan(hasVillage(def.id) ? 1500 : 150);   // a landing is a pier, a shed and a fire
+    expect(res[2].triangles).toBeLessThan(40_000);
+    expect(res[0].triangles).toBeGreaterThan(150);   // a landing is a pier, a shed and a fire
     for (const r of res) {
       const pos = r.solid.getAttribute('position');
       for (let i = 0; i < pos.count; i += 13) { expect(Number.isFinite(pos.getX(i) + pos.getY(i) + pos.getZ(i))).toBe(true); expect(Math.hypot(pos.getX(i), pos.getZ(i))).toBeLessThan(def.radius * 1.5); }
-      expect(r.beacons).toHaveLength(hasVillage(def.id) ? 1 : 0);   // the lighthouse is the village's
       const fires = islandLayout(def).settlements.flatMap(s => s.buildings).filter(b => b.kind === 'campfire').length;
       expect(r.fires).toHaveLength(fires);
     }
@@ -106,21 +102,7 @@ describe('island buildings', () => {
   });
 });
 
-describe('effects and villagers', () => {
-  it('the lighthouse beams are two cones, narrow at the lamp and wide away from it, pointing opposite ways', () => {
-    const v = buildSettlementView(ISLANDS[0], 'medium');
-    const beams = v.group.children.filter((c): c is THREE.Mesh => c instanceof THREE.Mesh && c.geometry.type === 'CylinderGeometry');
-    expect(beams).toHaveLength(2);
-    const zs = beams.map(b => { const bb = new THREE.Box3().setFromObject(b); return (bb.min.z + bb.max.z) / 2 - b.position.z; });
-    expect(Math.sign(zs[0])).toBe(-Math.sign(zs[1]));
-    for (const b of beams) {
-      const pos = b.geometry.getAttribute('position');
-      let nearR = Infinity, farR = 0;
-      for (let i = 0; i < pos.count; i++) { const r = Math.hypot(pos.getX(i), pos.getY(i)), a = Math.abs(pos.getZ(i)); if (a < 1) nearR = Math.min(nearR, r); if (a > 140) farR = Math.max(farR, r); }
-      expect(farR).toBeGreaterThan(nearR * 5);
-    }
-    v.dispose();
-  });
+describe('effects and the merchant', () => {
   it('the glow texture needs no canvas and falls off from the centre', () => {
     const t = glowTexture();
     const d = t.image.data as Uint8Array;
@@ -131,17 +113,10 @@ describe('effects and villagers', () => {
   it('reads daylight from the atmosphere, defaulting to day', () => {
     expect(currentDaylight()).toBe(1);
   });
-  it('villager poses are deterministic and by role', () => {
-    expect(villagerPose('a.v1', 'villager')).toBe(villagerPose('a.v1', 'villager'));
-    expect(villagerPose('x', 'merchant')).toBe('trade');
-    expect(villagerPose('x', 'elder')).toBe('wave');
-    expect(villagerPose('x', 'fisher')).toBe('haul');
-    expect(VillagerCrowd.heightOf('child')).toBeLessThan(VillagerCrowd.heightOf('villager'));
-  });
-  it('shows the same villagers on every quality (fairness)', () => {
-    expect(VILLAGER_CAP.high).toBeGreaterThan(0);
-    expect(VILLAGER_CAP.low).toBe(VILLAGER_CAP.high);
-    expect(VILLAGER_CAP.medium).toBe(VILLAGER_CAP.high);
+  it('the merchant trades while the stand is open and idles otherwise', () => {
+    expect(standPose(true)).toBe('trade');
+    expect(standPose(false)).toBe('idle');
+    expect(MerchantStand.height).toBeGreaterThan(1.5);
   });
   it('builds the same settlement props on every quality (fairness)', () => {
     const def = ISLANDS[0];
@@ -154,17 +129,16 @@ describe('effects and villagers', () => {
     const def = ISLANDS[0];
     for (const q of QUALITIES) {
       const v = buildSettlementView(def, q);
-      expect(v.stats.buildings).toBeGreaterThan(15);
-      expect(v.stats.beacons).toBe(1);
-      expect(v.stats.fires).toBeGreaterThanOrEqual(3);
+      expect(v.stats.buildings).toBe(3);   // the stand, the pier and the campfire
+      expect(v.stats.fires).toBe(1);
       v.group.position.set(def.x, 0, def.z);
       const far = new THREE.Vector3(5000, 0, 5000);
       v.update(1, 0.016, far, 1);
       v.update(2, 0.016, far, 0.1); // night, far away: nothing to do
-      expect(v.crowd.active).toBe(0);
+      expect(v.stand.active).toBe(0);
       if (q === 'low') {
-        const vv = villageOf(def.id)!;
-        v.update(3, 0.016, new THREE.Vector3(vv.x, 0, vv.z), 0.1); // night, in the village: effects animate
+        const vv = landingOf(def.id)!;
+        v.update(3, 0.016, new THREE.Vector3(vv.x, 0, vv.z), 0.1); // night, at the landing: effects animate
       }
       v.dispose();
     }

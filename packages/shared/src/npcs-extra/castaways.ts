@@ -10,7 +10,7 @@ import { VOYAGE_QUEST } from '../voyage/ids.js';
 export const CASTAWAY = { hushwater: 'npc_castaway_hushwater', whisper: 'npc_castaway_whisper', cove: 'npc_castaway_cove' } as const;
 
 const NPC = (id: string, island: string, name: string, look: string, dialogue: string): NpcDef =>
-  ({ id, name, title: 'Castaway', island, services: ['dialogue', 'rumors'], range: 3.4, look, anchor: { by: 'building', settlement: 'village', building: 'campfire' }, dialogue });
+  ({ id, name, title: 'Castaway', island, services: ['dialogue', 'rumors'], range: 3.4, look, anchor: { by: 'building', settlement: 'landing', building: 'campfire' }, dialogue });
 
 export const CASTAWAY_NPCS: NpcDef[] = [
   NPC(CASTAWAY.hushwater, 'sleepers_isle', 'Marlow Dray', 'salt-stiff coat, a shipwright\'s rope belt, tired eyes', 'dlg_castaway_hushwater'),

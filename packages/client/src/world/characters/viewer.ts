@@ -136,7 +136,7 @@ export function createCastViewer() {
     panel.querySelector('#cast-location')!.textContent=spec?.location??'1 player captain · 4 faction characters · 5 NPCs';
     const ref=panel.querySelector<HTMLImageElement>('#cast-reference')!,link=panel.querySelector<HTMLAnchorElement>('#cast-reference-link')!;
     ref.hidden=!spec;link.hidden=!spec;updateDownload();
-    if(spec){ref.src=`/character-references/${spec.id}.png`;ref.alt=`${spec.name}: original hero, front, side and back reference`;link.href=ref.src;}
+    if(spec){ref.onerror=()=>{ref.style.display="none"};ref.src=`/character-references/${spec.id}.png`;ref.alt=`${spec.name}: original hero, front, side and back reference`;link.href=ref.src;}
     view(spec?'hero':'front');
   }
   select.onchange=choose;

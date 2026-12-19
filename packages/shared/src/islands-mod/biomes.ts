@@ -35,7 +35,7 @@ export interface IslandBiome {
 }
 
 export const BIOMES: readonly IslandBiome[] = [
-  { islandId: 'saltborn_cay', biome: 'saltborn_shore', tier: 1, identity: 'Sand, scrub and the Net Landing; the safe starter.',
+  { islandId: 'saltborn_cay', biome: 'saltborn_shore', tier: 1, identity: 'Sand, scrub and the landing; the safe starter.',
     zones: [{ id: 'saltborn_shallows', name: 'Shallows and Reefs', loot: 'zone.reef_shallows', enemies: [{ archetype: 'beast', max: 4 }] },
       { id: 'saltborn_salt_cave', name: 'The Salt Cave', loot: 'zone.reef_shallows', enemies: [] }],
     hazards: [], activities: ['fishing', 'foraging', 'dock repair'] },

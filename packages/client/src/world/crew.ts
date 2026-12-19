@@ -24,7 +24,7 @@ import { NpcLoco } from './characters/npc-loco';
 import { npcNowMs } from './npc-clock';
 import { atmosphereAt, crewDuty } from '@ahoy/shared';
 import { createCharacter, type Character, type CombatProp, type Pose } from './characters';
-import { createCrewCharacter, createPaladinCharacter, createPirateCharacter, preloadPaladin, preloadPirate } from './characters/model-character';
+import { createSailorCharacter, createPaladinCharacter, createPirateCharacter, preloadPaladin, preloadPirate } from './characters/model-character';
 import { referenceFor, useReferenceCast, type ReferenceId } from './characters/reference-cast';
 import { referenceForNpc } from './characters/archetypes';
 import { bodyCached, warmReferenceBodies } from './characters/body';
@@ -151,7 +151,7 @@ export function shipCrewSpecs(s: ShipPublic, myPlayerId: string | null, ownAboar
     if (s.isNpc) spec.foe = true;   // every hand of an NPC ship is a hostile; the NPC sailors of a player's ship are not
     // v4 (absent from older servers → behaves as before).
     if (c.isNpc) spec.npc = true;
-    if (c.isNpc && myShip && !s.isNpc) spec.pirate = true;
+    if (c.isNpc && !s.isNpc) spec.pirate = true;   // every NPC sailor of a player's ship is a Void Pirate
     else if (c.spot !== undefined) spec.spot = c.spot;
     else if (c.pos) spec.floating = true;
     return spec;
@@ -648,7 +648,7 @@ export class DeckCrew {
     }
     f.releaseChar();
     const made = { look: f.spec.look, role: f.spec.role, owner: f.spec.owner, quality, referenceId, own, mocapCombat: !!f.spec.weapon };
-    f.char = f.spec.foe ? createPaladinCharacter(made) : f.spec.pirate ? createPirateCharacter(made) : createCrewCharacter(made);
+    f.char = f.spec.foe ? createPaladinCharacter(made) : f.spec.pirate ? createPirateCharacter(made) : createSailorCharacter(made);
     if (f.spec.weapon) { f.char.setWeapon(f.spec.weapon); f.char.setCarry(f.spec.weapon); f.char.setDrawn(true); }
     f.charKey = key;
     f.holder.add(f.char.root);

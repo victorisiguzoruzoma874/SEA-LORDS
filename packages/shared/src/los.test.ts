@@ -13,7 +13,6 @@ describe('fast blocked test equals pushOutOfStructures', () => {
       for (const t of lay.trees.slice(0, 400)) pts.push([t.x + (rnd() - 0.5) * 3, t.z + (rnd() - 0.5) * 3]);
       for (const k of lay.rocks.slice(0, 400)) pts.push([k.x + (rnd() - 0.5) * (k.r * 2.5 + 2), k.z + (rnd() - 0.5) * (k.r * 2.5 + 2)]);
       for (const s of lay.settlements) for (const b of s.buildings) for (let j = 0; j < 12; j++) pts.push([b.x + (rnd() - 0.5) * (b.w + 4), b.z + (rnd() - 0.5) * (b.d + 4)]);
-      for (const s of lay.settlements) for (const f of s.fence?.runs ?? []) for (let j = 0; j < 8; j++) { const t = rnd(); pts.push([f.x1 + (f.x2 - f.x1) * t + (rnd() - 0.5), f.z1 + (f.z2 - f.z1) * t + (rnd() - 0.5)]); }
       for (const poi of lay.pois) for (let j = 0; j < 30; j++) pts.push([poi.x + (rnd() - 0.5) * poi.radius * 2, poi.z + (rnd() - 0.5) * poi.radius * 2]);
       for (const [x, z] of pts) for (const r of [0.05, 0.45, 1.2, 3]) {
         const a = pushOutOfStructures(x, z, r).blocked, b = blockedAt(x, z, r);

@@ -82,7 +82,7 @@ export function loadUndergrowth(): Promise<UndergrowthModel[] | null> {
 export interface LandmarkTree { tree: Tree; model: WorldModelId; /** Metres tall. */ height: number }
 
 const LANDMARKS: readonly { model: WorldModelId; height: number }[] = [
-  { model: 'banyan', height: 21 }, { model: 'old_tree', height: 14 }, { model: 'pines', height: 22 }, { model: 'tree_house', height: 24 },
+  { model: 'banyan', height: 21 }, { model: 'old_tree', height: 14 }, { model: 'pines', height: 22 },
 ];
 
 const cache = new Map<string, LandmarkTree[]>();
@@ -104,7 +104,7 @@ export function landmarkTrees(def: IslandDef): LandmarkTree[] {
     // Every island gets a banyan and an old tree; the larger ones the pine grove and the tree house too.
     const want = def.radius >= 220 ? LANDMARKS : LANDMARKS.slice(0, 2 + (def.seed % 2));
     for (const lm of want) {
-      const t = pool.find(c => clear(c, lm.model === 'tree_house' ? 30 : 14));
+      const t = pool.find(c => clear(c, 14));
       if (t) out.push({ tree: t, model: lm.model, height: lm.height });
     }
   }
