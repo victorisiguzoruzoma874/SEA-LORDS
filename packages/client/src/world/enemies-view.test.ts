@@ -5,11 +5,13 @@ import { EnemyViews, poseForState, setEnemyGroundOverride, CAPTAIN_ENTRANCE_SEC 
 
 const view = (id: string, o: Partial<EnemyView> = {}): EnemyView => ({ id, archetype: 'raider', x: 3, z: 4, heading: 0, hp: 60, maxHp: 60, state: 'idle', ...o });
 
+/** The enemy figures in the group (it also holds the always-built blood and dust particle groups). */
+const figs = (v: EnemyViews) => v.group.children.filter((c) => c.name !== 'blood-fx' && c.name !== 'hushwater-dust');
 describe('EnemyViews', () => {
   it('creates, moves and removes figures to match snapshots', () => {
     const v = new EnemyViews('low', (x) => x * 0.1);
     v.sync([view('a'), view('b', { archetype: 'brute', x: -2 })]);
-    expect(v.count()).toBe(2); expect(v.group.children).toHaveLength(2);
+    expect(v.count()).toBe(2); expect(figs(v)).toHaveLength(2);
     expect(v.position('a')!.y).toBeGreaterThan(2); // head above terrain at x=3
     v.sync([view('a', { x: 5 })]); expect(v.count()).toBe(1); expect(v.has('b')).toBe(false);
     for (let i = 0; i < 60; i++) v.update(0.016, i * 0.016);
@@ -24,7 +26,7 @@ describe('EnemyViews', () => {
   it('a telegraph plays the enemy attack clip, a kill drops it and holds', () => {
     const v = new EnemyViews('low'); v.sync([view('a')]); v.update(0.016, 0);
     v.onEvent({ t: 'combat_telegraph', enemyId: 'a', attackId: 'slash', kind: 'melee', windupSec: 0.45, reach: 1.8, halfArc: 0.6 });
-    expect(v.group.children).toHaveLength(1);
+    expect(figs(v)).toHaveLength(1);
     v.onEvent({ t: 'combat_enemy_died', enemyId: 'a', archetype: 'raider', lootTable: 'enemy.wreck_raider', x: 3, z: 4, killerId: 'p' });
     for (let i = 0; i < 100; i++) v.update(0.016, i * 0.016);
     v.sync([view('a', { state: 'dead', hp: 0 })]); for (let i = 0; i < 100; i++) v.update(0.016, 2 + i * 0.016);
@@ -52,7 +54,7 @@ describe('EnemyViews hit feedback', () => {
   it('a successful hit sprays blood away from the attacker and steps the enemy back, then it returns to the server position', () => {
     const v = new EnemyViews('high'); v.attackerPos = () => ({ x: 3, z: 0 });   // attacker is at -z... of the enemy at (3, 4): straight below
     v.sync([view('a')]); settle(v, 0.5);
-    const e = v.group.children[0] as THREE.Object3D; const z0 = e.position.z;
+    const e = figs(v)[0] as THREE.Object3D; const z0 = e.position.z;
     v.onEvent(hit('a'));
     expect(live(v)).toBe(true);
     let maxPush = 0; for (let i = 0; i < 30; i++) { v.update(1 / 60, 1); maxPush = Math.max(maxPush, e.position.z - z0); }
@@ -64,7 +66,7 @@ describe('EnemyViews hit feedback', () => {
   it('heavy enemies rock a third as far', () => {
     const peak = (arch: 'raider' | 'silverback') => {
       const v = new EnemyViews('low'); v.attackerPos = () => ({ x: 3, z: 0 }); v.sync([view('a', { archetype: arch })]); settle(v, 0.6);
-      const e = v.group.children[0]; const z0 = e.position.z; v.onEvent(hit('a'));
+      const e = figs(v)[0]; const z0 = e.position.z; v.onEvent(hit('a'));
       let m = 0; for (let i = 0; i < 20; i++) { v.update(1 / 60, 2); m = Math.max(m, e.position.z - z0); } v.dispose(); return m;
     };
     const small = peak('silverback'), big = peak('raider');
@@ -78,7 +80,7 @@ describe('EnemyViews hit feedback', () => {
   });
   it('the flash really tints a humanoid (a per-figure material clone with white emissive) and restores the shared material', () => {
     const v = new EnemyViews('low'); v.sync([view('a')]); v.update(0.016, 0);
-    const meshes: THREE.Mesh[] = []; (v.group.children[0] as THREE.Object3D).traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
+    const meshes: THREE.Mesh[] = []; (figs(v)[0] as THREE.Object3D).traverse((o) => { if ((o as THREE.Mesh).isMesh) meshes.push(o as THREE.Mesh); });
     const orig = meshes.map((m) => m.material);
     v.onEvent(hit('a')); v.update(0.016, 0.1);
     const flashed = meshes.filter((m, i) => m.material !== orig[i]);
