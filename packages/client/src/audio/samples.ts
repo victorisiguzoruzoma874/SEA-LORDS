@@ -4,13 +4,15 @@ const NAMES = [
   'swing1', 'swing2', 'swing3', 'unsheathe', 'magic', 'spell', 'metal1', 'metal2', 'metal3', 'ring', 'wood', 'armor', 'chain', 'coin1', 'coin2', 'coin3',
   'bite1', 'bite2', 'bite3', 'growl1', 'growl2', 'growl3', 'growl4', 'roar1', 'roar2', 'roar3', 'roar4', 'wail1', 'wail2', 'wail3', 'ghost1',
   'squelch1', 'squelch2', 'step', 'ui1', 'ui2', 'ui3',
-  'swim', 'splash', 'cannonhit', 'boom', 'death', 'step2', 'stepgrass', 'steprock', 'stepwood', 'jump', 'land', 'dive', 'hurt', 'climb',
+  'splash', 'cannonhit', 'boom', 'death', 'step2', 'stepgrass', 'steprock', 'stepwood', 'jump', 'land', 'dive', 'hurt', 'climb', 'swimloop', 'treadloop',
 ] as const;
 export type SampleName = (typeof NAMES)[number];
 
 export interface SampleBank {
   /** Plays one of `names` (picked at random) through `dest` at `gain` and playback `rate`, starting `delay` s from now. False if none has loaded yet. */
   play(names: readonly SampleName[], dest: AudioNode, gain: number, rate?: number, delay?: number): boolean;
+  /** A seamless loop of one clip, started silent: drive its gain with the returned node. Null until the clip has loaded. */
+  loop(name: SampleName, dest: AudioNode): { gain: GainNode; source: AudioBufferSourceNode } | null;
 }
 
 export function createSampleBank(ctx: AudioContext, onEnd?: (source: AudioBufferSourceNode) => void): SampleBank {
@@ -28,6 +30,12 @@ export function createSampleBank(ctx: AudioContext, onEnd?: (source: AudioBuffer
       source.connect(g).connect(dest); source.start(ctx.currentTime + delay);
       source.onended = () => { source.disconnect(); g.disconnect(); onEnd?.(source); };
       return true;
+    },
+    loop(name, dest) {
+      const buf = buffers.get(name); if (!buf) return null;
+      const source = ctx.createBufferSource(), gain = ctx.createGain();
+      source.buffer = buf; source.loop = true; gain.gain.value = 0; source.connect(gain).connect(dest); source.start();
+      return { gain, source };
     },
   };
 }

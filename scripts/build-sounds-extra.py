@@ -15,10 +15,10 @@ PICK = {  # out name -> (file, max seconds)
  'death': (f'{top}/snd_death1.wav', 2.4),
  'step2': (f'{top}/snd_footsteps1.wav', 0.5), 'stepgrass': (f'{mv}/03_Step_grass_03.wav', 0.5), 'steprock': (f'{mv}/08_Step_rock_02.wav', 0.5),
  'stepwood': (f'{mv}/12_Step_wood_03.wav', 0.5),
- 'jump': (f'{mv}/30_Jump_03.wav', 0.8), 'land': (f'{mv}/45_Landing_01.wav', 0.7), 'dive': (f'{mv}/52_Dive_02.wav', 1.2),
+ 'jump': (f'{mv}/30_Jump_03.wav', 0.8), 'land': (f'{mv}/45_Landing_01.wav', 0.7),
  'hurt': (f'{mv}/61_Hit_03.wav', 0.8), 'climb': (f'{mv}/42_Cling_climb_03.wav', 0.9),
 }
-# NOTE: swim.ogg is the user's swim.wav converted straight to Ogg (no trim or normalising); it is not built here.
+# NOTE: dive.ogg, swimloop.ogg and treadloop.ogg are cut by hand from the user's dive / swim mp3s (looped with a crossfade); they are not built here.
 total = 0
 for name, (f, cap) in PICK.items():
     raw = subprocess.run([FF, '-v', 'error', '-i', f, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True).stdout

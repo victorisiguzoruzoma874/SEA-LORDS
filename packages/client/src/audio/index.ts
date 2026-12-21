@@ -66,21 +66,29 @@ export function createAudio(store: Store): void {
       case 'extracted': if (own && allowed('coin', 0.2)) { clip(['coin2'], 0.8); chime([523.25, 659.25, 783.99, 1046.5]); } break;
       case 'level_up': if (event.playerId === store.playerId && allowed('level', 0.5)) { clip(['ui3'], 0.7); chime([392, 523.25, 659.25, 783.99], 0.16); } break;
       case 'out_of_ammo': if (own && allowed('empty', 0.2)) { tone(180, 90, 0.06, 0.08, 'square'); burst(2200, 0.04, 0.045); } break;
-      case 'jumped': if (allowed('swimmer', 0.15)) { if (!clip(['dive', 'splash'], 0.6 * level)) burst(1300, 0.4, 0.22 * level, 'bandpass'); } break;
+      case 'jumped': if (allowed('swimmer', 0.15)) { if (!clip(['dive'], 0.7 * level)) burst(1300, 0.4, 0.22 * level, 'bandpass'); } break;
       case 'swimmer_hit': if (allowed('swimmer', 0.15)) { if (!clip(['hurt'], 0.7 * level)) burst(1300, 0.4, 0.22 * level, 'bandpass'); } break;
       case 'swimmer_died': if (allowed('swimmer', 0.15)) { if (!clip(['death'], 0.8 * level)) burst(1300, 0.4, 0.22 * level, 'bandpass'); } break;
       case 'returned_aboard': if (event.playerId === store.playerId && allowed('return', 0.2) && !clip(['climb'], 0.6)) burst(700, 0.2, 0.1); break;
     }
   }
-  /** Swim strokes: the swim sound (swim.wav) every ~1.2 s while your swimmer is in the water, swimming or treading. */
-  let swimAt = -100, swimPos: { x: number; z: number; t: number } | null = null;
-  function swimSound() {
+  /** Water loops: the swim clip while your swimmer moves through the water, the treading clip while it floats in place; silent otherwise. Fades in and out. */
+  type Loop = { gain: GainNode; source: AudioBufferSourceNode };
+  let swimLoop: Loop | null = null, treadLoop: Loop | null = null, swimPos: { x: number; z: number; t: number } | null = null, swimming = false;
+  function waterSound() {
+    if (!ctx || !bank) return;
+    swimLoop ??= bank.loop('swimloop', master); treadLoop ??= bank.loop('treadloop', master);
     const sw = store.mode === 'sea' ? store.snapshot?.you?.swimmer : null;
-    if (!ctx || !sw || sw.ashore || !(sw.hp > 0) || sw.phase !== 'swimming') { swimPos = null; return; }
-    const now = ctx.currentTime, prev = swimPos; swimPos = { x: sw.x, z: sw.z, t: now };
-    if (!prev || now - prev.t < 0.05) { if (!prev) swimPos = { x: sw.x, z: sw.z, t: now }; return; }
-    if (now - swimAt < 1.2 || !allowed('swim', 0.5)) return;   // moving or treading water in place: the same swim sound
-    swimAt = now; clip(['swim'], 0.8, 0.95);
+    const inWater = !!sw && !sw.ashore && sw.hp > 0 && sw.phase === 'swimming';
+    let moving = swimming;
+    if (inWater) {
+      const now = ctx.currentTime, prev = swimPos; swimPos = { x: sw!.x, z: sw!.z, t: now };
+      if (prev && now - prev.t >= 0.05) { const speed = Math.hypot(sw!.x - prev.x, sw!.z - prev.z) / (now - prev.t); moving = swimming ? speed > 0.35 : speed > 0.7; }
+    } else { swimPos = null; moving = false; }
+    swimming = moving;
+    const audible = !store.settings.muted && !document.hidden;
+    swimLoop?.gain.gain.setTargetAtTime(inWater && moving && audible ? 0.7 : 0, ctx.currentTime, 0.25);
+    treadLoop?.gain.gain.setTargetAtTime(inWater && !moving && audible ? 0.7 : 0, ctx.currentTime, 0.3);
   }
   function update() {
     // voyage_end clears the snapshot before the departing ship's final event arrives.
@@ -91,7 +99,7 @@ export function createAudio(store: Store): void {
     master.gain.setTargetAtTime(store.settings.muted || document.hidden ? 0 : volume * 0.65, ctx.currentTime, 0.04);
     if (voyageChanged && store.lastVoyage?.outcome === 'extracted' && allowed('coin', 0.2)) { clip(['coin2'], 0.8); chime([523.25, 659.25, 783.99, 1046.5]); }
     if (voyageChanged && store.lastVoyage?.outcome === 'sunk' && allowed('sink', 0.5)) { tone(110, 24, 2.5, 0.23, 'sawtooth'); burst(450, 1.7, 0.25); }
-    swimSound();
+    waterSound();
     const atSea = store.mode === 'sea' && store.status === 'connected';
     const ship = store.snapshot?.ships.find(s => s.id === store.snapshot?.you?.shipId);
     const speed = atSea ? Math.min(1, Math.abs(ship?.speed ?? 0) / 16) : 0;
