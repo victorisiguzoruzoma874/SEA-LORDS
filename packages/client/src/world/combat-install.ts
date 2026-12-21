@@ -85,8 +85,8 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   slash.onGroundStrike = (_x, _y, _z, heavy) => { sfx.thud(heavy ? 1 : 0.6, 1); const fx = client.fx; if ((heavy ? 0.36 : 0.22) >= fx.shake) fx.shakeFreq = SHAKE_FREQ.heavy; fx.shake = Math.max(fx.shake, heavy ? 0.36 : 0.22); };
   // Footfalls come from the walk clip's own touch-down frames (AxeCaptain.onFootfall), so they land with the feet. They sound only while the figure really
   // walks in its own frame: on a ship that is the deck (its position inside the ship), so the ship sailing under a standing sailor makes no steps.
-  let stepAt: { x: number; z: number } | null = null, walkedAt = -1, clock = 0;
-  const footfall = (run: boolean) => { if (clock - walkedAt < 0.2) sfx.step(run ? 1 : 0.7); };
+  let stepAt: { x: number; z: number } | null = null, walkedAt = -1, clock = 0, airborne = false;
+  const footfall = (run: boolean) => { if (clock - walkedAt < 0.2) sfx.step(run ? 1 : 0.7, stance() === 'deck' ? 'wood' : 'grass'); };
   const timers = new Set<ReturnType<typeof setTimeout>>();
   client.onAttackClip = (ch, w, combo, clip) => {
     slash.start(ch, w, combo, clip, ch instanceof AxeCaptain ? 'axe' : undefined);
@@ -159,7 +159,10 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
         const x = l.root.position.x, z = l.root.position.z;
         if (stepAt && dt > 0) { const d = Math.hypot(x - stepAt.x, z - stepAt.z); if (d / dt > 0.3 && d < Math.max(0.5, dt * 14)) walkedAt = clock; }
         stepAt = { x, z };
-      } else stepAt = null;
+        // Jump and landing sounds on an island: the figure leaves / returns to the ground under it.
+        const gy = o.groundY?.(x, z), up = gy !== undefined && stance() === 'island' && l.root.position.y - gy > 0.18;
+        if (up !== airborne) { airborne = up; if (up) sfx.jump(); else sfx.land(); }
+      } else { stepAt = null; airborne = false; }
     },
     dispose() {
       for (const off of offs) off();

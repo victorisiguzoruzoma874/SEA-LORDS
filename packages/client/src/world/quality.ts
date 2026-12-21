@@ -46,13 +46,14 @@ export const QUALITY_PRESETS: Record<Quality, QualityPreset> = {
  */
 export const TOUCH_PIXEL_RATIO: Record<Exclude<DeviceClass, 'desktop'>, Record<Quality, number>> = {
   phone: { low: 1.25, medium: 1.5, high: 2 },
-  tablet: { low: 1.25, medium: 1.75, high: 2 },
+  tablet: { low: 1.0, medium: 1.25, high: 1.25 },
 };
 
 /** The preset for a level on a device class (desktop: QUALITY_PRESETS unchanged). */
 export function presetFor(q: Quality, device: DeviceClass): QualityPreset {
   const base = QUALITY_PRESETS[q];
-  return device === 'desktop' ? base : { ...base, pixelRatio: TOUCH_PIXEL_RATIO[device][q] };
+  // Touch GPUs: a smaller sun-shadow map as well (the shadow pass re-draws every caster; 1024 still reads well at tablet sizes).
+  return device === 'desktop' ? base : { ...base, pixelRatio: TOUCH_PIXEL_RATIO[device][q], shadowSize: Math.min(base.shadowSize, 1024) };
 }
 
 /** Anisotropic filtering for the big surface textures (ground, ocean, grass, trees, fences): 8x on desktops, 4x on touch devices. three.js clamps it to what the GPU supports. */
@@ -118,11 +119,11 @@ export interface TransitionStat { on: boolean; frames: number; maxFrameMs: numbe
 /** Seconds of frames recorded after a switch. */
 export const TRANSITION_WINDOW_SEC = 4;
 
-const SCALE_DOWN_FPS = 42;
+const SCALE_DOWN_FPS = 42;   // every device (PC, Mac, iPad) trims down to MIN_SCALE when it cannot hold this
 const SCALE_UP_FPS = 56;
 const WINDOW_SEC = 4;
 /** Floor of the adaptive resolution scale; `?minscale=0.6` lowers it for a weak GPU. */
-const MIN_SCALE = (() => { try { const v = Number(new URLSearchParams(location.search).get('minscale')); return Number.isFinite(v) && v >= 0.5 && v <= 1 ? v : 0.75; } catch { return 0.75; } })();
+const MIN_SCALE = (() => { try { const v = Number(new URLSearchParams(location.search).get('minscale')); return Number.isFinite(v) && v >= 0.5 && v <= 1 ? v : 0.6; } catch { return 0.6; } })();
 const SCALE_STEP = 0.05;
 /** Ignore the first seconds after load and after each scale change (shader compiles, buffer reallocation). */
 const WARMUP_SEC = 3;

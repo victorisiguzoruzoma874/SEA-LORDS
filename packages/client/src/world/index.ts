@@ -9,6 +9,7 @@ import { ShaderWarmup } from './shader-warmup';
 import { installExemplarWarm } from './exemplar-warm';
 import { loadAxeCaptain } from './characters/axe-captain';
 import { ShadowRange } from './shadow-range';
+import { deviceClass } from '../platform/device';
 import type { Connection } from '../net/connection';
 import type { Mode, Store } from '../state/store';
 import { SHIP_CLASSES, groundY } from '@ahoy/shared';
@@ -281,7 +282,8 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   void import('./post').then(({ installPostFx }) => installPostFx({
     renderer, scene, camera, store, quality, focus: () => rig.focus, delayMs: () => entities.delayMs,
     beforeScene: () => warmup.tick(),
-    lean: () => quality.shadowTier > 0,
+    // Touch devices start lean: the ambient-occlusion pass re-draws the whole scene for normals, which a tablet GPU cannot afford (the recorded iPad ran at 10-20 fps).
+    lean: () => quality.shadowTier > 0 || deviceClass() !== 'desktop',
     cutscene: () => { const c = director.state(); return { shard: c.shard, ripple: c.ripple, active: c.active }; },
   }));
   // ── cutscenes (docs/CUTSCENES.md) ──
