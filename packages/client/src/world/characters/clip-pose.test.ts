@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { IMPACT_U } from '@ahoy/shared';
 import { CLIPS, CLIP_STRIDE, type ClipId } from './clip-data';
 import { applyClip, oneShotTime, sampleClip } from './clip-pose';
-import { POSES, POSE_LOOP, PoseState, SLASH_COMBO, type PoseCtx } from './poses';
+import { POSES, POSE_LOOP, PoseState, SAMURAI_CUTS, type PoseCtx } from './poses';
 import { BUILD_DIMS, Y } from './rig';
 
 const IDS = Object.keys(CLIPS) as ClipId[];
@@ -109,9 +109,9 @@ describe('clip poses (players)', () => {
     const out = at('slash', 0.4, { combo: 0 }), inn = at('slash', 0.4, { combo: 1 });
     expect(out.propR).toBe('cutlass');
     expect(out.propDir.distanceTo(inn.propDir)).toBeGreaterThan(0.3);
-    expect(at('slash', 0.4, { combo: SLASH_COMBO.length }).propDir.distanceTo(out.propDir)).toBeLessThan(1e-9);   // the chain wraps after its last cut
-    for (const combo of [2, 3]) expect(at('slash', 0.4, { combo }).propDir.distanceTo(out.propDir), `combo ${combo}`).toBeGreaterThan(0.05);   // great slash and slam are their own cuts
-    expect(out.propDir.z).toBeGreaterThan(0.5);      // the outward cut meets the target with the blade pointing forward
+    expect(at('slash', 0.4, { combo: SAMURAI_CUTS.length }).propDir.distanceTo(out.propDir)).toBeLessThan(1e-9);   // the chain wraps after the four samurai cuts
+    for (const combo of [2, 3]) expect(at('slash', 0.4, { combo }).propDir.distanceTo(out.propDir), `combo ${combo}`).toBeGreaterThan(0.05);   // each cut is its own
+    expect(out.propDir.z).toBeGreaterThan(0.5);      // the dash cut meets the target with the blade pointing forward
   });
   it('the dagger family keeps its own stab; the sword clip is for the cutlass slash', () => {
     expect(at('slash', 0.3, { weapon: 'dagger' }).propR).toBe('dagger');

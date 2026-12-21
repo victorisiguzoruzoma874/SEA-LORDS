@@ -86,7 +86,7 @@ export function installCombatClient(o: InstallOpts): InstalledCombat {
   // Footfalls come from the walk clip's own touch-down frames (AxeCaptain.onFootfall), so they land with the feet. They sound only while the figure really
   // walks in its own frame: on a ship that is the deck (its position inside the ship), so the ship sailing under a standing sailor makes no steps.
   let stepAt: { x: number; z: number } | null = null, walkedAt = -1, clock = 0, airborne = false;
-  const footfall = (run: boolean) => { if (clock - walkedAt < 0.2) sfx.step(run ? 1 : 0.7, stance() === 'deck' ? 'wood' : 'grass'); };
+  const footfall = (run: boolean) => { if (stance() !== 'water' && clock - walkedAt < 0.2) sfx.step(run ? 1 : 0.7, stance() === 'deck' ? 'wood' : 'grass'); };
   const timers = new Set<ReturnType<typeof setTimeout>>();
   client.onAttackClip = (ch, w, combo, clip) => {
     slash.start(ch, w, combo, clip, ch instanceof AxeCaptain ? 'axe' : undefined);
