@@ -147,7 +147,7 @@ function useWorldModel(model: AnimalModel): boolean {
 }
 
 /** Free a model's own materials (geometry is shared and freed by the layer). */
-export function disposeAnimalModel(m: AnimalModel): void { for (const mat of m.mats.values()) mat.dispose(); m.mats.clear(); }
+export function disposeAnimalModel(m: AnimalModel): void { m.fig?.dispose(); for (const mat of m.mats.values()) mat.dispose(); m.mats.clear(); }
 
 /** Give a model its own individual shade (deterministic from a 0..1 seed). */
 export function tintModel(m: AnimalModel, seed: number): void {

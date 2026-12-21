@@ -234,7 +234,7 @@ export function buildHauntedView(def: IslandDef, quality: Quality): IslandExtra 
   const stats: HauntedStats = { deadTrees: wood.instances, mist: mist.length, wisps: wispData.length, perched: nPerched, circling: circ.length, rags: rags.length, lantern: !!lantern };
   let visibleNow = true;
   // Seen from afar the dead wood is drawn as one tiny bare-branch stand-in per tree (tree-silhouette.ts): same spots, heights and lean.
-  let deadSil: Silhouettes | null = null, woodFar = false;
+  let deadSil: Silhouettes | null = null, woodFar = false, woodMid = false;
 
   const view: HauntedView = {
     name: 'haunted', group, stats, deadWood: wood, mistSprites: mist.map(m => m.s), wisps, wraiths,
@@ -243,6 +243,9 @@ export function buildHauntedView(def: IslandDef, quality: Quality): IslandExtra 
       // Beyond the island's surroundings only the dead wood stays drawn.
       const show = c.close;
       const dist = Math.hypot(c.cam.x - def.x, c.cam.z - def.z) - def.radius * 1.15, wantFar = woodFar ? dist > 610 : dist > 690;
+      // Between 330 m and the stand-ins the dead wood draws its mid-detail set (fewer fork generations): a twig is under a pixel there. Hysteresis keeps an island on the boundary from flickering.
+      const wantMid = woodMid ? dist > 290 : dist > 330;
+      if (wantMid !== woodMid) { woodMid = wantMid; wood.setMid(wantMid); }
       if (wantFar !== woodFar) {
         woodFar = wantFar;
         if (wantFar && !deadSil) {

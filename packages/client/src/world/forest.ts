@@ -237,7 +237,7 @@ export function buildForest(def: IslandDef, quality: Quality, wind?: WindUniform
   let current: TreeSet | null = null;
   let viewer: { x: number; z: number } | null = null, viewerAt: { x: number; z: number } | null = null;
   let viewNow: ViewCone | null = null, viewAt: ViewCone | null = null;
-  let farSet: { dispose(): void; triangles: number } | null = null;
+  let farSet: TreeSet | null = null;
   let loaded: TreeModels | null = null;
   let usesModels = false, disposed = false, far = false, level: 0 | 1 | 2 = 0;
   let silSet: Silhouettes | null = null;
@@ -259,19 +259,47 @@ export function buildForest(def: IslandDef, quality: Quality, wind?: WindUniform
     usesModels = useModels; loaded = useModels ? m : null;
     if (viewer && current.update) { current.update(viewer.x, viewer.z, viewNow); viewerAt = { ...viewer }; viewAt = viewNow && { ...viewNow }; }
     apply();
+    if (canLoadModels()) warm();
   };
   const farUsable = () => !!loaded && (tier !== 'low' || isRealistic(loaded)) && (Object.keys(counts) as TreeKind[]).every(k => counts[k] === 0 || loaded!.low[k].length > 0);
+  // The far tier and the stand-ins are built on first use. That is 4-22 ms of JavaScript per island (measured), landing on the frame the player first sails past 320 m / 650 m from it, so in a browser they
+  // are also built ahead of time while the page is idle (hidden, drawing nothing) and the switch later costs nothing.
+  const ensureFar = (): void => { if (!farSet && farUsable()) farSet = populateModels(distant, def, trees, 'low', fm, loaded!, true); };
+  const ensureSil = (): void => {
+    if (silSet) return;
+    silSet = buildSilhouettes(trees, (t, k) => treeMatrix(def, k, t), (t, k) => { _col.set(REAL_GREENS[k][Math.floor(hashStr(`${t.x},${t.z}`, 2) * REAL_GREENS[k].length) % REAL_GREENS[k].length]); _col.offsetHSL(0, 0, (hashStr(`${t.x},${t.z}`, 3) - 0.5) * 0.08); return _col.clone(); });
+    silSet.group.visible = false;
+    group.add(silSet.group);
+  };
+  let warmId: ReturnType<typeof setTimeout> | null = null;
+  const warm = (): void => {
+    if (warmId !== null) clearTimeout(warmId);
+    warmId = setTimeout(() => {
+      warmId = null;
+      if (disposed) return;
+      const idle = (window as unknown as { requestIdleCallback?: (f: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+      const run = (): void => { if (disposed) return; ensureFar(); setTimeout(() => { if (!disposed) ensureSil(); }, 250); };
+      if (idle) idle(run, { timeout: 4000 }); else run();
+    }, 1500 + (hashStr(def.id, 9) * 3000 | 0));   // staggered per island so the builds never land together
+  };
+  owned.push({ dispose() { if (warmId !== null) clearTimeout(warmId); warmId = null; } });
   const apply = (): void => {
     const useSil = level >= 2;
     const useFar = far && !useSil && farUsable();
-    if (useFar && !farSet) farSet = populateModels(distant, def, trees, 'low', fm, loaded!);
-    if (useSil && !silSet) {
-      silSet = buildSilhouettes(trees, (t, k) => treeMatrix(def, k, t), (t, k) => { _col.set(REAL_GREENS[k][Math.floor(hashStr(`${t.x},${t.z}`, 2) * REAL_GREENS[k].length) % REAL_GREENS[k].length]); _col.offsetHSL(0, 0, (hashStr(`${t.x},${t.z}`, 3) - 0.5) * 0.08); return _col.clone(); });
-      group.add(silSet.group);
-    }
+    if (useFar) ensureFar();
+    if (useSil) ensureSil();
     near.visible = !useFar && !useSil; distant.visible = useFar;
     if (silSet) silSet.group.visible = useSil;
+    refresh();
   };
+  // Whichever set is on screen is re-assigned for the current viewer: a set that was hidden has not followed the camera, so switching tiers brings it up to date at once.
+  const refresh = (): void => {
+    if (!viewer) return;
+    const set = useFarNow() ? farSet : near.visible ? current : null;
+    if (!set?.update) return;
+    set.update(viewer.x, viewer.z, viewNow); viewerAt = { ...viewer }; viewAt = viewNow && { ...viewNow };
+  };
+  const useFarNow = (): boolean => distant.visible && !!farSet;
   show(models ?? null);
   // Models still loading (or never asked for): keep the shapes on screen and swap when the file arrives.
   // In a browser the realistic trees replace the shapes right away (built once, shared by every island); elsewhere (tests,
@@ -298,12 +326,13 @@ export function buildForest(def: IslandDef, quality: Quality, wind?: WindUniform
     setDistance(l: 0 | 1 | 2) { if (l === level) return; level = l; far = l > 0; apply(); },
     setViewer(x: number, z: number, view: ViewCone | null = null) {
       viewer = { x, z }; viewNow = view && { ...view };
-      if (!current?.update || far) return;
+      const active = useFarNow() ? farSet : far ? null : current;
+      if (!active?.update) return;
       // Re-assign the instances after the viewer moved a few metres, or the view turned by more than the margin the cone carries beyond the frustum (cheap otherwise).
       const moved = !viewerAt || Math.hypot(x - viewerAt.x, z - viewerAt.z) >= 3;
       const turned = (view === null) !== (viewAt === null) || (!!view && !!viewAt && (view.dx * viewAt.dx + view.dz * viewAt.dz < Math.cos(VIEW_MARGIN / 2) || Math.abs(view.cosHalf - viewAt.cosHalf) > 0.02));
       if (!moved && !turned) return;
-      viewerAt = { x, z }; viewAt = view && { ...view }; current.update(x, z, view);
+      viewerAt = { x, z }; viewAt = view && { ...view }; active.update(x, z, view);
     },
     dispose() { disposed = true; current?.dispose(); current = null; farSet?.dispose(); farSet = null; silSet?.dispose(); silSet = null; for (const d of owned) d.dispose(); group.removeFromParent(); },
   };
@@ -342,8 +371,44 @@ const finish = (group: THREE.Group, made: THREE.InstancedMesh[], geos: THREE.Buf
   return { triangles, dispose() { for (const o of made) { group.remove(o); o.dispose(); } for (const g of geos) g.dispose(); } };
 };
 
+/**
+ * View culling for a static instanced set (the far tier of a forest, seen from hundreds of metres): one InstancedMesh per kind and variant covers the whole island, so three.js can only
+ * skip it when the whole island is off screen. This keeps a copy of every instance's matrix and tint and, on `update`, packs just the instances inside the camera's horizontal cone (the
+ * same test and margins the near forest uses) into the front of the live buffers and sets `count`. Nothing is rebuilt or reallocated; trees that could be on screen are never dropped.
+ */
+function withViewCulling(base: { dispose(): void; triangles: number }, made: THREE.InstancedMesh[], def: IslandDef): { dispose(): void; readonly triangles: number; update(vx: number, vz: number, view?: ViewCone | null): void } {
+  const snaps = made.map(mesh => {
+    const n = mesh.count, mats = (mesh.instanceMatrix.array as Float32Array).slice(0, n * 16), cols = mesh.instanceColor ? (mesh.instanceColor.array as Float32Array).slice(0, n * 3) : null;
+    const xs = new Float32Array(n), zs = new Float32Array(n);
+    for (let i = 0; i < n; i++) { xs[i] = def.x + mats[i * 16 + 12]!; zs[i] = def.z + mats[i * 16 + 14]!; }
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage); mesh.instanceColor?.setUsage(THREE.DynamicDrawUsage);
+    return { mesh, n, mats, cols, xs, zs, tris: geoTriangles(mesh.geometry) };
+  });
+  let triangles = base.triangles;
+  return {
+    get triangles() { return triangles; },
+    dispose: base.dispose,
+    update(vx: number, vz: number, view?: ViewCone | null): void {
+      triangles = 0;
+      for (const s of snaps) {
+        const ma = s.mesh.instanceMatrix.array as Float32Array, ca = s.mesh.instanceColor ? s.mesh.instanceColor.array as Float32Array : null;
+        let k = 0;
+        for (let i = 0; i < s.n; i++) {
+          if (view && !inView(view, s.xs[i]! - vx, s.zs[i]! - vz)) continue;
+          const a = i * 16, b = k * 16;
+          for (let j = 0; j < 16; j++) ma[b + j] = s.mats[a + j]!;
+          if (ca && s.cols) { ca[k * 3] = s.cols[i * 3]!; ca[k * 3 + 1] = s.cols[i * 3 + 1]!; ca[k * 3 + 2] = s.cols[i * 3 + 2]!; }
+          k++;
+        }
+        s.mesh.count = k; s.mesh.instanceMatrix.needsUpdate = true; if (s.mesh.instanceColor) s.mesh.instanceColor.needsUpdate = true;
+        triangles += s.tris * k;
+      }
+    },
+  };
+}
+
 /** The Blender models: one InstancedMesh pair (trunk + leaves) per kind and variant, each tree scaled to its height. */
-function populateModels(group: THREE.Group, def: IslandDef, trees: readonly Tree[], tier: TreeTier, fm: ForestMaterials, models: TreeModels): { dispose(): void; triangles: number } {
+function populateModels(group: THREE.Group, def: IslandDef, trees: readonly Tree[], tier: TreeTier, fm: ForestMaterials, models: TreeModels, cull = false): { dispose(): void; readonly triangles: number; update?(vx: number, vz: number, view?: ViewCone | null): void } {
   const made: THREE.InstancedMesh[] = [];
   const set = models[tier];
   for (const kind of Object.keys(set) as TreeKind[]) {
@@ -370,7 +435,8 @@ function populateModels(group: THREE.Group, def: IslandDef, trees: readonly Tree
       });
     });
   }
-  return finish(group, made, []);   // the geometries belong to the shared model cache
+  const done = finish(group, made, []);   // the geometries belong to the shared model cache
+  return cull ? withViewCulling(done, made, def) : done;
 }
 
 /** Metres from the viewer inside which a tree is drawn at full detail / at mid detail (beyond: the light tier), by quality. */
