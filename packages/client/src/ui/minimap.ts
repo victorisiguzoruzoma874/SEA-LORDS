@@ -1,16 +1,11 @@
-// Corner minimap (canvas 2D). World X → canvas x, world Z → canvas y (overhead view, no flip).
-import { FACTIONS, ISLANDS, islandLayout, pierOf, shoreRadius, type DockInfo, type FactionId } from '@ahoy/shared';
+// Corner minimap (canvas 2D): the whole world in a small square at the bottom left of the screen, with the relief of every
+// island, caves, boss lairs, merchants, landings and piers (map-draw.ts). The big, zoomable version opens with M (world-map.ts).
 import type { Store } from '../state/store';
 import { h } from './dom';
+import { drawMap, type MapMark } from './map-draw';
+import { terrain } from './map-terrain';
 
-const ENEMY = '#ff4a3d';
-const NPC = '#9a9a9a';
-const GOLD = '#f2c94c';
-
-/** Should this island's pier be lit up on the map? (A ship that can moor there, or is moored.) Pure. */
-export function pierHighlighted(dock: DockInfo | null | undefined, islandId: string): boolean {
-  return !!dock && dock.islandId === islandId && (dock.state === 'near' || dock.state === 'docked' || dock.state === 'mooring');
-}
+export { pierHighlighted } from './map-draw';
 
 export class Minimap {
   readonly el: HTMLDivElement;
@@ -18,17 +13,17 @@ export class Minimap {
   private ctx: CanvasRenderingContext2D;
   private cssSize = 0;
   private dpr = 1;
-  /** Settlement markers drawn last frame (canvas px), for the hover tooltip. */
-  private marks: { x: number; y: number; name: string; landing?: boolean; pier?: boolean }[] = [];
+  /** Marks drawn last frame (canvas px), for the hover tooltip. */
+  private marks: MapMark[] = [];
 
   constructor() {
-    this.canvas = h('canvas', 'minimap-canvas', { 'aria-label': 'Minimap' });
+    this.canvas = h('canvas', 'minimap-canvas', { 'aria-label': 'Minimap (M opens the world map)' });
     this.ctx = this.canvas.getContext('2d')!;
     this.canvas.addEventListener('mousemove', (e) => {
       const r = this.canvas.getBoundingClientRect();
       const x = e.clientX - r.left, y = e.clientY - r.top;
       let best = '', bd = 81;
-      for (const m of this.marks) { const d = (m.x - x) ** 2 + (m.y - y) ** 2; if (d < bd) { bd = d; best = m.pier ? m.name : `${m.name} (landing)`; } }
+      for (const m of this.marks) { const d = (m.x - x) ** 2 + (m.y - y) ** 2; if (d < bd) { bd = d; best = m.sub ? `${m.name} · ${m.sub}` : m.name; } }
       if (this.canvas.title !== best) this.canvas.title = best;
     });
     this.el = h('div', 'minimap panel', null, this.canvas,
@@ -36,7 +31,9 @@ export class Minimap {
         h('span', 'lg lg-ally', null, 'Ally'),
         h('span', 'lg lg-enemy', null, 'Enemy'),
         h('span', 'lg lg-npc', null, 'NPC'),
-        h('span', 'lg lg-coin', null, 'Merchant')));
+        h('span', 'lg lg-coin', null, 'Merchant'),
+        h('span', 'lg lg-boss', null, 'Boss'),
+        h('span', 'lg lg-cave', null, 'Cave')));
   }
 
   private resize(): boolean {
@@ -53,205 +50,9 @@ export class Minimap {
   }
 
   draw(store: Store): void {
-    const snap = store.snapshot;
-    if (!snap || !this.resize()) return;
-    const ctx = this.ctx;
+    if (!store.snapshot || !this.resize()) return;
+    terrain().step(4); // the relief is built a few ms a frame, the first time only
     const S = this.cssSize;
-    const half = store.worldSize / 2;
-    const k = S / store.worldSize;
-    const px = (x: number) => (x + half) * k;
-    const pz = (z: number) => (z + half) * k;
-
-    ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
-    // Sea
-    const g = ctx.createRadialGradient(S / 2, S / 2, S * 0.1, S / 2, S / 2, S * 0.75);
-    g.addColorStop(0, '#1d4a6b');
-    g.addColorStop(1, '#0c2235');
-    ctx.fillStyle = g;
-    ctx.fillRect(0, 0, S, S);
-    // Grid
-    ctx.strokeStyle = 'rgba(234, 217, 176, 0.08)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    for (let i = 1; i < 4; i++) {
-      const v = Math.round((S * i) / 4) + 0.5;
-      ctx.moveTo(v, 0); ctx.lineTo(v, S);
-      ctx.moveTo(0, v); ctx.lineTo(S, v);
-    }
-    ctx.stroke();
-
-    // Islands: a sandy blob in the true shoreline shape, with a shallow halo.
-    for (const isl of ISLANDS) {
-      const trace = (scale: number) => {
-        ctx.beginPath();
-        for (let i = 0; i <= 28; i++) {
-          const a = (i / 28) * Math.PI * 2, r = shoreRadius(isl, a) * scale * k;
-          const x = px(isl.x) + Math.cos(a) * r, y = pz(isl.z) + Math.sin(a) * r;
-          if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.closePath();
-      };
-      trace(1.5); ctx.fillStyle = 'rgba(80, 200, 190, 0.22)'; ctx.fill();
-      trace(1); ctx.fillStyle = '#c9b985'; ctx.fill();
-      ctx.strokeStyle = '#6f9a45'; ctx.lineWidth = 1; ctx.stroke();
-    }
-    // Landings: a small campfire mark on each island, named so every island is labelled.
-    this.marks = [];
-    for (const isl of ISLANDS) {
-      for (const st of islandLayout(isl).settlements) {
-        const x = px(st.x), y = pz(st.z);
-        this.marks.push({ x, y, name: st.name, landing: true });
-        ctx.fillStyle = '#e9a24a'; ctx.beginPath(); ctx.moveTo(x - 2.6, y + 2); ctx.lineTo(x, y - 3.2); ctx.lineTo(x + 2.6, y + 2); ctx.closePath(); ctx.fill();
-      }
-    }
-
-    // Each island's name (its landing) at the centre of the island, small so neighbours never overlap.
-    {
-      const fs = S >= 190 ? 7.5 : S >= 120 ? 6.5 : 5.5;
-      ctx.font = `600 ${fs}px system-ui, sans-serif`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.lineJoin = 'round';
-      for (const isl of ISLANDS) {
-        const sts = islandLayout(isl).settlements, name = sts[0]?.name;
-        if (!name) continue;
-        const w = ctx.measureText(name).width / 2 + 2, x = Math.max(w, Math.min(S - w, px(isl.x))), y = pz(isl.z);
-        ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(8, 20, 32, 0.85)'; ctx.strokeText(name, x, y);
-        ctx.fillStyle = 'rgba(255,255,255,0.95)'; ctx.fillText(name, x, y);
-      }
-      ctx.textBaseline = 'alphabetic';
-    }
-
-    // Piers: a small anchor at each pier, ringed in gold when you can moor there or are moored.
-    for (const isl of ISLANDS) {
-      const pier = pierOf(isl);
-      if (!pier) continue;
-      const x = px(pier.x + Math.sin(pier.yaw) * pier.d * 0.5), y = pz(pier.z + Math.cos(pier.yaw) * pier.d * 0.5);
-      const lit = pierHighlighted(snap.you?.dock, isl.id);
-      if (lit) { ctx.strokeStyle = GOLD; ctx.lineWidth = 1.6; ctx.beginPath(); ctx.arc(x, y, 5.2, 0, Math.PI * 2); ctx.stroke(); }
-      ctx.strokeStyle = lit ? GOLD : '#dfe9f2'; ctx.lineWidth = 1.1;
-      ctx.beginPath();
-      ctx.moveTo(x, y - 3); ctx.lineTo(x, y + 3);            // shank
-      ctx.moveTo(x - 1.6, y - 1.6); ctx.lineTo(x + 1.6, y - 1.6); // stock
-      ctx.moveTo(x - 2.6, y + 1.2); ctx.quadraticCurveTo(x, y + 4.6, x + 2.6, y + 1.2); // flukes
-      ctx.stroke();
-      this.marks.push({ x, y, name: `${isl.name} pier`, pier: true });
-    }
-
-    const you = snap.you;
-    const me = you ? snap.ships.find((s) => s.id === you.shipId) : undefined;
-    const myFaction: FactionId | 'npc' | undefined = me?.faction ?? store.profile?.faction ?? undefined;
-
-    // Harbors
-    for (const hb of store.harbors) {
-      const c = FACTIONS[hb.faction]?.color ?? '#ccc';
-      const r = Math.max(4, hb.radius * k);
-      ctx.fillStyle = hexA(c, 0.28);
-      ctx.strokeStyle = c;
-      ctx.lineWidth = hb.faction === myFaction ? 2 : 1.2;
-      ctx.beginPath(); ctx.arc(px(hb.x), pz(hb.z), r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      // tiny lighthouse square
-      ctx.fillStyle = c;
-      ctx.fillRect(px(hb.x) - 1.5, pz(hb.z) - 1.5, 3, 3);
-    }
-
-    // Extraction zones
-    for (const ex of snap.extractions) {
-      const r = Math.max(4, ex.radius * k);
-      ctx.fillStyle = 'rgba(120, 230, 210, 0.22)';
-      ctx.strokeStyle = 'rgba(150, 255, 235, 0.9)';
-      ctx.setLineDash([3, 2]);
-      ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(px(ex.x), pz(ex.z), r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.setLineDash([]);
-    }
-
-    // Wrecks
-    ctx.strokeStyle = 'rgba(200, 170, 120, 0.85)';
-    ctx.lineWidth = 1.4;
-    for (const w of snap.wrecks) {
-      const x = px(w.x), y = pz(w.z), d = 2.6;
-      ctx.globalAlpha = 0.4 + 0.6 * w.remaining;
-      ctx.beginPath(); ctx.moveTo(x - d, y - d); ctx.lineTo(x + d, y + d); ctx.moveTo(x + d, y - d); ctx.lineTo(x - d, y + d); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-
-    // Chests
-    for (const c of snap.chests) {
-      const x = px(c.x), y = pz(c.z);
-      ctx.fillStyle = GOLD;
-      ctx.strokeStyle = '#6b4a12';
-      ctx.lineWidth = 1;
-      ctx.fillRect(x - 2.5, y - 2, 5, 4);
-      ctx.strokeRect(x - 2.5, y - 2, 5, 4);
-    }
-
-    // Merchants (gold coin)
-    for (const m of snap.merchants) {
-      const x = px(m.x), y = pz(m.z);
-      ctx.fillStyle = GOLD;
-      ctx.strokeStyle = '#fff6d8';
-      ctx.lineWidth = 1.2;
-      ctx.beginPath(); ctx.arc(x, y, 3.6, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#8a5a00';
-      ctx.fillRect(x - 0.6, y - 2, 1.2, 4);
-    }
-
-    // Other ships
-    for (const s of snap.ships) {
-      if (me && s.id === me.id) continue;
-      const x = px(s.x), y = pz(s.z);
-      ctx.globalAlpha = s.sinking ? 0.35 : 1;
-      if (s.isNpc || s.faction === 'npc') {
-        shipArrow(ctx, x, y, s.heading, 4, NPC, 'rgba(0,0,0,0.6)');
-      } else if (s.faction === myFaction) {
-        shipArrow(ctx, x, y, s.heading, 4.4, FACTIONS[s.faction].color, '#fff');
-      } else {
-        // Enemy: red arrow inside a hollow red ring (distinct from ally colors by shape, not just hue).
-        ctx.strokeStyle = ENEMY;
-        ctx.lineWidth = 1.3;
-        ctx.beginPath(); ctx.arc(x, y, 6, 0, Math.PI * 2); ctx.stroke();
-        shipArrow(ctx, x, y, s.heading, 4, ENEMY, '#2a0000');
-      }
-    }
-    ctx.globalAlpha = 1;
-
-    // Own ship last, largest, with a halo
-    if (me) {
-      const x = px(me.x), y = pz(me.z);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
-      ctx.beginPath(); ctx.arc(x, y, 9, 0, Math.PI * 2); ctx.fill();
-      const col = me.faction !== 'npc' ? FACTIONS[me.faction].color : '#fff';
-      // heading line
-      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
-      ctx.lineWidth = 1;
-      ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + Math.sin(me.heading) * 16, y + Math.cos(me.heading) * 16); ctx.stroke();
-      shipArrow(ctx, x, y, me.heading, 6, '#ffffff', col, 2);
-    }
-
-    // Frame
-    ctx.strokeStyle = 'rgba(201, 162, 74, 0.9)';
-    ctx.lineWidth = 2;
-    ctx.strokeRect(1, 1, S - 2, S - 2);
+    this.marks = drawMap(this.ctx, { w: S, h: S, cx: 0, cz: 0, ppm: S / store.worldSize }, store, false, this.dpr);
   }
-}
-
-/** Arrow pointing along heading (forward = (sin h, cos h) → canvas (x, y)). */
-function shipArrow(ctx: CanvasRenderingContext2D, x: number, y: number, heading: number, size: number, fill: string, stroke: string, lw = 1): void {
-  const fx = Math.sin(heading), fy = Math.cos(heading);
-  const rx = -fy, ry = fx;
-  ctx.beginPath();
-  ctx.moveTo(x + fx * size * 1.4, y + fy * size * 1.4);
-  ctx.lineTo(x - fx * size + rx * size * 0.85, y - fy * size + ry * size * 0.85);
-  ctx.lineTo(x - fx * size * 0.45, y - fy * size * 0.45);
-  ctx.lineTo(x - fx * size - rx * size * 0.85, y - fy * size - ry * size * 0.85);
-  ctx.closePath();
-  ctx.fillStyle = fill;
-  ctx.fill();
-  ctx.strokeStyle = stroke;
-  ctx.lineWidth = lw;
-  ctx.stroke();
-}
-
-function hexA(hex: string, a: number): string {
-  const m = /^#?([0-9a-f]{2})([0-9a-f]{2})([0-9a-f]{2})$/i.exec(hex);
-  if (!m) return `rgba(200,200,200,${a})`;
-  return `rgba(${parseInt(m[1], 16)}, ${parseInt(m[2], 16)}, ${parseInt(m[3], 16)}, ${a})`;
 }

@@ -13,6 +13,7 @@ import './ui/responsive-lobby.css';
 import './ui/responsive-hud.css';
 import './ui/campaign.css';
 import './ui/clock.css';
+import './ui/world-map.css';
 import './ui/dive.css';
 
 if (new URLSearchParams(location.search).get('ships') === '1') {
