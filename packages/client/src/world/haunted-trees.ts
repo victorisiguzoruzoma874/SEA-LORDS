@@ -86,7 +86,7 @@ const BARK = ['#7b766b', '#6a655b', '#8a857a', '#5d584f'].map(c => new THREE.Col
 const CHAR = ['#2a2724', '#1f1d1b', '#34302b'].map(c => new THREE.Color(c));
 
 /** One bare tree of unit height (trunk base at the origin). `depthMax` is how many forking generations the limbs get. */
-function bareTree(style: Style, depthMax: number, sides: number): BareModel {
+function bareTree(style: Style, depthMax: number, sides: number, emitDepth = depthMax): BareModel {
   const R = rng(style.seed * 7919), b = new Builder();
   const tmp = new THREE.Color();
   const shade = (k: number, depth: number): THREE.Color => {
@@ -110,7 +110,9 @@ function bareTree(style: Style, depthMax: number, sides: number): BareModel {
       const r1 = r * (depth === 0 ? 0.78 : 0.6);
       const last = s === segs - 1;
       const broken = last && depth > 0 && R() < style.broken;
-      b.seg(p, q, r * (s === 0 && depth === 0 ? 1.5 : 1), broken ? r1 * 1.1 : last ? Math.max(0.0012, r1 * 0.35) : r1, shade(q[1], depth), shade(q[1], depth), sides, broken);
+      // `emitDepth` only decides what is DRAWN: every random draw (and so every limb's direction, length and fork) is made either way, so a reduced model is a strict subset of the full one.
+      const c0 = shade(q[1], depth), c1 = shade(q[1], depth);
+      if (depth <= emitDepth) b.seg(p, q, r * (s === 0 && depth === 0 ? 1.5 : 1), broken ? r1 * 1.1 : last ? Math.max(0.0012, r1 * 0.35) : r1, c0, c1, sides, broken);
       // A fork leaves from here.
       if (depth < depthMax && s >= (depth === 0 ? 1 : 0) && !last && R() < style.fork) {
         const sway = R() * Math.PI * 2, spread = 0.7 + R() * 0.5;
@@ -142,7 +144,7 @@ function bareTree(style: Style, depthMax: number, sides: number): BareModel {
 }
 
 /** A dead bush: a brittle clump of twigs of about 0.8 unit height. */
-function bareBush(sides: number): BareModel {
+function bareBush(sides: number, emitDepth = 2): BareModel {
   const R = rng(5309), b = new Builder(), col = new THREE.Color('#6d675c'), dark = new THREE.Color('#4c473f');
   const twig = (p0: V3, dir0: V3, len: number, r: number, depth: number): void => {
     let p = p0, dir = dir0;
@@ -150,7 +152,7 @@ function bareBush(sides: number): BareModel {
       dir = [dir[0] + (R() - 0.5) * 0.5, dir[1] + (R() - 0.5) * 0.3, dir[2] + (R() - 0.5) * 0.5];
       const l = Math.hypot(...dir); dir = [dir[0] / l, dir[1] / l, dir[2] / l];
       const q: V3 = [p[0] + dir[0] * len / 3, p[1] + dir[1] * len / 3, p[2] + dir[2] * len / 3];
-      b.seg(p, q, r, r * 0.6, s ? col : dark, col, sides);
+      if (depth <= emitDepth) b.seg(p, q, r, r * 0.6, s ? col : dark, col, sides);
       if (depth < 2 && s > 0 && R() < 0.7) twig(q, [dir[0] + (R() - 0.5), dir[1] * 0.7, dir[2] + (R() - 0.5)], len * 0.55, r * 0.55, depth + 1);
       p = q; r *= 0.6;
     }
@@ -167,6 +169,13 @@ export interface DeadWood {
   /** Spots on high limbs (island-local coordinates, y in metres) where a crow can sit, and a heading. */
   perches: { x: number; y: number; z: number; yaw: number; tree: number }[];
   triangles: number;
+  /**
+   * Mid-distance detail: the same trees and bushes (same spots, heights, lean and tint: the instance buffers are shared) drawn with fewer fork generations and
+   * sides. For an island seen from a few hundred metres, where a twig is under a pixel; `true` hides the full meshes and shows these (built on first use).
+   */
+  setMid(mid: boolean): void;
+  /** Triangles drawn right now (full or mid set). */
+  readonly drawnTriangles: number;
   dispose(): void;
 }
 
@@ -186,6 +195,7 @@ export function buildDeadWood(def: IslandDef, quality: Quality): DeadWood {
   trees.forEach(t => { if (t.kind === 'bush') bushes.push(t); else lists[Math.min(models.length - 1, Math.floor(hk(t, 7) * models.length))].push(t); });
 
   const meshes: THREE.InstancedMesh[] = [];
+  const fullOf: { im: THREE.InstancedMesh; isBush: boolean; style: number; n: number }[] = [];
   const perches: DeadWood['perches'] = [];
   const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(0, 0, 0, 'YXZ'), p = new THREE.Vector3(), s = new THREE.Vector3(), tint = new THREE.Color();
   let triangles = 0, treeIndex = 0;
@@ -222,12 +232,40 @@ export function buildDeadWood(def: IslandDef, quality: Quality): DeadWood {
     im.computeBoundingSphere();
     triangles += model.triangles * list.length;
     meshes.push(im); group.add(im);
+    fullOf.push({ im, isBush, style: isBush ? -1 : Number(name.split(':')[1]), n: list.length });
   };
   models.forEach((m, i) => fill(m, lists[i], false, `deadtree:${i}`));
   fill(bush, bushes, true, 'deadbush');
+
+  // Mid-distance set, built on first use. It reuses each full mesh's instance matrices and tints (same buffers), so the two sets can never disagree about where a tree stands.
+  let mid: { im: THREE.InstancedMesh; geometry: THREE.BufferGeometry; triangles: number }[] | null = null, midOn = false, midTris = 0;
+  const buildMid = (): void => {
+    const midMat = mat;
+    // Same random sequence as the full trees (depth / sides below are the full ones), so these are the same trees with only the finest limbs and a few sides left out.
+    const midBush = bareBush(3, 1);
+    mid = fullOf.map(f => {
+      const model = f.isBush ? midBush : bareTree(STYLES[f.style], depth, Math.min(sides, 4), Math.max(1, depth - 1));
+      const im = new THREE.InstancedMesh(model.geometry, midMat, f.n);
+      im.name = f.im.name + ':mid'; im.castShadow = false; im.receiveShadow = true; im.userData.skipAutoShadow = true;
+      im.instanceMatrix = f.im.instanceMatrix; if (f.im.instanceColor) im.instanceColor = f.im.instanceColor;
+      im.boundingSphere = f.im.boundingSphere; im.boundingBox = f.im.boundingBox;
+      im.visible = false; group.add(im);
+      midTris += model.triangles * f.n;
+      return { im, geometry: model.geometry, triangles: model.triangles * f.n };
+    });
+  };
   return {
     group, instances: trees.length, meshes, perches, triangles,
+    setMid(on: boolean) {
+      if (on === midOn) return;
+      if (on && !mid) buildMid();
+      midOn = on;
+      for (const f of fullOf) f.im.visible = !on;
+      if (mid) for (const m of mid) m.im.visible = on;
+    },
+    get drawnTriangles() { return midOn ? midTris : triangles; },
     dispose() {
+      if (mid) for (const m of mid) { m.geometry.dispose(); m.im.dispose(); group.remove(m.im); }
       for (const m of models) m.geometry.dispose();
       bush.geometry.dispose();
       mat.dispose();

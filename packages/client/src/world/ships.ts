@@ -874,13 +874,13 @@ export class ShipVisual {
     const spec = g.sails[g.mainSail];
     const r = Math.min(spec.w, spec.h) * 0.26;
     const coinGeo = new THREE.CylinderGeometry(r, r, 0.2, 20);
-    coinGeo.rotateX(Math.PI / 2);
+    coinGeo.rotateX(Math.PI / 2); coinGeo.userData.owned = true;
     const coin = new THREE.Mesh(coinGeo, goldMaterial());
     coin.position.set(0, -spec.h * 0.5, spec.h * 0.16 + 0.12);
     main.add(coin);
     // Floating spinning coin beacon above the masthead + soft glow, so merchants read from afar.
     const beaconGeo = new THREE.CylinderGeometry(1.8, 1.8, 0.35, 24);
-    beaconGeo.rotateX(Math.PI / 2);
+    beaconGeo.rotateX(Math.PI / 2); beaconGeo.userData.owned = true;
     const beacon = new THREE.Mesh(beaconGeo, goldMaterial());
     beacon.position.set(0, g.mastTop + 5, 0);
     beacon.name = 'beacon';
@@ -1114,12 +1114,17 @@ export class ShipVisual {
   }
 
   dispose(): void {
-    // Geometry & materials are shared via caches; only per-instance merchant coin geometry is owned.
+    // Geometry & materials are shared via caches; only the per-instance merchant coin geometries (flagged `owned`) and the glow sprites' own materials are freed here.
     this.disposed = true;
     this.setHelmDamaged(false, 0);
     if (this.modelTatter) { for (const c of this.modelTatter.values()) c.dispose(); this.modelTatter = null; }
     this.battery?.dispose(); this.battery = null;
-    this.fader.dispose();
+    this.fader.dispose();   // puts the shared originals back first, so what is freed below is the ship's own
+    this.root.traverse(o => {
+      const m = o as THREE.Mesh;
+      if (m.isMesh && m.geometry?.userData.owned) m.geometry.dispose();
+      else if ((o as THREE.Sprite).isSprite) ((o as THREE.Sprite).material as THREE.Material).dispose();
+    });
     if (this.tatterMats) { for (const m of this.tatterMats) m.dispose(); this.tatterMats = null; }
     this.root.removeFromParent();
   }

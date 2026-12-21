@@ -351,6 +351,7 @@ export function createWorld(host: HTMLElement, store: Store, net: Connection): v
   shadowRange.enabled = !new URLSearchParams(location.search).has('noshadowrange');
   (window as unknown as { __ahoyShadowRange?: unknown }).__ahoyShadowRange = shadowRange.stats;
   (window as unknown as { __ahoyScene?: unknown }).__ahoyScene = scene;   // dev/harness hook: scripts/perf-diag/scene-census.mjs walks it
+  (window as unknown as { __ahoyCamera?: unknown }).__ahoyCamera = camera;   // dev/harness hook: the census tests instances against the camera's frustum
   let nextShadowScan = 0;
 
   const walkerAt = new THREE.Vector3();

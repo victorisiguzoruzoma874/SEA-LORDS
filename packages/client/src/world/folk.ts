@@ -67,6 +67,6 @@ export function createFolk(modelId: WorldModelId, seed = 0): FolkFigure | null {
       m.position.y = moving ? Math.abs(Math.sin(k * pace)) * 0.05 * inst.size.y / 2 : 0;
       m.rotation.y = act === 'look' ? 0.5 * Math.sin(k * 0.8) : 0;
     },
-    dispose() { root.removeFromParent(); },
+    dispose() { root.removeFromParent(); inst.dispose(); },
   };
 }

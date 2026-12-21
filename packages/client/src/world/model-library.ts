@@ -103,6 +103,19 @@ export interface WorldModelInstance {
   update(dt: number): void;
   /** Animation speed (1 = as authored). */
   setSpeed(k: number): void;
+  /** Take the instance out of the scene and free what it owns: its skeleton's bone texture and its mixer's caches (geometry and materials belong to the shared template). Safe to call twice. */
+  dispose(): void;
+}
+
+/**
+ * Free the GPU and mixer state a rigged clone owns. SkeletonUtils.clone gives every clone its own Skeleton, and each skeleton uploads its own bone texture on first draw;
+ * three.js never releases that on its own, so a clone that is only removed from the scene (a ship's crew when the ship sails out of range, an NPC that despawns) leaves one
+ * texture on the GPU for good. Measured before this existed: five ships added and removed five times left 60 more textures, 90 more buffers and 90 more vertex arrays each round.
+ */
+export function releaseModelClone(root: THREE.Object3D, mixer: THREE.AnimationMixer | null): void {
+  if (mixer) { mixer.stopAllAction(); mixer.uncacheRoot(root); }
+  root.traverse(o => { const m = o as THREE.SkinnedMesh; if (m.isSkinnedMesh) m.skeleton?.dispose(); });
+  root.removeFromParent();
 }
 
 interface Template { id: WorldModelId; scene: THREE.Group; size: THREE.Vector3; clips: THREE.AnimationClip[]; rigged: boolean; info: Map<string, ClipInfo> }
@@ -256,6 +269,7 @@ export function worldModelNow(id: WorldModelId): WorldModelInstance | null {
       if (current && freezeAt !== null && !frozen && current.time >= freezeAt) { current.paused = true; frozen = true; }
     },
     setSpeed(k) { if (mixer) mixer.timeScale = k; },
+    dispose() { releaseModelClone(root, mixer); mixer = null; current = null; actions.clear(); },
   };
 }
 

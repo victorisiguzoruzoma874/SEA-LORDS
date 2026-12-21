@@ -67,4 +67,25 @@ describe('forest view cone', () => {
     expect(back).toBe(facing); expect(none).toBe(all);                             // turning back brings every tree back
     f.dispose();
   });
+
+  it('culls the far tier (island seen from afar) per tree the same way, and tier switches bring the shown set up to date', () => {
+    const def = ISLANDS[0]!;
+    const f = buildForest(def, 'high', undefined, realisticTreeModels());
+    const cx = def.x, cz = def.z - 500;
+    f.setViewer(cx, cz, null);
+    f.setDistance(1);                                                              // low-detail models, built on first use
+    const farAll = f.triangles;
+    expect(farAll).toBeGreaterThan(0);
+    const north = { dx: 0, dz: 1, cosHalf: Math.cos(1.0) }, south = { dx: 0, dz: -1, cosHalf: Math.cos(1.0) };
+    f.setViewer(cx, cz, south); const away = f.triangles;                          // looking away from the island: (almost) nothing submitted
+    f.setViewer(cx, cz, north); const facing = f.triangles;
+    expect(away).toBeLessThan(farAll * 0.1);
+    expect(facing).toBeLessThanOrEqual(farAll); expect(facing).toBeGreaterThan(farAll * 0.5);
+    f.setViewer(cx, cz, null); expect(f.triangles).toBe(farAll);                   // no cone: every tree again
+    f.setViewer(cx, cz, south); f.setDistance(0); f.setViewer(cx, cz, north);      // back to the near tier while looking away, then turning to face it
+    const nearFacing = f.triangles;
+    f.setDistance(1); f.setViewer(cx, cz, north);
+    expect(f.triangles).toBe(facing); expect(nearFacing).toBeGreaterThan(0);
+    f.dispose();
+  });
 });
