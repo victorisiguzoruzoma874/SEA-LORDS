@@ -74,6 +74,7 @@ export function mountCombat(o: { scene: THREE.Scene; host: HTMLElement; store: S
   cc.remoteChar = o.characterOf ?? null;
   const offJump = installJump({
     local: o.local,
+    onJump: () => { const f = getOnFoot(); if (f && f.state === 'on_foot') o.net.send({ t: 'hop' } as never); },
     // On foot, or walking a deck (your own off its posts, or the enemy's in a boarding fight): only holding the helm / a station / being in the water turns it off.
     active: () => { const f = getOnFoot(); if (f && f.state === 'on_foot') return f.overlay.inputAllowed(f.state); return stanceCanFight(stance()) && !(f && f.inputBlocked()); },
   });   // the Jump button and the jump key

@@ -12,7 +12,7 @@ import { capNpcAssignments, freeStation, humanRoom, npcAssigned, type ServerShip
 import {
   acceptDeckPos, applyClaim, checkClaim, ensurePresence, holderOf, holdsSpot, leavePost, quickTravel, startLoading, stopLoading,
 } from './world/deck.js';
-import { climb, disembark, jumpOverboard, reboard, setSprint, removeSwimmer, returnToShip, cancelReturn, setBoardAction, setDive, setSwim } from './world/swimmers.js';
+import { climb, disembark, jumpOverboard, reboard, setHop, setSprint, removeSwimmer, returnToShip, cancelReturn, setBoardAction, setDive, setSwim } from './world/swimmers.js';
 import { startHeist, stopHeist } from './world/heist.js';
 import { isSeizing } from './world/seize.js';
 import { fightDeckPos, isFighting } from './world/boardfight.js';
@@ -24,7 +24,7 @@ const SEA_MESSAGES = new Set([
   'input', 'fire', 'set_station', 'trade', 'extract', 'abandon',
   'assign_npc', 'jump_overboard', 'swim', 'dive', 'dock', 'climb', 'board_action', 'return_to_ship', 'cancel_return', 'heist_start', 'heist_stop',
   'deck_pos', 'leave_station', 'interact', 'set_auto_fire',
-  'repair_hull', 'sell_prize', 'disembark', 'reboard', 'sprint',
+  'repair_hull', 'sell_prize', 'disembark', 'reboard', 'sprint', 'hop',
 ]);
 /** Messages that need you aboard your ship (not overboard). deck_pos is not listed: it is a stream, ignored silently. */
 const ABOARD_ONLY = new Set(['dock', 'fire', 'set_station', 'trade', 'extract', 'jump_overboard', 'leave_station', 'interact', 'set_auto_fire']);
@@ -35,7 +35,7 @@ ABOARD_ONLY.add('disembark'); // reboard / sprint are for the overboard (ashore)
  *  orders that don't need your body work. */
 const WHILE_SEIZING = new Set(['assign_npc', 'set_auto_fire', 'abandon']);
 /** Streams / late messages that never earn a "You are not at sea" error. */
-const SILENT_WHEN_ASHORE = new Set(['input', 'fire', 'swim', 'deck_pos', 'sprint']);
+const SILENT_WHEN_ASHORE = new Set(['input', 'fire', 'swim', 'deck_pos', 'sprint', 'hop']);
 
 // ───────── Progression bridge (TASKS seam 4) ─────────
 
@@ -177,6 +177,7 @@ export function handleSeaMessage(game: Game, player: Player, msg: ClientMessage)
     case 'dive': fail(setDive(w, player.id, msg.on)); return true;
     case 'disembark': fail(disembark(w, ship, me)); return true;
     case 'reboard': fail(reboard(w, player.id)); return true;
+    case 'hop': setHop(w, player.id); return true; // a jump press: silently ignored when not on foot
     case 'sprint': setSprint(w, player.id, msg.on); return true; // a held key: silently ignored when not on foot
     case 'dock':
       if (ship.captainId !== player.id) { game.error(player, 'Only the captain can moor or cast off'); return true; }

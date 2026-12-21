@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { ISLANDS, allCaves } from '@ahoy/shared';
 import { controls } from '../state/controls';
-import { landColor, mapMarkers, shallowColor, tileRect } from './map-model';
+import { landColor, mapMarkers, placeName, shallowColor, tileRect } from './map-model';
 
 describe('map markers', () => {
   const m = mapMarkers();
@@ -42,5 +42,12 @@ describe('keys', () => {
     expect(controls.matches('onfoot.equipment', 'Tab')).toBe(true);
     expect(controls.matches('onfoot.sprint', 'ShiftLeft')).toBe(true);
     expect(controls.matches('onfoot.sprint', 'ShiftRight')).toBe(true);
+  });
+});
+
+describe('island names on the maps', () => {
+  it('uses the names the game uses for the islands (the settlement names), on every island', () => {
+    expect(ISLANDS.map(placeName)).toEqual(['Saltwick', 'Hushwater', 'Palmrest', 'Whisper Steps', 'Turtle Cove']);
+    for (const isl of ISLANDS) expect(mapMarkers().find((x) => x.kind === 'pier' && x.islandId === isl.id)!.name).toBe(`${placeName(isl)} pier`);
   });
 });

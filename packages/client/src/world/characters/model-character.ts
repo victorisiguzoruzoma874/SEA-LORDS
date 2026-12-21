@@ -105,16 +105,17 @@ class ModelCharacter implements Character {
   private rod: THREE.Object3D | null = null;
   private rodLine: THREE.Object3D | null = null;
 
-  constructor(private readonly inner: Character, private readonly modelId: WorldModelId, private readonly seed = 0.5) {
+  constructor(private readonly inner: Character, private readonly modelId: WorldModelId, private readonly seed = 0.5, standIn = false) {
     this.height = inner.height;
     this.rich = isRichModel(modelId);
     this.shotNo = Math.floor(seed * 997);   // fighters start on different cuts
     // The code-built figure lives in a holder that stays hidden until the model is there (and for good for the rich models): a crew member is never seen as the stand-in.
-    this.holder.visible = false;
+    // A fighter (an enemy) is the exception: never invisible, so until its model arrives (or for good if the file fails to load) the code-built figure stands in, and a health bar never floats over nothing.
+    this.holder.visible = standIn;
     this.holder.add(inner.root);
     this.root.add(this.holder);
     if (worldModelReady(modelId)) this.adopt();
-    else void loadWorldModel(modelId).then(ok => { if (ok && !this.disposed) this.adopt(); });
+    else void loadWorldModel(modelId).then(ok => { if (ok && !this.disposed) this.adopt(); else if (!ok && !this.disposed) this.holder.visible = true; });
   }
 
   /** The weapon edge for the slash trail: the pirate's sword while it is in her hand, the Paladin's sword on its joint. */
@@ -349,7 +350,7 @@ export function preloadPaladin(): void { if (canLoadWorldModels()) void loadWorl
 export function createPaladinCharacter(opts: CharacterOptions): Character {
   const inner = createCharacter(opts.role === 'captain' ? { ...opts, role: 'crew' } : opts);
   if (!canLoadWorldModels()) return inner;
-  return new ModelCharacter(inner, 'paladin', (Math.imul(opts.look ^ (opts.look >>> 13), 2246822519) >>> 0) / 4294967296);
+  return new ModelCharacter(inner, 'paladin', (Math.imul(opts.look ^ (opts.look >>> 13), 2246822519) >>> 0) / 4294967296, opts.role !== 'crew' && opts.role !== 'captain');
 }
 
 /** Start (or reuse) the load of the Void Pirate, so your ship's sailors are never seen as the code-built stand-in for long. A no-op where models cannot load. */
