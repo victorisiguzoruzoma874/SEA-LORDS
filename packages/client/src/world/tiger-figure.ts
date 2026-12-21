@@ -4,6 +4,7 @@
 //   bite / lunge    the same head-rear + snap and crouch + spring poses as the wolves (wolfAttackPose);   stagger   a flinch;   dead   rolls onto its side.
 // The model loads lazily (the shared tiger asset); until then, and in tests with no fetch, the figure is an empty group.
 import * as THREE from 'three';
+import { beastStandIn } from './beast-stand-in';
 import type { AiState } from '@ahoy/shared';
 import type { Pose } from './characters';
 import type { Quality } from '../state/store';
@@ -16,6 +17,8 @@ const smooth = (x: number): number => { const t = Math.max(0, Math.min(1, x)); r
 export class TigerFigure {
   readonly root = new THREE.Group();
   readonly height = 1.1;
+  /** Shown until the model is built (and for good if it never loads), so the beast is never invisible. */
+  private standIn: THREE.Object3D | null = null;
   rig: TigerRig | null = null;
   private drive_: TigerDrive = { state: 'idle', vel: 0, groundY: 0 };
   private attack: { id: string; windup: number; t: number } | null = null;
@@ -25,6 +28,7 @@ export class TigerFigure {
 
   constructor(private seed = 0, private quality: Quality = 'medium', assets?: { tiger: Promise<TigerAsset | null>; fur?: Promise<FurAsset | null> }) {
     this.root.name = 'tiger';
+    this.standIn = beastStandIn(0xc4742a, 1.9); this.root.add(this.standIn);
     void this.load(assets);
   }
   private async load(assets?: { tiger: Promise<TigerAsset | null>; fur?: Promise<FurAsset | null> }): Promise<void> {
@@ -40,6 +44,7 @@ export class TigerFigure {
     this.root.add(rig.root);
     rig.root.traverse(o => { const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined; if (m && (o as THREE.Mesh).isMesh && 'emissive' in m && !this.mats.includes(m)) this.mats.push(m); });
     this.rig = rig;
+    if (this.standIn) { this.standIn.removeFromParent(); this.standIn = null; }
   }
 
   // ───────── the slice of Character that EnemyViews uses ─────────

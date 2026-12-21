@@ -466,6 +466,8 @@ export function setRecessProbe(fn: ((x: number, z: number) => boolean) | null): 
 
 /** Rocks up to this high (m) are not obstacles: a walker steps over them, and the player's figure hops. Anything taller blocks. */
 export const HOP_MAX_H = 0.7;
+/** Rocks up to this tall can be cleared by pressing Jump (the hop window, see pushOutOfStructures' `clear`); anything taller is a wall. */
+export const JUMP_MAX_H = 1.5;
 
 /**
  * The nearest low rock (see HOP_MAX_H) in front of a walker at (x, z) heading (dx, dz): within `ahead` m along the heading and no more than half its footprint
@@ -558,7 +560,7 @@ export function segmentBlocked(ax: number, az: number, bx: number, bz: number, r
  * Push a walker of the given body radius out of any building footprint or tree trunk. Returns the corrected position and
  * whether anything was in the way. Buildings are oriented rectangles; trees are circles.
  */
-export function pushOutOfStructures(x: number, z: number, radius = 0.5): { x: number; z: number; blocked: boolean } {
+export function pushOutOfStructures(x: number, z: number, radius = 0.5, clear = HOP_MAX_H): { x: number; z: number; blocked: boolean } {
   let blocked = false;
   for (let pass = 0; pass < 2; pass++) {
     for (const def of ISLANDS) {
@@ -594,7 +596,7 @@ export function pushOutOfStructures(x: number, z: number, radius = 0.5): { x: nu
         }
       }
       for (const k of hollow ? [] : lay.rocks) {
-        if (!k.solid || k.h <= HOP_MAX_H) continue;     // a low rock is stepped over (the figure hops it, see lowRockAhead)
+        if (!k.solid || k.h <= clear) continue;     // a low rock is stepped over (the figure hops it, see lowRockAhead); a taller one only while jumping (`clear` = JUMP_MAX_H)
         const dx = x - k.x, dz = z - k.z;
         if (Math.abs(dx) > k.r + radius + 0.5 || Math.abs(dz) > k.r + radius + 0.5) continue;
         const r = rockSolidR(k) + radius, d = Math.hypot(dx, dz);

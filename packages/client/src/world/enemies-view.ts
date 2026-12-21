@@ -180,7 +180,8 @@ export class EnemyViews {
     if (h.targetKind === 'enemy') {
       const e = this.entries.get(h.targetId); if (!e) return;
       if (isSuccessfulHit(h)) this.hitFeedback(e, h);
-      const boarding = isBoardingEnemyId(e.id) || PALADIN_ARCHETYPES.has(e.view.archetype);   // every Paladin flinches and reels
+      const animal = !!ENEMIES[e.view.archetype].kit.animal;
+      const boarding = isBoardingEnemyId(e.id) || PALADIN_ARCHETYPES.has(e.view.archetype) || !animal;   // every Paladin and every humanoid flinches and reels (not only the boarders)
       let r = reactionClip(h, boarding);
       if (boarding && r && !e.dying) {
         // A winding-up or hold-state defender is not interrupted by a scratch (the server keeps the attack going), only by a stagger; the captain only reels from a real stagger.
@@ -189,6 +190,7 @@ export class EnemyViews {
         else if (r.pose === 'reactLarge' && e.intro) r = null;
       }
       if (r && !e.dying) e.ch.play(...clipArgs(r));
+      else if (!r && !e.dying && animal && !e.heavy && isSuccessfulHit(h) && e.view.state !== 'attack' && !e.wind && !e.boss) e.ch.play('stagger', 0.45);   // a creature yelps and recoils from a clean hit (heavy ones only rock)
     } else {
       // The enemy's attack was parried: it recoils.
       const e = this.entries.get(h.attackerId); if (e && h.parried) e.ch.play('stagger', 0.8);

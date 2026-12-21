@@ -6,6 +6,9 @@ import {
   type IslandDef, type PoiKind,
 } from '@ahoy/shared';
 
+/** The name the game uses for an island everywhere a player reads it (the minimap, the village sign, the bosses' homes): its settlement's name, e.g. Saltwick, not the definition's working name (Saltborn Cay). */
+export function placeName(isl: IslandDef): string { return islandLayout(isl).settlements[0]?.name ?? isl.name; }
+
 export type MarkerKind = 'boss' | 'cave' | 'merchant' | 'pier' | 'landing' | 'poi';
 
 export interface MapMarker {
@@ -50,7 +53,7 @@ export function mapMarkers(): MapMarker[] {
       out.push({ id: `merchant.${isl.id}`, kind: 'merchant', name: 'Merchant', sub: st.name, islandId: isl.id, x: st.merchant.x, z: st.merchant.z });
     }
     const pier = pierOf(isl);
-    if (pier) out.push({ id: `pier.${isl.id}`, kind: 'pier', name: `${isl.name} pier`, sub: 'Moor here', islandId: isl.id, x: pier.x + Math.sin(pier.yaw) * pier.d * 0.5, z: pier.z + Math.cos(pier.yaw) * pier.d * 0.5 });
+    if (pier) out.push({ id: `pier.${isl.id}`, kind: 'pier', name: `${placeName(isl)} pier`, sub: 'Moor here', islandId: isl.id, x: pier.x + Math.sin(pier.yaw) * pier.d * 0.5, z: pier.z + Math.cos(pier.yaw) * pier.d * 0.5 });
   }
   for (const p of allPois()) {
     if (p.kind === 'cave') continue; // caves are drawn from the cave list (with their real names)

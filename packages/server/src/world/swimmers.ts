@@ -5,7 +5,7 @@ import {
   BOARDING, NPC_AI, PROGRESSION, REPUTATION, SHARK, SHIP_CLASSES, WORLD_SIZE, sharkBitesBy, sharkFor,
   addCargo, applyBoardingAction, cargoValue, createBoarder, emptyCargo, portVec, stepBoarder, withinBoardingReach,
   type BoarderCommand, type BoarderState, type BoardingAction, type CargoKind, type CrewMember, type FactionId,
-  type SwimmerPublic, type Vec2, CARGO_KINDS, defaultLook, DIVE, inIslandShallows, landAt, seabedDepth, walksAt, islandNear, pushOutOfStructures, onPier, berthFor, ISLANDS, LAND, limitClimb, STAMINA, newWalker, stepRunner, walkGrade, type WalkerState, canReboard, findLanding, stepCaveWalker, caveAt,
+  type SwimmerPublic, type Vec2, CARGO_KINDS, defaultLook, DIVE, inIslandShallows, landAt, seabedDepth, walksAt, islandNear, pushOutOfStructures, steerAround, HOP_MAX_H, JUMP_MAX_H, onPier, berthFor, ISLANDS, LAND, limitClimb, STAMINA, newWalker, stepRunner, walkGrade, type WalkerState, canReboard, findLanding, stepCaveWalker, caveAt,
 } from '@ahoy/shared';
 import { SERVER } from '../config.js';
 import { clamp, randId, round } from '../util.js';
@@ -52,6 +52,10 @@ export interface Swimmer {
   ashore?: boolean;
   /** Sea-to-land: sprint key held (only honoured while ashore on dry land / pier). */
   sprint?: boolean;
+  /** Seconds left of a jump: while it runs, rocks up to JUMP_MAX_H are cleared (the hop). */
+  hop?: number;
+  /** The side the auto-return last went round an obstacle (-1 / 1). */
+  avoidSide?: -1 | 1;
   /** Sea-to-land: stamina and momentum while walking ashore (shared stamina.ts); dropped when back in the water. */
   walker?: WalkerState;
 }
@@ -235,6 +239,12 @@ export function reboard(world: World, playerId: string): string | null {
   if (tryReturnAboard(world, sw, home)) return null;
   sw.state = before.state; sw.returning = before.returning; sw.dir = before.dir; // failed: stay where you were
   return 'You cannot climb aboard yet';
+}
+
+/** A jump press: for ~0.6 s low rocks are no obstacle. Only on foot, and not again mid-air. */
+export function setHop(world: World, playerId: string): void {
+  const sw = world.swimmers.get(playerId);
+  if (sw && sw.ashore && sw.state.phase === 'swimming' && !(sw.hop && sw.hop > 0)) sw.hop = 0.6;
 }
 
 export function setSprint(world: World, playerId: string, on: boolean): void {
@@ -466,6 +476,7 @@ export function stepSwimmers(world: World, dt: number): void {
       continue;
     }
 
+    if (sw.hop && sw.hop > 0) sw.hop = Math.max(0, sw.hop - dt);
     const prevPhase = sw.state.phase;
     const target = sw.state.targetShipId ? world.ships.get(sw.state.targetShipId) : undefined;
     let command: BoarderCommand = { kind: 'wait' };
@@ -474,6 +485,11 @@ export function stepSwimmers(world: World, dt: number): void {
       if (sw.returning && dir.x === 0 && dir.z === 0) {
         const dx = home.x - sw.state.x, dz = home.z - sw.state.z, len = Math.hypot(dx, dz);
         dir = len > 1e-6 ? { x: dx / len, z: dz / len } : dir;
+        // On land the way home goes round trunks, huts, tall rocks, steep faces and enemies (the nearest clear heading), not straight through them.
+        if (sw.ashore && len > 1e-6) {
+          const st = steerAround(sw.state.x, sw.state.z, home.x, home.z, { look: 5, side: sw.avoidSide ?? 0, obstacles: world.bodies?.(sw.state.x, sw.state.z, 10) ?? [], clear: sw.hop && sw.hop > 0 ? JUMP_MAX_H : undefined });
+          dir = { x: st.dx, z: st.dz }; if (st.side) sw.avoidSide = st.side; else sw.avoidSide = undefined;
+        }
       }
       if (dir.x !== 0 || dir.z !== 0) {
         // Walking ashore is stepped below by the shared runner (stamina, acceleration, momentum); everything else swims at a constant speed.
@@ -505,7 +521,7 @@ export function stepSwimmers(world: World, dt: number): void {
     clampToWorld(sw.state);
     // Walking ashore: houses, huts and tree trunks are solid.
     if (sw.ashore && sw.state.phase === 'swimming') {
-      const q = pushOutOfStructures(sw.state.x, sw.state.z, 0.5); sw.state.x = q.x; sw.state.z = q.z;
+      const q = pushOutOfStructures(sw.state.x, sw.state.z, 0.5, sw.hop && sw.hop > 0 ? JUMP_MAX_H : HOP_MAX_H); sw.state.x = q.x; sw.state.z = q.z;
       // Caves: entrance rock is solid, the recess leads in, the interior walls hold you, its mouth leads out (cave.ts in shared).
       const cv = stepCaveWalker(sw.state.x, sw.state.z, 0.5);
       sw.state.x = cv.x; sw.state.z = cv.z;

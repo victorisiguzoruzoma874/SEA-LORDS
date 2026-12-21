@@ -185,7 +185,7 @@ export class SailingInput {
     if (keyMatches('ship.bow', c) || keyMatches('onfoot.jump', c)) e.preventDefault();
     if (e.repeat) return;
     // On land the use key is "interact" (E) and the ship's keys do nothing; the combat / jump keys are handled elsewhere.
-    if (onLand) { if (keyMatches('onfoot.interact', c)) this.primaryAction(); else if (c === 'Escape' && this.autoReturn) this.cancelReturn(); else if (keyMatches('water.return', c) && this.autoReturn) this.returnToShip(); return; }
+    if (onLand) { if (keyMatches('onfoot.interact', c)) this.primaryAction(); else if (c === 'Escape' && this.autoReturn) this.cancelReturn(); else if (keyMatches('water.return', c)) this.returnToShip(); return; }
     if (keyMatches('ship.primary', c) && !overboard && this.onboard?.view === 'onboard') { this.fKey = c; this.onboard.press(true); return; }
     if (keyMatches('ship.port', c)) this.fire('port');
     else if (keyMatches('ship.starboard', c)) this.fire('starboard');

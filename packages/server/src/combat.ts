@@ -10,7 +10,7 @@ import {
 } from '@ahoy/shared';
 import { isFoundWeapon, type EnemyArchetypeId, type ItemId, type WeaponId } from '../../shared/src/mod/contract.js';
 import type { Vec2 } from '../../shared/src/types.js';
-import { landAt, segmentBlocked, blockedAt } from '@ahoy/shared';
+import { landAt, segmentBlocked, blockedAt, steerAround } from '@ahoy/shared';
 
 /** Enemy damage is balanced against ~100 HP; boarders have BOARDING.maxHp (30). Tuned here, not scattered. */
 export const COMBAT_SERVER = {
@@ -73,11 +73,14 @@ export interface CombatHooks {
   /** The last living enemy of an encounter died. */
   onEncounterCleared?(participants: string[], encounterId: string, flag: string | undefined): void;
 }
-interface Enemy { roam: { to: Vec2 | null; wait: number }; participants: Set<string>; id: string; def: EnemyDef; ai: EnemyAi; self: Defender; spawn: EnemySpawn; deadFor: number; lastAttacker: string | null; windupLeft: number; target: string | null; /** Seconds left of a spawn hold: inert and unhittable (a boss entrance). */ hold?: number; /** Update scheduling (see CombatSystem.fullRate). */ sched?: { acc: number; reduced: boolean; phase: number } }
+interface Enemy { roam: { to: Vec2 | null; wait: number }; participants: Set<string>; id: string; def: EnemyDef; ai: EnemyAi; self: Defender; spawn: EnemySpawn; deadFor: number; lastAttacker: string | null; windupLeft: number; target: string | null; /** Seconds left of a spawn hold: inert and unhittable (a boss entrance). */ hold?: number; /** Which way it last went round an obstacle (-1 / 1), so it keeps rounding it the same way. */ avoidSide?: -1 | 1; /** Update scheduling (see CombatSystem.fullRate). */ sched?: { acc: number; reduced: boolean; phase: number } }
 
 const freshState = (w: WeaponDef): WeaponState => newWeaponState(w);
 const deny = (seq: number, reason: DenyReason): CombatResult => ({ t: 'combat_result', seq, ok: false, reason });
 const starter: WeaponId = 'cutlass_t1';
+
+/** An enemy's body radius in metres: the archetype's own, else a humanoid's shoulder width scaled by its size. */
+const bodyRadiusOf = (def: { bodyRadius?: number; kit: { scale: number } }): number => def.bodyRadius ?? 0.45 * Math.max(0.8, def.kit.scale);
 
 export class CombatSystem {
   /** Optional non-enemy target (the island boss): combat resolves reach/arc/occlusion, the owner applies the damage. */
@@ -119,6 +122,15 @@ export class CombatSystem {
     let alive = 0, dead = 0;
     for (const [id, e] of this.enemies) if (id.startsWith(prefix)) { if (e.self.hp > 0) alive++; else dead++; }
     return { alive, dead };
+  }
+  /** The living enemies within `range` of (x, z) as round bodies (radius from the archetype), for walkers to go round. */
+  bodies(x: number, z: number, range: number): { x: number; z: number; r: number }[] {
+    const out: { x: number; z: number; r: number }[] = [];
+    for (const e of this.enemies.values()) {
+      if (e.self.hp <= 0 || Math.abs(e.ai.pos.x - x) > range || Math.abs(e.ai.pos.z - z) > range) continue;
+      out.push({ x: e.ai.pos.x, z: e.ai.pos.z, r: bodyRadiusOf(e.def) });
+    }
+    return out;
   }
   hpOf(id: string): { hp: number; maxHp: number } | null { const e = this.enemies.get(id); return e ? { hp: Math.max(0, e.self.hp), maxHp: e.def.hp } : null; }
   /** Keep an enemy inert and unhittable for `sec` seconds (an entrance). */
@@ -335,6 +347,7 @@ export class CombatSystem {
     const ev = stepEnemy(e.ai, e.def, e.self, dt, { target: tgt ? { x: tgt.x, z: tgt.z } : null, occluded, noises: heard }, this.rng);
     if (e.def.wander && e.ai.state === 'idle' && !ev.startedAttack) this.roam(e, dt);
     this.keepOnGround(e, prev);
+    this.keepApart(e, all);
     e.target = tgt?.id ?? null;
     if (ev.calledAllies) this.alertAllies(e, ev.calledAllies);
     if (ev.startedAttack) this.events.push({ t: 'combat_telegraph', enemyId: e.id, attackId: ev.startedAttack.id, kind: ev.startedAttack.kind, windupSec: ev.startedAttack.windupSec, reach: ev.startedAttack.reach, halfArc: ev.startedAttack.halfArc });
@@ -378,9 +391,29 @@ export class CombatSystem {
     const p = e.ai.pos;
     if (p.x === prev.x && p.z === prev.z) return;
     if (this.host.standable(p.x, p.z) || !this.host.standable(prev.x, prev.z)) return;
+    // Blocked by a trunk, hut or cliff: slide along it if one axis is free, else go round it (the nearest clear heading towards where it was heading), never stand pressed against it.
     if (this.host.standable(p.x, prev.z)) { p.z = prev.z; return; }
     if (this.host.standable(prev.x, p.z)) { p.x = prev.x; return; }
-    p.x = prev.x; p.z = prev.z;
+    const moved = Math.hypot(p.x - prev.x, p.z - prev.z);
+    const s = steerAround(prev.x, prev.z, prev.x + (p.x - prev.x) * 8, prev.z + (p.z - prev.z) * 8, { radius: Math.min(0.8, bodyRadiusOf(e.def)), look: 3, side: e.avoidSide ?? 0 });
+    e.avoidSide = s.side || e.avoidSide;
+    const nx = prev.x + s.dx * moved, nz = prev.z + s.dz * moved;
+    if (!s.boxed && this.host.standable(nx, nz)) { p.x = nx; p.z = nz; } else { p.x = prev.x; p.z = prev.z; }
+  }
+  /** Bodies are solid: an enemy is pushed out of other living enemies and out of the players on foot, so they never stand inside one another or inside you (only onto ground it may stand on). */
+  private keepApart(e: Enemy, all: CombatantView[]): void {
+    if (e.self.hp <= 0) return;
+    const p = e.ai.pos, r = bodyRadiusOf(e.def);
+    let px = p.x, pz = p.z;
+    const push = (ox: number, oz: number, or: number): void => {
+      const dx = px - ox, dz = pz - oz, min = (r + or) * 0.85, d2 = dx * dx + dz * dz;
+      if (d2 >= min * min) return;
+      const d = Math.sqrt(d2), ux = d > 1e-4 ? dx / d : Math.sin(e.ai.heading + Math.PI), uz = d > 1e-4 ? dz / d : Math.cos(e.ai.heading + Math.PI), k = min - d;
+      px += ux * k * 0.5; pz += uz * k * 0.5;      // half each tick: gentle, no popping
+    };
+    for (const o of this.enemies.values()) { if (o === e || o.self.hp <= 0) continue; if (Math.abs(o.ai.pos.x - px) > 4 || Math.abs(o.ai.pos.z - pz) > 4) continue; push(o.ai.pos.x, o.ai.pos.z, bodyRadiusOf(o.def)); }
+    for (const c of all) { if (Math.abs(c.x - px) > 3 || Math.abs(c.z - pz) > 3) continue; push(c.x, c.z, 0.5); }
+    if ((px !== p.x || pz !== p.z) && this.host.standable(px, pz)) { p.x = px; p.z = pz; }
   }
   private alertAllies(src: Enemy, at: Vec2): void {
     for (const o of this.enemies.values()) {

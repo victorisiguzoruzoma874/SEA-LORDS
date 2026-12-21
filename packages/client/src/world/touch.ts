@@ -89,6 +89,24 @@ const CSS = `
   box-shadow: 0 2px 8px rgba(0,0,0,.45); }
 .ahoy-touch .btn small { font-size: 9px; font-weight: 700; opacity: .85; }
 .ahoy-touch .btn.pressed { transform: scale(.92); filter: brightness(1.3); }
+/* Game-style buttons: an embossed icon above each label, a bevelled gold rim and an inner highlight, so the pad reads as a game controller, not a list of captions. The icon is a CSS mask, so it follows every label change. */
+.ahoy-touch .btn[data-kind="bow"]:not(.land)::before, .ahoy-touch .btn[data-kind="port"]:not(.land)::before, .ahoy-touch .btn[data-kind="starboard"]:not(.land)::before, .ahoy-touch .btn[data-kind="return"]:not(.land)::before, .ahoy-touch .btn[data-kind="primary"]:not(.land)::before, .ahoy-touch .btn[data-kind="view"]:not(.land)::before, .ahoy-touch .btn[data-kind="autoFire"]:not(.land)::before { content: ''; display: block; flex: none; width: 20px; height: 20px; margin-bottom: 1px; background: currentColor; -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; filter: drop-shadow(0 1px 1px rgba(0,0,0,.85)); }
+.ahoy-touch .btn.fire { box-shadow: 0 3px 9px rgba(0,0,0,.55), inset 0 2px 3px rgba(255,255,255,.28), inset 0 -3px 6px rgba(0,0,0,.4), 0 0 0 2px rgba(60,40,16,.85); }
+.ahoy-touch .btn.ctx, .ahoy-touch .btn.view, .ahoy-touch .btn.autofire { box-shadow: 0 3px 9px rgba(0,0,0,.55), inset 0 2px 3px rgba(255,255,255,.26), inset 0 -3px 6px rgba(0,0,0,.4), 0 0 0 2px rgba(60,40,16,.85); border-color: rgba(246,222,150,.85); }
+.ahoy-touch .btn.view::before { width: 16px; height: 16px; }
+.ahoy-touch .btn.autofire::before { width: 14px; height: 14px; }
+.ahoy-touch .btn.ctx::before { width: 22px; height: 22px; }
+.ahoy-touch .btn.pressed { box-shadow: 0 1px 4px rgba(0,0,0,.6), inset 0 3px 8px rgba(0,0,0,.55), 0 0 12px rgba(255,220,140,.5); }
+.ahoy-touch .btn[data-kind="bow"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='8'/%3E%3Cpath d='M12 2v5M12 17v5M2 12h5M17 12h5'/%3E%3C/svg%3E"); }
+.ahoy-touch .btn[data-kind="port"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 14h11l5-3v5l-5-2H3z' fill='black'/%3E%3Cpath d='M21 8l-3 1M21 12l-2 0M21 16l-3-1'/%3E%3C/svg%3E"); }
+.ahoy-touch .btn[data-kind="starboard"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M21 14H10l-5-3v5l5-2h11z' fill='black'/%3E%3Cpath d='M3 8l3 1M3 12h2M3 16l3-1'/%3E%3C/svg%3E"); }
+.ahoy-touch .btn[data-kind="return"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='5' r='2.2'/%3E%3Cpath d='M12 7.5V21M7 11h10M5 14c0 4 3 7 7 7s7-3 7-7'/%3E%3C/svg%3E"); }
+.ahoy-touch .btn[data-kind="primary"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 20V5M6 11l6-6 6 6'/%3E%3C/svg%3E"); }
+.ahoy-touch .btn[data-kind="view"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z'/%3E%3Ccircle cx='12' cy='12' r='3' fill='black'/%3E%3C/svg%3E"); }
+.ahoy-touch .btn[data-kind="autoFire"] { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M13 2L4 14h7l-1 8 9-12h-7z' fill='black'/%3E%3C/svg%3E"); }
+/* the context-action stack keeps its own faces */
+.ahoy-touch .ctxa .btn::before { display: none; }
+
 .ahoy-touch .btn.dim { opacity: .45; }
 .ahoy-touch .btn.fire { width: 58px; height: 58px; background: radial-gradient(circle at 40% 30%, rgba(150,60,40,.95), rgba(70,22,14,.95)); }
 .ahoy-touch .btn.fire .cd { position: absolute; inset: -2px; border-radius: 50%; pointer-events: none; }

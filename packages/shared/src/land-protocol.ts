@@ -8,9 +8,11 @@ export type LandC2S =
   /** Climb back aboard your own ship from shore or the pier (must be within LAND.reboardReach of the hull). */
   | { t: 'reboard' }
   /** Hold to run while on foot (walk speed otherwise). Sent on change only. */
-  | { t: 'sprint'; on: boolean };
+  | { t: 'sprint'; on: boolean }
+  /** Jump: for a moment low obstacles (rocks up to JUMP_MAX_H) can be cleared. Ignored unless on foot. */
+  | { t: 'hop' };
 
-export const LAND_C2S_TYPES = ['disembark', 'reboard', 'sprint'] as const;
+export const LAND_C2S_TYPES = ['disembark', 'reboard', 'sprint', 'hop'] as const;
 
 /** Parse untrusted JSON into a LandC2S message, or null. Mirrors the style of session.ts parsing. */
 export function parseLandMessage(data: unknown): LandC2S | null {
@@ -20,6 +22,7 @@ export function parseLandMessage(data: unknown): LandC2S | null {
     case 'disembark': return { t: 'disembark' };
     case 'reboard': return { t: 'reboard' };
     case 'sprint': return typeof d.on === 'boolean' ? { t: 'sprint', on: d.on } : null;
+    case 'hop': return { t: 'hop' };
     default: return null;
   }
 }

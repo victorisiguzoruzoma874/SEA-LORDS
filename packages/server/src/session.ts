@@ -235,7 +235,7 @@ export function validate(data: unknown): ParseResult {
       const now = num(data.now);
       return now === null ? bad('now') : { ok: true, msg: { t: 'ping', now } };
     }
-    case 'disembark': case 'reboard': case 'sprint': {
+    case 'disembark': case 'reboard': case 'sprint': case 'hop': {
       const m = parseLandMessage(data);
       return m ? { ok: true, msg: m } : bad('land message');
     }

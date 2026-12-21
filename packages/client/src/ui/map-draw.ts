@@ -5,7 +5,7 @@
 import { FACTIONS, ISLANDS, islandLayout, shoreRadius, type FactionId } from '@ahoy/shared';
 import type { Store } from '../state/store';
 import { getOnFoot } from '../world/onfoot';
-import { MARK_COLOR, mapMarkers, type MapMarker } from './map-model';
+import { MARK_COLOR, mapMarkers, placeName, type MapMarker } from './map-model';
 import { terrain } from './map-terrain';
 
 const ENEMY = '#ff4a3d';
@@ -110,7 +110,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, v: MapView, store: Store,
     for (const isl of ISLANDS) {
       const x = px(isl.x), y = pz(isl.z) - shoreRadius(isl, -Math.PI / 2) * 1.12 * v.ppm - 4;
       if (!visible(x, y, 120)) continue;
-      const name = isl.name.toUpperCase().split('').join('\u200a');
+      const name = placeName(isl).toUpperCase().split('').join('\u200a');
       ctx.lineWidth = 3.5; ctx.strokeStyle = 'rgba(8, 20, 32, 0.8)'; ctx.strokeText(name, x, y);
       ctx.fillStyle = '#fff4d4'; ctx.fillText(name, x, y);
     }
@@ -118,8 +118,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, v: MapView, store: Store,
     const fs = v.w >= 190 ? 7.5 : v.w >= 120 ? 6.5 : 5.5;
     ctx.font = `600 ${fs}px system-ui, sans-serif`;
     for (const isl of ISLANDS) {
-      const name = islandLayout(isl).settlements[0]?.name;
-      if (!name) continue;
+      const name = placeName(isl);
       const w = ctx.measureText(name).width / 2 + 2, x = Math.max(w, Math.min(v.w - w, px(isl.x)));
       const y = Math.min(v.h - 5, pz(isl.z) + shoreRadius(isl, Math.PI / 2) * 1.15 * v.ppm + fs * 0.6);
       ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(8, 20, 32, 0.85)'; ctx.strokeText(name, x, y);
@@ -153,7 +152,7 @@ export function drawMap(ctx: CanvasRenderingContext2D, v: MapView, store: Store,
         case 'landing': {
           const s = 2.6 * u;
           ctx.fillStyle = MARK_COLOR.landing; ctx.beginPath(); ctx.moveTo(x - s, y + s * 0.77); ctx.lineTo(x, y - s * 1.23); ctx.lineTo(x + s, y + s * 0.77); ctx.closePath(); ctx.fill();
-          if (full && v.ppm >= 0.35) label(m.name, x, y + 21, '#ffe2b0');
+          if (full && v.ppm >= 0.35) label('Landing', x, y + 21, '#ffe2b0');
           marks.push({ x, y, r: 9, name: `${m.name} (landing)`, sub: m.sub });
           break;
         }

@@ -18,7 +18,7 @@ import { PALETTE } from './palette';
 import type { ShipVisual } from './ships';
 import { waveHeight } from './waves';
 import { OwnWalkPredictor, type WalkIntent } from './walk-predict';
-import { cavePush, limitClimb, lowRockAhead, pushOutOfStructures } from '@ahoy/shared';
+import { JUMP_MAX_H, cavePush, limitClimb, lowRockAhead, pushOutOfStructures } from '@ahoy/shared';
 import { clearPlayer, publishPlayer, pushOutOfAnimals } from './animal-solids';
 
 const SNAP_DIST = 40;
@@ -257,11 +257,11 @@ export class SwimmerLayer {
         // Your own walker ashore: predicted locally, reconciled to the server (walk-predict.ts).
         const lead = c.ownLeadSec ?? Math.min(1, c.alpha) * c.intervalSec + c.intervalSec;
         const q = this.predict.step(s, lead, walk, c.dt, (px, pz) => {
-          const r = pushOutOfStructures(px, pz, 0.5), k = cavePush(r.x, r.z, 0.5);
+          const r = pushOutOfStructures(px, pz, 0.5, e.fig.jumpLift() > 0.05 ? JUMP_MAX_H : undefined), k = cavePush(r.x, r.z, 0.5);
           // Animals are solid: you cannot walk through them (then the walls again, so an animal never shoves you into a house).
           const a = pushOutOfAnimals(k.x, k.z, 0.5);
           if (!a.hit) return { x: k.x, z: k.z };
-          const r2 = pushOutOfStructures(a.x, a.z, 0.5), k2 = cavePush(r2.x, r2.z, 0.5);
+          const r2 = pushOutOfStructures(a.x, a.z, 0.5, e.fig.jumpLift() > 0.05 ? JUMP_MAX_H : undefined), k2 = cavePush(r2.x, r2.z, 0.5);
           return { x: k2.x, z: k2.z };
         }, limitClimb);
         x = q.x; z = q.z;

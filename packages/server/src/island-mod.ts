@@ -71,6 +71,7 @@ export class IslandMod {
       onDiver: (pid, x, z, d) => { this.runtime.onDiver(pid, x, z, d); },
       gate: (pid, x, z) => diveGateReason(game.land.progress(pid).items, x, z),   // tide charm at Sleeper's Isle
     };
+    w.bodies = (x, z, range) => this.combat.bodies(x, z, range);
     w.walkBlock = (x, z) => barrierPush(x, z, game.land.world.flags);   // Rumour Rock fallen-rock barrier
     // Home port: dying ashore on the island you bound to wakes you at its lighthouse.
     w.respawnHook = (pid, x, z) => {
