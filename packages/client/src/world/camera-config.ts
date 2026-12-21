@@ -39,7 +39,7 @@ export const OTS_DEFAULTS: Readonly<OtsConfig> = {
   pitch: 0.14, minPitch: -0.85, maxPitch: 1.15,
   fov: 62, sensitivity: 0.0042,
   followTau: 0.05, shoulderTau: 0.18, returnTau: 0.28, collideInTau: 0.035, collideOutTau: 0.4,
-  radius: 0.3,
+  radius: 0.55,
 };
 
 /** Sailing chase camera. The framing itself (distance, height, FOV, damping per state) is CAMERA_STATES in camera-states.ts and scales with the hull. */

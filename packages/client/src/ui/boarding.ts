@@ -245,8 +245,8 @@ export class BoardingPanel {
     toggleClass(this.el, 'phase-swimming', !dead && phase === 'swimming');
     toggleClass(this.el, 'phase-climbing', !dead && phase === 'climbing');
     toggleClass(this.el, 'phase-boarding', !dead && phase === 'boarding');
-    setText(this.phaseEl, dead ? 'Drowned — respawning aboard…' : phase === 'swimming' ? 'In the water' : phase === 'climbing' ? 'Climbing aboard' : 'Boarding');
-    setText(this.targetEl, dead ? '' : target ? target.name : phase === 'swimming' ? 'Swim to an enemy hull' : '');
+    setText(this.phaseEl, dead ? 'Drowned — respawning aboard…' : phase === 'swimming' ? (sw.ashore ? 'Ashore' : 'In the water') : phase === 'climbing' ? 'Climbing aboard' : 'Boarding');
+    setText(this.targetEl, dead ? '' : target ? target.name : phase === 'swimming' ? (sw.ashore ? 'Press R to return to your ship' : 'Swim to an enemy hull') : '');
 
     // Vitals
     const hpFrac = sw.maxHp > 0 ? sw.hp / sw.maxHp : 0;
@@ -264,12 +264,12 @@ export class BoardingPanel {
     }
 
     // Hints (F / R are world-owned keys; the UI only labels them)
-    setHidden(this.climbHint, dead || !(phase === 'swimming' && sw.canClimb));
+    setHidden(this.climbHint, dead || !!sw.ashore || !(phase === 'swimming' && sw.canClimb));
     setHidden(this.climbingHint, dead || phase !== 'climbing');
     setHidden(this.returnHint, dead || phase === 'climbing');
     setText(this.returnLabel, phase === 'boarding' ? 'Dive off & swim home' : used > 0 ? 'Return to bank your loot' : 'Return to your ship');
     setText(this.exposureHint, phase === 'boarding' ? '' : `Cold water: −${BOARDING.exposureDamagePerSec} HP/s`);
-    setHidden(this.exposureHint, dead || phase === 'boarding');
+    setHidden(this.exposureHint, dead || phase === 'boarding' || !!sw.ashore);
 
     // Actions
     const boarding = !dead && phase === 'boarding';

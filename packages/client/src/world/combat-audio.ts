@@ -33,8 +33,11 @@ export interface CombatAudio {
   thud(size?: number, level?: number): void;
   /** A body leaving the ground fast (a pounce, a leap). */
   whoosh(size?: number, level?: number): void;
-  /** One footfall of the player's boots. */
-  step(level?: number): void;
+  /** One footfall of the player's boots on `ground` (grass by default; a ship's deck is wood). */
+  step(level?: number, ground?: 'grass' | 'rock' | 'wood' | 'water'): void;
+  /** Leaving the ground / touching it again after a jump. */
+  jump(level?: number): void;
+  land(level?: number): void;
   /** The player is hit: a muffled body blow. */
   bodyHit(strength?: number): void;
   heartbeat(k?: number): void;
@@ -56,7 +59,7 @@ function userVolume(): number {
 }
 
 /** Minimum seconds between two sounds of one category. */
-const GAP: Record<string, number> = { swish: 0.07, hit: 0.05, clang: 0.08, bite: 0.12, claw: 0.12, growl: 0.9, roar: 1.6, grab: 0.4, wail: 1.2, step: 0.11, thud: 0.1, whoosh: 0.15, body: 0.12, beat: 0.3, charge: 0.4, blast: 0.12 };
+const GAP: Record<string, number> = { jump: 0.3, land: 0.2, swish: 0.07, hit: 0.05, clang: 0.08, bite: 0.12, claw: 0.12, growl: 0.9, roar: 1.6, grab: 0.4, wail: 1.2, step: 0.11, thud: 0.1, whoosh: 0.15, body: 0.12, beat: 0.3, charge: 0.4, blast: 0.12 };
 /** Base pitch of each power's ringing tone, and how noisy / bright it is. */
 const MAGIC: Record<MagicKind, { f: number; noise: BiquadFilterType; nf: number; tone: OscillatorType; low: number }> = {
   acid: { f: 220, noise: 'bandpass', nf: 900, tone: 'sawtooth', low: 0.5 },
@@ -221,13 +224,17 @@ export function createCombatAudio(): CombatAudio {
       const k = Math.max(0.2, Math.min(2, size)), dur = 0.25 + 0.15 * k;
       noiseBurst('bandpass', 380 / k + 200, 1600 / k + 300, 0.9, dur, 0.18 * v, dur * 0.6);
     },
-    step(level = 1) {
+    step(level = 1, ground = 'grass') {
       const v = gate('step', level); if (!v) return;
-      if (!clip(['step'], 0.55 * v, 0.92 + Math.random() * 0.16)) { tone(110, 60, 0.07, 0.07 * v, 'sine', 0, 0.004); noiseBurst('lowpass', 900, 250, 0.8, 0.08, 0.06 * v, 0.004); }
+      const set: readonly SampleName[] = ground === 'wood' ? ['stepwood'] : ground === 'rock' ? ['steprock'] : ground === 'water' ? ['stepwater'] : ['stepgrass', 'step2', 'step'];
+      if (!clip(set, 0.55 * v, 0.92 + Math.random() * 0.16)) { tone(110, 60, 0.07, 0.07 * v, 'sine', 0, 0.004); noiseBurst('lowpass', 900, 250, 0.8, 0.08, 0.06 * v, 0.004); }
     },
+    jump(level = 1) { const v = gate('jump', level); if (v) clip(['jump'], 0.7 * v); },
+    land(level = 1) { const v = gate('land', level); if (!v) return; if (!clip(['land'], 0.75 * v)) tone(110, 55, 0.1, 0.1 * v, 'sine', 0, 0.004); },
     bodyHit(strength = 0.5) {
       const v = gate('body', 1); if (!v) return;
       const s = Math.max(0, Math.min(1, strength));
+      clip(['hurt'], (0.55 + 0.25 * s) * v, 0.95 + Math.random() * 0.1);
       clip(['armor', 'chain'], 0.3 * v, 0.9, 0.005);
       tone(120, 48, 0.2 + 0.1 * s, (0.26 + 0.18 * s) * v, 'sine', 0, 0.003);
       noiseBurst('lowpass', 1200, 200, 0.9, 0.16, (0.18 + 0.1 * s) * v, 0.003);

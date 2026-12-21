@@ -23,8 +23,8 @@ describe('adaptive quality', () => {
     vi.stubGlobal('document', { hidden: false });
     const q = new QualityManager(); const tiers: number[] = []; q.onShadowTier(t => tiers.push(t));
     feed(q, 20, 6);   // warm-up
-    for (let i = 0; i < 12 && q.resolutionScale > 0.75; i++) feed(q, 20, 8);
-    expect(q.resolutionScale).toBe(0.75); expect(q.shadowTier).toBe(0);
+    for (let i = 0; i < 12 && q.resolutionScale > 0.6; i++) feed(q, 20, 8);
+    expect(q.resolutionScale).toBe(0.6); expect(q.shadowTier).toBe(0);
     feed(q, 20, 8);
     expect(q.shadowTier).toBe(1); expect(tiers).toEqual([1]);
     feed(q, 60, 8); feed(q, 60, 8);

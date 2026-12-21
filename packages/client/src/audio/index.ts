@@ -59,17 +59,30 @@ export function createAudio(store: Store): void {
     const level = attenuation(event);
     switch (event.e) {
       case 'cannon_fired': if (allowed('cannon', 0.045) && level > 0.01) { tone(105, 28, 0.7, 0.35 * level); burst(900, 0.42, 0.55 * level); } break;
-      case 'splash': if (allowed('splash', 0.12)) burst(1900, 0.45, 0.17 * level, 'bandpass'); break;
-      case 'hit': if (allowed('hit', 0.09)) { clip(['wood'], 0.7 * level, 0.8); burst(1200, 0.22, 0.38 * level); tone(160, 45, 0.18, 0.15 * level, 'triangle'); } break;
-      case 'ship_sunk': if (allowed('sink', 0.5)) { tone(110, 24, 2.5, 0.23 * level, 'sawtooth'); burst(450, 1.7, 0.25 * level); } break;
+      case 'splash': if (allowed('splash', 0.12) && !clip(['splash'], 0.55 * level, 0.95)) burst(1900, 0.45, 0.17 * level, 'bandpass'); break;
+      case 'hit': if (allowed('hit', 0.09)) { clip(['cannonhit'], 0.8 * level); clip(['wood'], 0.5 * level, 0.8); burst(1200, 0.22, 0.38 * level); tone(160, 45, 0.18, 0.15 * level, 'triangle'); } break;
+      case 'ship_sunk': if (allowed('sink', 0.5)) { clip(['boom'], 0.9 * level, 0.8); tone(110, 24, 2.5, 0.23 * level, 'sawtooth'); burst(450, 1.7, 0.25 * level); } break;
       case 'chest_collected': if (own && allowed('coin', 0.2) && !clip(['coin1', 'coin3'], 0.8)) chime([880, 1320, 1760]); break;
       case 'extracted': if (own && allowed('coin', 0.2)) { clip(['coin2'], 0.8); chime([523.25, 659.25, 783.99, 1046.5]); } break;
       case 'level_up': if (event.playerId === store.playerId && allowed('level', 0.5)) { clip(['ui3'], 0.7); chime([392, 523.25, 659.25, 783.99], 0.16); } break;
       case 'out_of_ammo': if (own && allowed('empty', 0.2)) { tone(180, 90, 0.06, 0.08, 'square'); burst(2200, 0.04, 0.045); } break;
-      case 'jumped': case 'swimmer_hit': case 'swimmer_died':
-        if (allowed('swimmer', 0.15)) burst(1300, 0.4, 0.22 * level, 'bandpass'); break;
-      case 'returned_aboard': if (event.playerId === store.playerId && allowed('return', 0.2)) burst(700, 0.2, 0.1); break;
+      case 'jumped': if (allowed('swimmer', 0.15)) { if (!clip(['dive', 'splash'], 0.6 * level)) burst(1300, 0.4, 0.22 * level, 'bandpass'); } break;
+      case 'swimmer_hit': if (allowed('swimmer', 0.15)) { if (!clip(['hurt'], 0.7 * level)) burst(1300, 0.4, 0.22 * level, 'bandpass'); } break;
+      case 'swimmer_died': if (allowed('swimmer', 0.15)) { if (!clip(['death'], 0.8 * level)) burst(1300, 0.4, 0.22 * level, 'bandpass'); } break;
+      case 'returned_aboard': if (event.playerId === store.playerId && allowed('return', 0.2) && !clip(['climb'], 0.6)) burst(700, 0.2, 0.1); break;
     }
+  }
+  /** Swim strokes: one splashy stroke clip every ~1.1 s while your swimmer actually moves through the water (the underwater loop-clip when diving). */
+  let swimAt = -100, swimPos: { x: number; z: number; t: number } | null = null;
+  function swimSound() {
+    const sw = store.mode === 'sea' ? store.snapshot?.you?.swimmer : null;
+    if (!ctx || !sw || sw.ashore || !(sw.hp > 0) || sw.phase !== 'swimming') { swimPos = null; return; }
+    const now = ctx.currentTime, prev = swimPos; swimPos = { x: sw.x, z: sw.z, t: now };
+    if (!prev || now - prev.t < 0.05) { if (!prev) swimPos = { x: sw.x, z: sw.z, t: now }; return; }
+    const speed = Math.hypot(sw.x - prev.x, sw.z - prev.z) / (now - prev.t);
+    const diving = !!sw.diving || (sw.depth ?? 0) > 0.4;
+    if (speed < 0.6 || now - swimAt < (diving ? 1.5 : 1.0) || !allowed('swim', 0.5)) return;
+    swimAt = now; clip([diving ? 'underwater' : 'swim'], diving ? 0.35 : 0.4, 0.95);
   }
   function update() {
     // voyage_end clears the snapshot before the departing ship's final event arrives.
@@ -80,6 +93,7 @@ export function createAudio(store: Store): void {
     master.gain.setTargetAtTime(store.settings.muted || document.hidden ? 0 : volume * 0.65, ctx.currentTime, 0.04);
     if (voyageChanged && store.lastVoyage?.outcome === 'extracted' && allowed('coin', 0.2)) { clip(['coin2'], 0.8); chime([523.25, 659.25, 783.99, 1046.5]); }
     if (voyageChanged && store.lastVoyage?.outcome === 'sunk' && allowed('sink', 0.5)) { tone(110, 24, 2.5, 0.23, 'sawtooth'); burst(450, 1.7, 0.25); }
+    swimSound();
     const atSea = store.mode === 'sea' && store.status === 'connected';
     const ship = store.snapshot?.ships.find(s => s.id === store.snapshot?.you?.shipId);
     const speed = atSea ? Math.min(1, Math.abs(ship?.speed ?? 0) / 16) : 0;
