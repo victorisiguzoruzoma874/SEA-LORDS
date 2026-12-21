@@ -225,8 +225,9 @@ export function createCombatAudio(): CombatAudio {
       noiseBurst('bandpass', 380 / k + 200, 1600 / k + 300, 0.9, dur, 0.18 * v, dur * 0.6);
     },
     step(level = 1, ground = 'grass') {
+      if (ground === 'water') return;   // no sound in the water
       const v = gate('step', level); if (!v) return;
-      const set: readonly SampleName[] = ground === 'wood' ? ['stepwood'] : ground === 'rock' ? ['steprock'] : ground === 'water' ? ['swim'] : ['stepgrass', 'step2', 'step'];
+      const set: readonly SampleName[] = ground === 'wood' ? ['stepwood'] : ground === 'rock' ? ['steprock'] : ['stepgrass', 'step2', 'step'];
       if (!clip(set, 0.55 * v, 0.92 + Math.random() * 0.16)) { tone(110, 60, 0.07, 0.07 * v, 'sine', 0, 0.004); noiseBurst('lowpass', 900, 250, 0.8, 0.08, 0.06 * v, 0.004); }
     },
     jump(level = 1) { const v = gate('jump', level); if (v) clip(['jump'], 0.7 * v); },
