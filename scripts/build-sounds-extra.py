@@ -14,11 +14,11 @@ PICK = {  # out name -> (file, max seconds)
  'splash': (f'{cug}/splash2.wav', 1.4), 'cannonhit': (f'{top}/cannonball_tap.wav', 0.6), 'boom': (f'{cug}/explosion.wav', 2.4),
  'death': (f'{top}/snd_death1.wav', 2.4),
  'step2': (f'{top}/snd_footsteps1.wav', 0.5), 'stepgrass': (f'{mv}/03_Step_grass_03.wav', 0.5), 'steprock': (f'{mv}/08_Step_rock_02.wav', 0.5),
- 'stepwood': (f'{mv}/12_Step_wood_03.wav', 0.5), 'stepwater': (f'{mv}/14_Step_water_02.wav', 0.7),
- 'jump': (f'{mv}/30_Jump_03.wav', 0.8), 'land': (f'{mv}/45_Landing_01.wav', 0.7), 'dive': (f'{mv}/52_Dive_02.wav', 1.2), 'underwater': (f'{mv}/26_Swim_Submerged_02.wav', 1.6),
+ 'stepwood': (f'{mv}/12_Step_wood_03.wav', 0.5),
+ 'jump': (f'{mv}/30_Jump_03.wav', 0.8), 'land': (f'{mv}/45_Landing_01.wav', 0.7), 'dive': (f'{mv}/52_Dive_02.wav', 1.2),
  'hurt': (f'{mv}/61_Hit_03.wav', 0.8), 'climb': (f'{mv}/42_Cling_climb_03.wav', 0.9),
 }
-# NOTE: swim.ogg is hand-synthesized (soft-attack filtered-noise stroke + gurgle), not built from swim.wav, whose sharp thud read as a footstep. Don't re-add it here.
+# NOTE: swim.ogg is the user's swim.wav converted straight to Ogg (no trim or normalising); it is not built here.
 total = 0
 for name, (f, cap) in PICK.items():
     raw = subprocess.run([FF, '-v', 'error', '-i', f, '-ac', '1', '-ar', str(SR), '-f', 'f32le', '-'], capture_output=True, check=True).stdout

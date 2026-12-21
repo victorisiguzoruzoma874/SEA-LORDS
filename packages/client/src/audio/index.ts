@@ -72,17 +72,15 @@ export function createAudio(store: Store): void {
       case 'returned_aboard': if (event.playerId === store.playerId && allowed('return', 0.2) && !clip(['climb'], 0.6)) burst(700, 0.2, 0.1); break;
     }
   }
-  /** Swim strokes: one splashy stroke clip every ~1.1 s while your swimmer actually moves through the water (the underwater loop-clip when diving). */
+  /** Swim strokes: the swim sound (swim.wav) every ~1.2 s while your swimmer is in the water, swimming or treading. */
   let swimAt = -100, swimPos: { x: number; z: number; t: number } | null = null;
   function swimSound() {
     const sw = store.mode === 'sea' ? store.snapshot?.you?.swimmer : null;
     if (!ctx || !sw || sw.ashore || !(sw.hp > 0) || sw.phase !== 'swimming') { swimPos = null; return; }
     const now = ctx.currentTime, prev = swimPos; swimPos = { x: sw.x, z: sw.z, t: now };
     if (!prev || now - prev.t < 0.05) { if (!prev) swimPos = { x: sw.x, z: sw.z, t: now }; return; }
-    const speed = Math.hypot(sw.x - prev.x, sw.z - prev.z) / (now - prev.t);
-    const diving = !!sw.diving || (sw.depth ?? 0) > 0.4;
-    if (speed < 0.6 || now - swimAt < (diving ? 1.5 : 1.0) || !allowed('swim', 0.5)) return;
-    swimAt = now; clip([diving ? 'underwater' : 'swim'], diving ? 0.35 : 0.4, 0.95);
+    if (now - swimAt < 1.2 || !allowed('swim', 0.5)) return;   // moving or treading water in place: the same swim sound
+    swimAt = now; clip(['swim'], 0.8, 0.95);
   }
   function update() {
     // voyage_end clears the snapshot before the departing ship's final event arrives.

@@ -982,6 +982,83 @@ export const STAB_KEYS = [
   [0.55, -0.12, 1.32, 0.58, 0.0, 0.0, 0.8],
   [0.82, -0.15, 1.3, 0.3, 0.0, 0.1, 0.1],
 ];
+// ───────── samurai style (the player's fight stance and cuts) ─────────
+// Hand-keyed from a reference clip of a katana fighter: a low, wide crouch with the weight forward and the blade held low and out to the right, then cuts
+// that spring from the crouch (a lunging dash cut, a leaping overhead chop, a kneeling horizontal sweep, a rising diagonal cut). Every cut starts and ends in the same
+// low stance, and its blow lands at IMPACT_U.slash (u = 0.4), so it chains and stays in step with the server's strike.
+// Each key is named fields over the stance (a field left out keeps the stance value). Hand = right (blade) hand target in root space (x negative = to the character's right,
+// y up, z ahead); blade = its yaw (+ toward the left) and pitch (+ up); free = left hand target; front/back = right / left foot z; lift = metres both feet leave the ground.
+interface SamKey { u: number; drop?: number; hz?: number; hipYaw?: number; lean?: number; twist?: number; look?: number; hx?: number; hy?: number; hzz?: number; by?: number; bp?: number; front?: number; back?: number; fx?: number; fy?: number; fz?: number; lift?: number; two?: number }
+const SAM_BASE: Required<SamKey> = { u: 0, drop: -0.26, hz: 0.06, hipYaw: 0.3, lean: 0.42, twist: 0.25, look: -0.3, hx: -0.3, hy: 0.78, hzz: 0.34, by: -0.95, bp: -0.12, front: 0.42, back: -0.42, fx: 0.34, fy: 0.82, fz: -0.08, lift: 0, two: 0 };
+const SAM_ORDER = ['drop', 'hz', 'hipYaw', 'lean', 'twist', 'look', 'hx', 'hy', 'hzz', 'by', 'bp', 'front', 'back', 'fx', 'fy', 'fz', 'lift', 'two'] as const;
+const samKeys = (keys: SamKey[]): number[][] => keys.map((k) => { const f = { ...SAM_BASE, ...k }; return [f.u, ...SAM_ORDER.map((n) => f[n])]; });
+const REST = (u: number): SamKey => ({ u });
+const SAM_STANCE = samKeys([REST(0)])[0]!;
+/** Lunging dash cut: coil low with the blade trailing behind, drive forward and cut across at chest height, finish with the blade flung out front. */
+export const SAM_DASH = samKeys([
+  REST(0),
+  { u: 0.2, drop: -0.38, hz: -0.1, hipYaw: 0.7, lean: 0.7, twist: 0.7, look: -0.2, hx: -0.4, hy: 0.7, hzz: -0.12, by: -1.55, bp: -0.3, front: 0.2, back: -0.62, fx: 0.3, fy: 0.75, fz: -0.2 },
+  { u: 0.34, drop: -0.38, hz: -0.1, hipYaw: 0.7, lean: 0.7, twist: 0.7, look: -0.2, hx: -0.4, hy: 0.7, hzz: -0.12, by: -1.55, bp: -0.3, front: 0.2, back: -0.62, fx: 0.3, fy: 0.75, fz: -0.2 },
+  { u: 0.46, drop: -0.34, hz: 0.46, hipYaw: -0.4, lean: 0.55, twist: -0.55, look: 0.2, hx: -0.12, hy: 1.1, hzz: 0.62, by: 0.5, bp: 0.1, front: 0.9, back: -0.3, fx: 0.4, fy: 0.9, fz: 0.0, lift: 0.04 },
+  { u: 0.68, drop: -0.4, hz: 0.5, hipYaw: -0.7, lean: 0.5, twist: -0.8, look: 0.4, hx: 0.3, hy: 1.0, hzz: 0.6, by: 0.95, bp: 0.15, front: 0.95, back: -0.4, fx: 0.3, fy: 0.5, fz: -0.1 },
+  REST(0.85),
+]);
+/** Leaping overhead chop: sink, spring up with the blade raised in both hands behind the head, chop down as the feet land into a deep crouch. */
+export const SAM_LEAP = samKeys([
+  REST(0),
+  { u: 0.16, drop: -0.46, lean: 0.6, twist: 0.1, hx: -0.18, hy: 0.5, hzz: 0.3, fx: 0.18, fy: 0.55, fz: 0.3 },
+  { u: 0.3, drop: 0.02, hz: 0.12, hipYaw: 0.1, lean: -0.1, twist: 0, look: 0, hx: -0.1, hy: 2.0, hzz: -0.1, by: -0.05, bp: 1.3, front: 0.35, back: -0.1, fx: 0.1, fy: 1.92, fz: -0.1, lift: 0.34, two: 1 },
+  { u: 0.4, drop: -0.05, hz: 0.24, hipYaw: 0, lean: 0.6, twist: 0, look: 0, hx: -0.05, hy: 1.3, hzz: 0.6, by: 0, bp: -0.4, front: 0.6, back: 0.1, fx: -0.02, fy: 1.2, fz: 0.5, lift: 0.28, two: 1 },
+  { u: 0.55, drop: -0.46, hz: 0.24, hipYaw: 0, lean: 0.75, twist: 0, look: 0, hx: -0.1, hy: 0.8, hzz: 0.7, by: 0, bp: -0.85, front: 0.65, back: -0.2, fx: 0.0, fy: 0.75, fz: 0.62, two: 1 },
+  REST(0.85),
+]);
+/** Kneeling sweep: drop almost to a knee, wind the blade across the body to the left, then sweep it out wide to the right at hip height while the trunk unwinds. */
+export const SAM_SWEEP = samKeys([
+  REST(0),
+  { u: 0.2, drop: -0.42, lean: 0.7, hipYaw: 0.9, twist: 0.9, look: -0.7, hx: 0.3, hy: 0.9, hzz: 0.5, by: 1.5, bp: 0.0, fx: 0.4, fy: 0.9, fz: 0.2 },
+  { u: 0.34, drop: -0.42, lean: 0.7, hipYaw: 0.9, twist: 0.9, look: -0.7, hx: 0.3, hy: 0.9, hzz: 0.5, by: 1.5, bp: 0.0, fx: 0.4, fy: 0.9, fz: 0.2 },
+  { u: 0.46, drop: -0.52, hz: 0.12, hipYaw: -0.6, lean: 0.7, twist: -0.9, look: 0.6, hx: -0.65, hy: 0.72, hzz: 0.5, by: -1.0, bp: -0.05, front: 0.7, back: -0.55, fx: -0.2, fy: 0.7, fz: -0.4, lift: 0.0 },
+  { u: 0.68, drop: -0.52, hz: 0.12, hipYaw: -0.8, lean: 0.65, twist: -1.0, look: 0.7, hx: -0.75, hy: 0.6, hzz: 0.25, by: -1.45, bp: -0.1, front: 0.7, back: -0.5, fx: -0.1, fy: 0.6, fz: -0.5 },
+  REST(0.85),
+]);
+/** Rising diagonal cut: step in from the low-right, cut up through the foe to a high left finish, the free hand thrown back for balance. */
+export const SAM_RISE = samKeys([
+  REST(0),
+  { u: 0.22, drop: -0.36, hz: -0.05, hipYaw: 0.35, lean: 0.7, twist: 0.65, look: -0.45, hx: -0.5, hy: 0.45, hzz: 0.35, by: -1.35, bp: -0.5, front: 0.5, back: -0.5, fx: 0.2, fy: 0.9, fz: -0.2 },
+  { u: 0.34, drop: -0.36, hz: -0.05, hipYaw: 0.35, lean: 0.7, twist: 0.65, look: -0.45, hx: -0.5, hy: 0.45, hzz: 0.35, by: -1.35, bp: -0.5, front: 0.5, back: -0.5, fx: 0.2, fy: 0.9, fz: -0.2 },
+  { u: 0.46, drop: -0.3, hz: 0.35, hipYaw: -0.3, lean: 0.6, twist: -0.3, look: 0.3, hx: -0.05, hy: 1.25, hzz: 0.55, by: 0.4, bp: 0.45, front: 0.8, back: -0.3, fx: 0.5, fy: 0.5, fz: -0.2 },
+  { u: 0.68, drop: -0.28, hz: 0.4, hipYaw: -0.5, lean: 0.55, twist: -0.55, look: 0.55, hx: 0.3, hy: 1.75, hzz: 0.3, by: 0.2, bp: 1.0, front: 0.85, back: -0.35, fx: 0.55, fy: 0.55, fz: -0.5 },
+  REST(0.86),
+]);
+export const SAMURAI_CUTS: readonly (readonly (readonly number[])[])[] = [SAM_DASH, SAM_LEAP, SAM_SWEEP, SAM_RISE];
+const SAM_V: number[] = new Array(24).fill(0);
+/** Writes the samurai pose for one set of values (the stance row, or a spline through a cut's keys). */
+function samuraiApply(P: PoseState, c: PoseCtx, v: readonly number[], sway = 0): void {
+  const { d } = c;
+  // v is a spline output: index = key column - 1 (the u column is dropped).
+  const [drop, hz, hyaw, sp, syaw, hd, hx, hy, hzz, by, bp, ff, bf, fx, fy, fz, lift, two] = v as number[] as [number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number, number];
+  P.hipsPos.set(-0.02, Y.hips + drop + 0.012 * sway + lift * 0.6, hz);
+  P.hips.set(0.1, hyaw, 0); P.spine.set(sp, syaw, 0); P.chest.set(0.05, syaw * 0.5, 0); P.head.set(-0.3 * Math.min(1, Math.max(0, sp)) - 0.1, hd - syaw - hyaw * 0.4, 0);
+  const wide = d.hw + 0.2;
+  P.legR.ik = true; P.legL.ik = true;
+  P.legR.target.set(-wide, Y.ankle + Math.max(0, lift), ff); P.legR.pole.set(-0.55, 0, 1); P.legR.pitch = lift > 0.05 ? 0.5 : 0;
+  P.legL.target.set(wide + 0.04, Y.ankle + Math.max(0, lift) * 0.8, bf); P.legL.pole.set(0.6, 0, 1); P.legL.pitch = lift > 0.05 ? 0.4 : 0;
+  P.armR.ik = true; P.armR.target.set(hx, hy, hzz); P.armR.pole.set(-1, -0.4, -0.5); P.armR.hand.set(0, 0, 0);
+  weaponProp(P, c, 'cutlass'); aimDir(P.propDir, P.propUp, by, bp);
+  if (two > 0.5) { P.armL.ik = true; P.armL.target.set(fx, fy, fz); P.armL.pole.set(1, -0.5, -0.4); P.armL.hand.set(0, 0, 0); P.twoHand = true; }
+  else { P.armL.ik = true; P.armL.target.set(fx, fy, fz); P.armL.pole.set(1, -0.4, -0.5); P.armL.hand.set(0, 0, 0); }
+}
+/** The low fight stance (held in the guard): a slow breathing sway. */
+function samuraiStance(P: PoseState, c: PoseCtx): void {
+  stand(P, c.d);
+  const w = TAU * frac(c.T / POSE_LOOP.guard);
+  samuraiApply(P, c, SAM_STANCE.slice(1), Math.sin(w));
+}
+function samuraiCut(P: PoseState, c: PoseCtx, u: number): void {
+  stand(P, c.d);
+  const keys = SAMURAI_CUTS[(c.combo ?? 0) % SAMURAI_CUTS.length]!;
+  samuraiApply(P, c, spline(u, keys, SAM_V));
+}
 const fightFeet = (P: PoseState, d: BuildDims, step = 0): void => {
   P.legR.target.set(-d.hw - 0.06, Y.ankle, 0.24 + step); P.legR.pole.set(-0.3, 0, 1);
   P.legL.target.set(d.hw + 0.1, Y.ankle, -0.2); P.legL.pole.set(0.5, 0, 1); P.legL.pitch = 0;
@@ -1004,6 +1081,7 @@ function spearHold(P: PoseState, th: number, lift = 1.22, tilt = 0.3): void {
 const isSpear = (c: PoseCtx): boolean => c.weapon === 'harpoon';
 
 function guardPose(P: PoseState, c: PoseCtx): void {
+  if (c.mocap && !isSpear(c)) { samuraiStance(P, c); return; }
   const { d, T } = c; stand(P, d);
   const u = frac(T / POSE_LOOP.guard), w = TAU * u;
   fightFeet(P, d);
@@ -1049,6 +1127,7 @@ function slash(P: PoseState, c: PoseCtx): void {
     spearHold(P, th - 0.25 * back, 1.2 + 0.1 * back, 0.34);
     return;
   }
+  if (c.mocap) { samuraiCut(P, c, u); return; }
   if (c.mocapCombat ?? c.mocap) {
     // Motion-captured cut, alternating outward / inward; its blow is placed at the shared impact phase so the visible hit lands with the server's.
     const id = SLASH_COMBO[(c.combo ?? 0) % SLASH_COMBO.length]!;
