@@ -21,6 +21,7 @@ import { Feed } from './feed';
 import { Hud } from './hud';
 import { Lobby } from './lobby';
 import { Minimap } from './minimap';
+import { WorldMap } from './world-map';
 import { Modal } from './modal';
 import { NpcPanel } from './npc';
 import { SkillsPopover } from './progression';
@@ -55,6 +56,7 @@ export function createUI(root: HTMLElement, store: Store, net: Connection, onboa
   const dive = new DiveUI(store, net);
   const dock = new DockUI(store, net);
   const minimap = new Minimap();
+  const worldMap = new WorldMap(store);
   const trade = new TradeWindow(store, net);
   const chat = new Chat(store, net);
   const feed = new Feed(store);
@@ -78,7 +80,7 @@ export function createUI(root: HTMLElement, store: Store, net: Connection, onboa
   feed.onboardView = () => (boundOnboard ?? getOnboardApi())?.view === 'onboard';
   warModal.onDismiss = (chooseFaction) => { if (chooseFaction && store.mode === 'lobby') lobby.focusFaction(); };
 
-  root.append(lobby.el, hud.el, clock.el, campaign.el, dive.el, dock.el, feed.el, modal.el, warModal.el, settings.el, overlay.el);
+  root.append(lobby.el, hud.el, worldMap.el, clock.el, campaign.el, dive.el, dock.el, feed.el, modal.el, warModal.el, settings.el, overlay.el);
   root.append(quests.el); // keep the quest layer (journal / dialogue / toasts) after the HUD in DOM order, as before
   mountIslandShop(root, store, net, quests.world, modal);
   mountVoyage(net, quests.world, modal);
@@ -103,6 +105,7 @@ export function createUI(root: HTMLElement, store: Store, net: Connection, onboa
       wardrobe.setOpen(false);
       npc.setOpen(false);
       skills.setOpen(false);
+      worldMap.setOpen(false);
       // warModal is NOT closed here: war_ended usually arrives together with voyage_end.
     }
     overlay.update(store);
@@ -165,6 +168,7 @@ export function createUI(root: HTMLElement, store: Store, net: Connection, onboa
     if (e.key === 'Escape') {
       // Close only the topmost layer.
       if (settings.isOpen) settings.setOpen(false);
+      else if (worldMap.isOpen) worldMap.setOpen(false);
       else if (warModal.isOpen) warModal.dismiss(false);
       else if (campaign.isOpen) campaign.setOpen(false);
       else if (dive.isOpen) dive.setLogOpen(false);
@@ -186,6 +190,7 @@ export function createUI(root: HTMLElement, store: Store, net: Connection, onboa
       chat.focus();
       return;
     }
+    if (keyMatches('ui.map', e.code)) { e.preventDefault(); worldMap.toggle(); return; }
     // Boarding fight (rules/boardfight.ts): on the enemy deck only the on-foot keys work (move, attack, guard, weapon slots...): no station, repair, trade or extract hotkeys.
     if (store.snapshot?.you?.fight) { if (keyMatches('ui.skills', e.code)) skills.toggle(); return; }
     const stationN = [1, 2, 3, 4, 5].find((n) => keyMatches(`ship.station${n}`, e.code));

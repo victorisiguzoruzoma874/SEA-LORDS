@@ -20,7 +20,7 @@ describe('default key map', () => {
     expect(new Set(ACTIONS.map((a) => a.id)).size).toBe(ACTIONS.length);
     const per: Record<Context, number> = { onfoot: 0, ship: 0, water: 0, ui: 0 };
     for (const a of ACTIONS) for (const x of a.contexts) per[x]++;
-    expect(per.onfoot).toBeGreaterThan(10); expect(per.ship).toBeGreaterThan(10); expect(per.water).toBeGreaterThan(3); expect(per.ui).toBe(5);
+    expect(per.onfoot).toBeGreaterThan(10); expect(per.ship).toBeGreaterThan(10); expect(per.water).toBeGreaterThan(3); expect(per.ui).toBe(6);
   });
   it('uses the keys most games use on foot', () => {
     const c = new Controls(null);
@@ -130,9 +130,9 @@ describe('persistence', () => {
     const st = mem({ 'ahoy.settings': JSON.stringify({ volume: 0.5, sabotageKey: 'KeyJ' }) });
     const first = new Controls(st);
     expect(first.getKey('water.sabotage')).toBe('KeyB');   // J is the Journal now: refused, the default stays
-    const st2 = mem({ 'ahoy.settings': JSON.stringify({ sabotageKey: 'KeyM' }) });
-    const a = new Controls(st2); expect(a.getKey('water.sabotage')).toBe('KeyM');
-    expect(JSON.parse(st2.data[CONTROLS_STORAGE_KEY]!).keys['water.sabotage']).toBe('KeyM');
+    const st2 = mem({ 'ahoy.settings': JSON.stringify({ sabotageKey: 'KeyU' }) });
+    const a = new Controls(st2); expect(a.getKey('water.sabotage')).toBe('KeyU');
+    expect(JSON.parse(st2.data[CONTROLS_STORAGE_KEY]!).keys['water.sabotage']).toBe('KeyU');
     a.resetKey('water.sabotage');
     expect(new Controls(st2).getKey('water.sabotage')).toBe('KeyB');
   });

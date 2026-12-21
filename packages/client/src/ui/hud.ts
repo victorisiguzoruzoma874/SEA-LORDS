@@ -297,13 +297,13 @@ export class Hud {
         [keyKbds(['move.forward', 'move.back']), 'Sail'], [keyKbds(['move.left', 'move.right']), 'Steer'], [keyKbds(['ship.port', 'ship.starboard']), 'Broadsides'],
         [keyKbds(['ship.bow']), 'Bow gun'], [keyKbds(['ui.camera']), 'Camera'], [keyKbds(['ship.station1', 'ship.station5'], '–'), 'Stations'], [keyKbds(['ship.extract']), 'Extract'], [keyKbds(['ship.trade']), 'Trade'],
         [keyKbds(['ship.repair']), 'Repair'], [keyKbds(['ship.primary']), 'Jump / climb'], [keyKbds(['ship.crew']), 'NPC crew'], [keyKbds(['ship.autofire']), 'Auto-fire'],
-        [keyKbds(['ui.skills']), 'Skills'], [keyKbds(['ui.chat']), 'Chat'],
+        [keyKbds(['ui.skills']), 'Skills'], [keyKbds(['ui.map']), 'World map'], [keyKbds(['ui.chat']), 'Chat'],
       ] as const).map(([k, d]) => h('span', 'ctl', null, ...k.map((n) => (typeof n === 'string' ? h('kbd', null, null, n) : n)), d)));
 
     this.controlsOnboard = h('div', 'controls-strip', null,
       ...([
         [keyKbds(['move.forward', 'move.left', 'move.back', 'move.right'], ''), 'Walk / steer at helm'], [keyKbds(['onfoot.sprint']), 'Run'], [keyKbds(['ship.primary']), 'Interact'],
-        [keyKbds(['ship.view']), 'External view'], [keyKbds(['ship.repair']), 'Repair'], [keyKbds(['ship.station1', 'ship.station5'], '–'), 'Stations'], [keyKbds(['ship.autofire']), 'Auto-fire'], [keyKbds(['ui.chat']), 'Chat'],
+        [keyKbds(['ship.view']), 'External view'], [keyKbds(['ship.repair']), 'Repair'], [keyKbds(['ship.station1', 'ship.station5'], '–'), 'Stations'], [keyKbds(['ship.autofire']), 'Auto-fire'], [keyKbds(['ui.map']), 'World map'], [keyKbds(['ui.chat']), 'Chat'],
       ] as const).map(([k, d]) => h('span', 'ctl', null, ...k.map((n) => (typeof n === 'string' ? h('kbd', null, null, n) : n)), d)));
     this.controlsOnboard.hidden = true;
     this.keysCard = h('section', 'hud-keys ui-panel interactive', { role: 'dialog', 'aria-label': 'Keyboard controls' },

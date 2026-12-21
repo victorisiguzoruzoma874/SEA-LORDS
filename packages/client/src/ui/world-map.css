@@ -1,0 +1,40 @@
+/* Minimap: bottom-left corner on keyboard screens (touch keeps its MAP sheet, ui/responsive-hud.css). Loaded after responsive-hud.css. */
+.ahoy-ui { --map-sz: clamp(170px, 19vw, 230px); }
+html:not([data-touch-controls="on"]) .ahoy-ui .hud .map-panel {
+  position: fixed; left: var(--hud-l); bottom: calc(var(--hud-b) + 44px); top: auto; right: auto;
+  width: var(--map-sz); padding: 4px; margin: 0; z-index: 5;
+}
+html:not([data-touch-controls="on"]) .ahoy-ui .hud .map-panel .minimap-legend { display: none; }
+/* Keep the left dock (Ship / Repairs / Crew) clear of the map under it. */
+html:not([data-touch-controls="on"]) .ahoy-ui .hud-roomy .hud-left { max-height: calc(100% - var(--hud-t) - var(--hud-b) - 52px - var(--map-sz) - 70px); }
+.ahoy-ui .lg-boss::before { background: #ff5a4a; border-radius: 50%; }
+.ahoy-ui .lg-cave::before { background: #f4e3b8; border-radius: 50% 50% 0 0; }
+
+/* World map (M) */
+.ahoy-ui .world-map { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; background: rgba(3, 9, 16, 0.74); pointer-events: auto; }
+.ahoy-ui .world-map[hidden] { display: none; }
+.ahoy-ui .world-map-card {
+  display: flex; flex-direction: column; gap: 8px; width: min(96vw, 1180px); height: min(92vh, 900px); padding: 10px 12px;
+  background: rgba(7, 18, 30, 0.96); border: 1px solid var(--surf-line, rgba(236, 201, 110, 0.6)); border-radius: 10px; pointer-events: auto;
+}
+.ahoy-ui .world-map-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ahoy-ui .world-map-title { margin: 0; font: 700 1.05rem/1 var(--display-font, Georgia, serif); letter-spacing: 0.12em; text-transform: uppercase; color: var(--accent, #ecc96e); }
+.ahoy-ui .world-map-tools { display: flex; gap: 6px; }
+.ahoy-ui .world-map-stage { position: relative; flex: 1; min-height: 0; border-radius: 6px; overflow: hidden; }
+.ahoy-ui .world-map-canvas { display: block; width: 100%; height: 100%; cursor: grab; touch-action: none; }
+.ahoy-ui .world-map-canvas:active { cursor: grabbing; }
+.ahoy-ui .world-map-tip {
+  position: absolute; z-index: 2; display: flex; flex-direction: column; gap: 1px; max-width: 220px; padding: 5px 9px; pointer-events: none;
+  font-size: 0.8rem; color: #fff4d4; background: rgba(6, 16, 26, 0.94); border: 1px solid rgba(236, 201, 110, 0.5); border-radius: 6px;
+}
+.ahoy-ui .world-map-tip[hidden] { display: none; }
+.ahoy-ui .world-map-tip span { color: var(--text-dim, #b9b09a); font-size: 0.72rem; text-transform: capitalize; }
+.ahoy-ui .world-map-legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 0.74rem; color: var(--text-dim, #b9b09a); }
+.ahoy-ui .wl::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 5px; vertical-align: -1px; }
+.ahoy-ui .wl-boss::before { background: #ff5a4a; border-radius: 50%; }
+.ahoy-ui .wl-cave::before { background: #f4e3b8; border-radius: 50% 50% 0 0; }
+.ahoy-ui .wl-merchant::before { background: #f2c94c; border-radius: 50%; }
+.ahoy-ui .wl-pier::before { border: 2px solid #dfe9f2; border-top: 0; border-radius: 0 0 50% 50%; }
+.ahoy-ui .wl-landing::before { background: #e9a24a; clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.ahoy-ui .wl-poi::before { background: #c8b8e8; transform: rotate(45deg) scale(0.8); }
+.ahoy-ui .world-map-help { text-align: center; }
