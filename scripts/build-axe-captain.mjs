@@ -29,7 +29,9 @@ export const HEIGHT_M = 2.2;
 // ───────── clips ─────────
 // id → source file; loop = a seamless cycle. `gun` clips are the small mesh-free exports (another rig scale: the hips are rescaled to this body).
 const CLIPS = [
-  { id: 'idle', file: 'Standing Idle Looking Ver. 1.fbx', loop: true },
+  // An upright stand facing straight ahead, like the walk and run. (The battle-axe "Standing Idle" clips are a low guard turned ~48° side-on: stopping
+  // ashore dropped him into a sideways crouch.)
+  { id: 'idle', file: 'idle.fbx', loop: true, gun: true },
   { id: 'walk', file: 'Walking.fbx', loop: true },
   { id: 'walkBack', file: 'Standing Walk Back.fbx', loop: true },
   { id: 'walkLeft', file: 'Standing Walk Left.fbx', loop: true },
@@ -275,13 +277,23 @@ export function addClips(ids) {
     const c = CLIPS.find((x) => x.id === id); if (!c) throw new Error(`unknown clip ${id}`);
     const fbx = readFbx(c.file); fbx.updateMatrixWorld(true); blobs.clear();
     const clip = fbx.animations[0]; if (!clip) throw new Error(`${c.file}: no animation`);
-    // the same scale and foot height as build(): the bind-pose box of the body meshes
-    const hipsBone = fbx.children.find((o) => o.isBone && o.name === 'mixamorigHips');   // the top-level skeleton is the character's
-    const box = new THREE.Box3(); fbx.traverse((o) => { if (o.isSkinnedMesh && o.name !== 'BattleAxe_GEO' && !/Earrings/.test(o.name)) box.expandByObject(o); });
-    const F = HEIGHT_M / (box.max.y - box.min.y), footY = box.min.y;
-    // check: the GLB's hips rest height must be what this bind pose gives (same character, same scale)
-    const glbHips = j.nodes[nodeOf.get('mixamorigHips')].translation[1], want = hipsBone.position.y * F - footY * F;
-    if (Math.abs(glbHips - want) > 0.01) throw new Error(`${c.file}: hips rest ${want.toFixed(3)} m, GLB has ${glbHips.toFixed(3)} m (not the same character?)`);
+    const rest = j.nodes[nodeOf.get('mixamorigHips')].translation;
+    // hips position (file units) -> model metres: `hx` / `hz` the rest offset, `y(v)` the height
+    let hx, hz, F, footY;
+    if (c.gun) {
+      // a mesh-free export of another rig: its hips are rescaled to this body's, as in build()
+      let hb; fbx.traverse((o) => { if (o.isBone && /Hips$/.test(o.name)) hb = o; });
+      F = rest[1] / hb.position.y; footY = 0; hx = rest[0]; hz = rest[2];
+    } else {
+      // the same scale and foot height as build(): the bind-pose box of the body meshes
+      const hipsBone = fbx.children.find((o) => o.isBone && o.name === 'mixamorigHips');   // the top-level skeleton is the character's
+      const box = new THREE.Box3(); fbx.traverse((o) => { if (o.isSkinnedMesh && o.name !== 'BattleAxe_GEO' && !/Earrings/.test(o.name)) box.expandByObject(o); });
+      F = HEIGHT_M / (box.max.y - box.min.y); footY = box.min.y;
+      // check: the GLB's hips rest height must be what this bind pose gives (same character, same scale)
+      const want = hipsBone.position.y * F - footY * F;
+      if (Math.abs(rest[1] - want) > 0.01) throw new Error(`${c.file}: hips rest ${want.toFixed(3)} m, GLB has ${rest[1].toFixed(3)} m (not the same character?)`);
+      hx = hipsBone.position.x * F; hz = hipsBone.position.z * F;
+    }
     const hipsTrack = clip.tracks.find((t) => /Hips\.position$/.test(t.name));
     const n = hipsTrack.times.length, times = Float32Array.from(hipsTrack.times, (x) => Math.round(x * 1e4) / 1e4);
     const tIn = b.add(times, 'SCALAR', 5126, { min: [times[0]], max: [times[n - 1]] });
@@ -292,7 +304,7 @@ export function addClips(ids) {
       samplers.push({ input: own, output: b.add(Float32Array.from(t.values, r6), 'VEC4', 5126), interpolation: 'LINEAR' }); channels.push({ sampler: samplers.length - 1, target: { node, path: 'rotation' } });
     }
     const v = hipsTrack.values, out = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) { out[i * 3] = hipsBone.position.x * F; out[i * 3 + 1] = v[i * 3 + 1] * F - footY * F; out[i * 3 + 2] = hipsBone.position.z * F; }
+    for (let i = 0; i < n; i++) { out[i * 3] = hx; out[i * 3 + 1] = v[i * 3 + 1] * F - footY * F; out[i * 3 + 2] = hz; }
     samplers.push({ input: tIn, output: b.add(Float32Array.from(out, r6), 'VEC3', 5126), interpolation: 'LINEAR' });
     channels.push({ sampler: samplers.length - 1, target: { node: nodeOf.get('mixamorigHips'), path: 'translation' } });
     const anim = { name: c.id, samplers, channels }, at = j.animations.findIndex((a) => a.name === c.id);

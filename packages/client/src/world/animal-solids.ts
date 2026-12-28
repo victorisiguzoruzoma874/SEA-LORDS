@@ -30,6 +30,20 @@ export function clearPlayer(): void { player = null; }
 export function clearSolids(): void { solids.clear(); player = null; }
 export function solidCount(): number { const t = clock(); let n = 0; for (const e of solids.values()) if (t - e.at <= STALE_MS) n++; return n; }
 
+/** Animals are solid to your walk: take the part of the walk direction that would carry you into one out of it, so you go
+ *  round it. Applied to the direction that is sent to the server, so server and screen follow the same path. */
+export function slideAroundAnimals(x: number, z: number, dx: number, dz: number, r = PLAYER_RADIUS, ahead = 0.6): { dx: number; dz: number } {
+  const len = Math.hypot(dx, dz);
+  if (len < 1e-6) return { dx, dz };
+  const px = x + dx / len * ahead, pz = z + dz / len * ahead, q = pushOutOfAnimals(px, pz, r);
+  if (!q.hit) return { dx, dz };
+  const nl = Math.hypot(q.x - px, q.z - pz);
+  if (nl < 1e-6) return { dx, dz };
+  const nx = (q.x - px) / nl, nz = (q.z - pz) / nl, into = dx * nx + dz * nz;
+  // Heading away (or along): nothing to take out.
+  return into >= 0 ? { dx, dz } : { dx: dx - into * nx, dz: dz - into * nz };
+}
+
 /** Push (x, z), a body of radius `r`, out of every fresh animal circle except `skip`. Two passes so two neighbours do not fight. */
 export function pushOutOfAnimals(x: number, z: number, r: number, skip?: string): { x: number; z: number; hit: boolean } {
   const t = clock();
