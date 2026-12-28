@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { PLAYER_RADIUS, clearSolids, publishPlayer, publishSolid, pushOutOfAnimals, separateAnimal, setSolidClock, sidestep, solidCount, STALE_MS } from './animal-solids';
+import { PLAYER_RADIUS, clearSolids, publishPlayer, publishSolid, pushOutOfAnimals, separateAnimal, setSolidClock, sidestep, slideAroundAnimals, solidCount, STALE_MS } from './animal-solids';
 
 let t = 0;
 const reset = (): void => { t = 0; setSolidClock(() => t); clearSolids(); };
@@ -33,5 +33,17 @@ describe('solid animals', () => {
   it('dead centre does not divide by zero', () => {
     reset(); publishSolid('a', 3, 3, 1);
     const q = pushOutOfAnimals(3, 3, 0.5); expect(Number.isFinite(q.x) && Number.isFinite(q.z)).toBe(true);
+  });
+});
+
+describe('walking into an animal', () => {
+  it('takes the part of the direction that goes into it out, so the server is sent a path round it', () => {
+    reset(); publishSolid('a', 0, 1.3, 0.5);
+    const head = slideAroundAnimals(0, 0, 0, 1);
+    expect(head.dz).toBeCloseTo(0, 5);
+    const glancing = slideAroundAnimals(0.5, 0.2, 0, 1);
+    expect(glancing.dx).toBeGreaterThan(0); expect(glancing.dz).toBeGreaterThan(0); expect(glancing.dz).toBeLessThan(1);
+    expect(slideAroundAnimals(0, 0.4, 0, -1)).toEqual({ dx: 0, dz: -1 });   // walking away is never changed
+    expect(slideAroundAnimals(10, 10, 0, 1)).toEqual({ dx: 0, dz: 1 });
   });
 });

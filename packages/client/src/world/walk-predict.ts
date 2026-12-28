@@ -72,11 +72,14 @@ export class OwnWalkPredictor {
       this.speed = Math.hypot(vx, vz);
     }
     const lead = Math.max(0, Math.min(WALK_PREDICT.maxLeadSec, leadSec));
-    const tx = server.x + vx * lead, tz = server.z + vz * lead;
+    // The point we pull toward must itself be legal (not up a too-steep face or inside a wall the server stops you at),
+    // or the pull drags the figure where the server never goes and it has to jump back.
+    let tx = server.x + vx * lead, tz = server.z + vz * lead;
+    if (limit) { const l = limit(server.x, server.z, tx, tz); tx = l.x; tz = l.z; }
+    ({ x: tx, z: tz } = collide(tx, tz));
     if (!this.active || Math.hypot(this.x - tx, this.z - tz) > WALK_PREDICT.snapDist) {
       this.active = true;
-      const c = collide(tx, tz);
-      this.x = c.x; this.z = c.z;
+      this.x = tx; this.z = tz;
       return { x: this.x, z: this.z };
     }
     const k = 1 - Math.exp(-dt * WALK_PREDICT.correctRate);

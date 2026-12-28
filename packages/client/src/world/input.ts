@@ -17,6 +17,7 @@ import type { Connection } from '../net/connection';
 import type { Store } from '../state/store';
 import { toggleAutoFire } from '../ui/autofire';
 import { stickDrive } from './stick-drive';
+import { slideAroundAnimals } from './animal-solids';
 import { keyMatches } from '../state/controls';
 
 const SEND_INTERVAL_MS = 100;
@@ -314,7 +315,9 @@ export class SailingInput {
   private swimVector(): { dx: number; dz: number } {
     const { fwd, right } = this.swimAxes();
     if (fwd === 0 && right === 0) return { dx: 0, dz: 0 };
-    const v = swimWorldVector(fwd, right, this.cameraForward());
+    let v = swimWorldVector(fwd, right, this.cameraForward());
+    const sw = this.swimmer();
+    if (sw && this.onFoot?.state === 'on_foot') v = slideAroundAnimals(sw.x, sw.z, v.dx, v.dz);
     return { dx: q2(v.dx), dz: q2(v.dz) };
   }
 

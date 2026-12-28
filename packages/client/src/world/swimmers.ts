@@ -19,7 +19,7 @@ import type { ShipVisual } from './ships';
 import { waveHeight } from './waves';
 import { OwnWalkPredictor, type WalkIntent } from './walk-predict';
 import { JUMP_MAX_H, cavePush, limitClimb, lowRockAhead, pushOutOfStructures } from '@ahoy/shared';
-import { clearPlayer, publishPlayer, pushOutOfAnimals } from './animal-solids';
+import { clearPlayer, publishPlayer } from './animal-solids';
 
 const SNAP_DIST = 40;
 /** Climb: feet height below the waterline at the start, and below the deck at the end (hands reach the gunwale). */
@@ -144,6 +144,8 @@ interface Entry {
   moving: boolean;
   /** Swimming the fast crawl (speed well above a normal stroke, with hysteresis so the pose never flickers at the edge). */
   fast?: boolean;
+  /** The hop in progress is the automatic one over a low rock (the server is not told about it). */
+  autoHop?: boolean;
   /** Cached ground normal under the figure and where it was sampled. */
   nrm: { x: number; y: number; z: number; sx: number; sz: number };
 }
@@ -256,19 +258,20 @@ export class SwimmerLayer {
       if (walk) {
         // Your own walker ashore: predicted locally, reconciled to the server (walk-predict.ts).
         const lead = c.ownLeadSec ?? Math.min(1, c.alpha) * c.intervalSec + c.intervalSec;
+        // Only what the server also enforces may hold you here. A hop clears taller rocks only when the server knows about it
+        // (the Jump button sends `hop`; the automatic hop over a low rock does not, and low rocks are stepped over anyway).
+        // Animals steer your walk intent before it is sent (input.ts), so they are not a second, client-only wall.
+        if (e.fig.jumpLift() <= 0.05) e.autoHop = false;
+        const clear = e.fig.jumpLift() > 0.05 && !e.autoHop ? JUMP_MAX_H : undefined;
         const q = this.predict.step(s, lead, walk, c.dt, (px, pz) => {
-          const r = pushOutOfStructures(px, pz, 0.5, e.fig.jumpLift() > 0.05 ? JUMP_MAX_H : undefined), k = cavePush(r.x, r.z, 0.5);
-          // Animals are solid: you cannot walk through them (then the walls again, so an animal never shoves you into a house).
-          const a = pushOutOfAnimals(k.x, k.z, 0.5);
-          if (!a.hit) return { x: k.x, z: k.z };
-          const r2 = pushOutOfStructures(a.x, a.z, 0.5, e.fig.jumpLift() > 0.05 ? JUMP_MAX_H : undefined), k2 = cavePush(r2.x, r2.z, 0.5);
-          return { x: k2.x, z: k2.z };
+          const r = pushOutOfStructures(px, pz, 0.5, clear), k = cavePush(r.x, r.z, 0.5);
+          return { x: k.x, z: k.z };
         }, limitClimb);
         x = q.x; z = q.z;
         publishPlayer(x, z);
         const len = Math.hypot(walk.dx, walk.dz);
         // Low rocks are no obstacle (shared HOP_MAX_H): walking at one makes the figure hop it (the Jump.fbx clip), no button needed.
-        if (len > 1e-6 && this.predict.speed > 0.8 && e.fig.jumpLift() === 0 && lowRockAhead(x, z, walk.dx, walk.dz, 0.5 + this.predict.speed * 0.3)) e.fig.jump();
+        if (len > 1e-6 && this.predict.speed > 0.8 && e.fig.jumpLift() === 0 && lowRockAhead(x, z, walk.dx, walk.dz, 0.5 + this.predict.speed * 0.3)) e.autoHop = e.fig.jump();
         const v = walk.sprint !== undefined ? this.predict.speed : len > 1e-6 ? walk.speed * Math.min(1, len) : 0;
         e.speed += (v - e.speed) * (1 - Math.exp(-c.dt * 12));
         if (len > 1e-6) e.facing += wrap(Math.atan2(walk.dx, walk.dz) - e.facing) * (1 - Math.exp(-c.dt * OWN_TURN_RATE));

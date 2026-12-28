@@ -91,7 +91,8 @@ describe('on-foot view presets in a crowded village', () => {
     const r = new OtsCameraRig(); r.enter(0);
     const len: number[] = [];
     for (let v = 0; v < 3; v++) { r.setView(v); run(r, walled, 4); len.push(r.armLength); }
-    expect(len[0]).toBeLessThan(1);          // Close hugs the player as before
+    expect(len[0]).toBeLessThan(2);          // Close pulls in, but never into the character's back
+    expect(len[0]).toBeGreaterThan(1.4);
     expect(len[1]).toBeGreaterThan(4.5);     // Medium
     expect(len[2]).toBeGreaterThan(len[1] + 3);   // Far
   });

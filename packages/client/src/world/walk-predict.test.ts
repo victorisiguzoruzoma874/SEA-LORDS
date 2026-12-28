@@ -95,3 +95,14 @@ describe('OwnWalkPredictor with shared stamina and momentum', () => {
     expect(fastWhileWinded).toBe(false);
   });
 });
+
+describe('OwnWalkPredictor against something that stops you', () => {
+  it('stays put at a wall instead of being pulled into it and jumping back', () => {
+    const p = new OwnWalkPredictor(), wall = (x: number, z: number) => ({ x, z: Math.min(z, 1) });
+    const server = { x: 0, z: 1 };
+    for (let i = 0; i < 180; i++) {
+      const q = p.step(server, 0.2, { dx: 0, dz: 1, speed: 5 }, DT, wall);
+      expect(q.z).toBeCloseTo(1, 5);
+    }
+  });
+});

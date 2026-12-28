@@ -70,7 +70,11 @@ describe('the model', () => {
     expect(c.height).toBe(AXE_CAPTAIN_HEIGHT_M);
     const head = world(c.bone('mixamorigHead')!), hips = world(c.bone('mixamorigHips')!), foot = world(c.bone('mixamorigLeftFoot')!);
     expect(head.y).toBeGreaterThan(1.65); expect(head.y).toBeLessThan(2.1); expect(foot.y).toBeLessThan(0.3); expect(hips.y).toBeGreaterThan(0.9);
-    expect(head.z - hips.z).toBeGreaterThan(0.05);   // the head leads the hips: he faces +Z
+    // Standing still he faces +Z like the walk and run (left side toward +X), not turned side-on to the way you were going.
+    for (const part of ['UpLeg', 'Arm']) {
+      const l = world(c.bone(`mixamorigLeft${part}`)!), r = world(c.bone(`mixamorigRight${part}`)!);
+      expect(Math.abs(Math.atan2(-(l.z - r.z), l.x - r.x))).toBeLessThan(0.2);
+    }
     c.dispose();
   });
   it('idle at rest, walk and run by speed, the guard holds the block, and he never leaves the ground plane', () => {
