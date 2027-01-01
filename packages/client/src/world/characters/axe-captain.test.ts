@@ -71,10 +71,14 @@ describe('the model', () => {
     const head = world(c.bone('mixamorigHead')!), hips = world(c.bone('mixamorigHips')!), foot = world(c.bone('mixamorigLeftFoot')!);
     expect(head.y).toBeGreaterThan(1.65); expect(head.y).toBeLessThan(2.1); expect(foot.y).toBeLessThan(0.3); expect(hips.y).toBeGreaterThan(0.9);
     // Standing still he faces +Z like the walk and run (left side toward +X), not turned side-on to the way you were going.
-    for (const part of ['UpLeg', 'Arm']) {
+    // The shoulders keep the stance's own slight twist (about 19°).
+    for (const [part, most] of [['UpLeg', 0.2], ['Arm', 0.4]] as const) {
       const l = world(c.bone(`mixamorigLeft${part}`)!), r = world(c.bone(`mixamorigRight${part}`)!);
-      expect(Math.abs(Math.atan2(-(l.z - r.z), l.x - r.x))).toBeLessThan(0.2);
+      expect(Math.abs(Math.atan2(-(l.z - r.z), l.x - r.x))).toBeLessThan(most);
     }
+    // His hands are held out from his body, never pinned to his sides.
+    const lh = world(c.bone('mixamorigLeftHand')!), rh = world(c.bone('mixamorigRightHand')!);
+    expect(Math.hypot(lh.x - rh.x, lh.z - rh.z)).toBeGreaterThan(0.9);
     c.dispose();
   });
   it('idle at rest, walk and run by speed, the guard holds the block, and he never leaves the ground plane', () => {

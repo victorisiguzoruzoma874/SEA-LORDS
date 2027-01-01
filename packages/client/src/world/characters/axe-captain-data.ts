@@ -9,7 +9,7 @@ export const AXE_CAPTAIN_HEIGHT_M = 2.2;
 export interface AxeClipInfo { duration: number; loop: boolean; travel: number; /** drawing / sheathing: when the axe changes between the hand and the back (s) */ grab?: number }
 export type AxeClipId = 'idle' | 'walk' | 'walkBack' | 'walkLeft' | 'run' | 'runBack' | 'turnLeft' | 'crouch' | 'standUp' | 'draw' | 'sheathe' | 'sheatheUnder' | 'combo1' | 'combo2' | 'combo3' | 'backhand' | 'downward' | 'spin' | 'kick' | 'leap' | 'react' | 'taunt' | 'blockReact' | 'block' | 'swim' | 'tread';
 export const AXE_CLIPS: Record<AxeClipId, AxeClipInfo> = {
-  idle: { duration: 8.2, loop: true, travel: 0.002 },
+  idle: { duration: 11.267, loop: true, travel: 0 },
   walk: { duration: 1.033, loop: true, travel: 2.133 },
   walkBack: { duration: 1.367, loop: true, travel: 1.503 },
   walkLeft: { duration: 1.233, loop: true, travel: 1.383 },

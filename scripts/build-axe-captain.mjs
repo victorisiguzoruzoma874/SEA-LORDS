@@ -19,7 +19,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import * as THREE from 'three';
 import { FBXLoader } from 'three/examples/jsm/loaders/FBXLoader.js';
-import { BinBuilder, compact, readGlb, writeGlb } from './lib/glb-tools.mjs';
+import { BinBuilder, compact, parentsOf, quatOf, readAccessor, readGlb, restWorlds, writeGlb } from './lib/glb-tools.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const GLB = path.join(ROOT, 'packages/client/public/models/characters/axe-captain.glb');
@@ -29,9 +29,8 @@ export const HEIGHT_M = 2.2;
 // ───────── clips ─────────
 // id → source file; loop = a seamless cycle. `gun` clips are the small mesh-free exports (another rig scale: the hips are rescaled to this body).
 const CLIPS = [
-  // An upright stand facing straight ahead, like the walk and run. (The battle-axe "Standing Idle" clips are a low guard turned ~48° side-on: stopping
-  // ashore dropped him into a sideways crouch.)
-  { id: 'idle', file: 'idle.fbx', loop: true, gun: true },
+  // The battle-axe stand: weight low, arms held out from the body. The export stands it ~48° side-on, so `faceForward` turns the whole clip to face +Z.
+  { id: 'idle', file: 'Standing Idle Looking Ver. 1.fbx', loop: true, faceForward: true },
   { id: 'walk', file: 'Walking.fbx', loop: true },
   { id: 'walkBack', file: 'Standing Walk Back.fbx', loop: true },
   { id: 'walkLeft', file: 'Standing Walk Left.fbx', loop: true },
@@ -241,7 +240,10 @@ export async function build() {
   pad();
   j.bufferViews[animBv] = { buffer: 0, byteOffset: b.len, byteLength: animLen };
   for (const ch of chunks) { b.chunks.push(ch); b.len += ch.length; }
-  const bin = b.finish();
+  let bin = b.finish();
+  const turned = new BinBuilder(j, bin);
+  for (const c of CLIPS) if (c.faceForward) faceForward(j, bin, turned, j.animations.find((a) => a.name === c.id));
+  bin = compact(j, turned.finish());
   fs.rmSync(tmp, { recursive: true, force: true });
   return { j, bin, info, tris, verts, bones: bones.length };
 }
@@ -262,6 +264,28 @@ export const AXE_CLIPS: Record<AxeClipId, AxeClipInfo> = {
 ${rows}
 };
 `;
+}
+
+/**
+ * Turn a clip about the vertical so the body faces +Z on average: every hips rotation gets the same yaw, so the pose itself is unchanged.
+ * The heading is read from the hip joints (left one toward +X when facing +Z). Writes a new rotation accessor into `b`.
+ */
+export function faceForward(j, bin, b, anim) {
+  const find = (name) => j.nodes.findIndex((n) => n.name === name);
+  const hips = find('mixamorigHips'), left = find('mixamorigLeftUpLeg'), right = find('mixamorigRightUpLeg');
+  const ch = anim.channels.find((c) => c.target.node === hips && c.target.path === 'rotation'), s = anim.samplers[ch.sampler];
+  const values = readAccessor(j, bin, s.output).data, parent = parentsOf(j.nodes), world = restWorlds(j.nodes);
+  const above = parent[hips] < 0 ? new THREE.Quaternion() : quatOf(world[parent[hips]]);
+  const across = new THREE.Vector3(...j.nodes[left].translation).sub(new THREE.Vector3(...j.nodes[right].translation));
+  let x = 0, z = 0;
+  for (let i = 0; i < values.length; i += 4) {
+    const v = across.clone().applyQuaternion(above.clone().multiply(new THREE.Quaternion().fromArray(values, i)));
+    x += v.x; z += v.z;
+  }
+  const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), -Math.atan2(-z, x));
+  const local = above.clone().invert().multiply(turn).multiply(above), out = new Float32Array(values.length);
+  for (let i = 0; i < values.length; i += 4) local.clone().multiply(new THREE.Quaternion().fromArray(values, i)).toArray(out, i);
+  anim.samplers[ch.sampler] = { ...s, output: b.add(out, 'VEC4', 5126) };
 }
 
 /**
@@ -308,6 +332,7 @@ export function addClips(ids) {
     samplers.push({ input: tIn, output: b.add(Float32Array.from(out, r6), 'VEC3', 5126), interpolation: 'LINEAR' });
     channels.push({ sampler: samplers.length - 1, target: { node: nodeOf.get('mixamorigHips'), path: 'translation' } });
     const anim = { name: c.id, samplers, channels }, at = j.animations.findIndex((a) => a.name === c.id);
+    if (c.faceForward) faceForward(j, b.finish(), b, anim);
     if (at >= 0) j.animations[at] = anim; else j.animations.push(anim);
     const duration = times[n - 1], travel = Math.hypot(v[(n - 1) * 3] - v[0], v[(n - 1) * 3 + 2] - v[2]) * F;
     added[c.id] = { duration: +duration.toFixed(3), loop: c.loop, travel: +travel.toFixed(3) };

@@ -40,9 +40,9 @@ describe('walking into an animal', () => {
   it('takes the part of the direction that goes into it out, so the server is sent a path round it', () => {
     reset(); publishSolid('a', 0, 1.3, 0.5);
     const head = slideAroundAnimals(0, 0, 0, 1);
-    expect(head.dz).toBeCloseTo(0, 5);
+    expect(head.dz).toBeCloseTo(0, 5); expect(Math.hypot(head.dx, head.dz)).toBeCloseTo(1, 5);   // turned aside, never stopped
     const glancing = slideAroundAnimals(0.5, 0.2, 0, 1);
-    expect(glancing.dx).toBeGreaterThan(0); expect(glancing.dz).toBeGreaterThan(0); expect(glancing.dz).toBeLessThan(1);
+    expect(glancing.dx).toBeGreaterThan(0); expect(glancing.dz).toBeGreaterThan(0); expect(glancing.dz).toBeLessThan(1); expect(Math.hypot(glancing.dx, glancing.dz)).toBeCloseTo(1, 5);
     expect(slideAroundAnimals(0, 0.4, 0, -1)).toEqual({ dx: 0, dz: -1 });   // walking away is never changed
     expect(slideAroundAnimals(10, 10, 0, 1)).toEqual({ dx: 0, dz: 1 });
   });
