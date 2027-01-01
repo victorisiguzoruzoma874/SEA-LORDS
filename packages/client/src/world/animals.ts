@@ -7,7 +7,7 @@
 // y = 0), one geometry per part shared per species and level of detail; every model owns just its skin materials (so each animal
 // has its own tint). Meshes are pooled per species; the number drawn is capped per quality.
 import * as THREE from 'three';
-import { publishSolid, removeSolid, sidestep } from './animal-solids';
+import { SOLID_MIN_R, publishSolid, removeSolid, sidestep } from './animal-solids';
 import { ANIMALS, animalsNear, groundY, type Animal, type AnimalId, type AtmosphereState } from '@ahoy/shared';
 import type { Quality } from '../state/store';
 import { hashStr } from './mesher';
@@ -397,10 +397,11 @@ export class AnimalLayer {
       const m = e.model, root = m.root, spec = m.spec;
       let x = f.x + (to.x - f.x) * alpha, y = f.y + (to.y - f.y) * alpha, z = f.z + (to.z - f.z) * alpha;
       // Solid: a walking animal steps out of the player's way and the others', and blocks the player (animal-solids.ts).
-      if (e.fade > 0.5) {
-        const rad = clamp(Math.max(spec.halfLen, spec.halfWid) * spec.scale * 0.8, 0.15, 1.2);
-        const q = sidestep(id, x, z, rad); x = q.x; z = q.z;
-        publishSolid(id, x, z, rad);
+      // Flyers are over your head and tiny ones underfoot: neither is solid (a gull in the air was an invisible wall).
+      const size = clamp(Math.max(spec.halfLen, spec.halfWid) * spec.scale * 0.8, 0.15, 1.2);
+      if (e.fade > 0.5 && e.state !== 'fly' && size >= SOLID_MIN_R) {
+        const q = sidestep(id, x, z, size); x = q.x; z = q.z;
+        publishSolid(id, x, z, size);
       } else removeSolid(id);
       const h = f.h + wrapPi(to.h - f.h) * alpha;
       // Gait phase follows the DISTANCE actually covered on screen, so a planted foot never slides.
