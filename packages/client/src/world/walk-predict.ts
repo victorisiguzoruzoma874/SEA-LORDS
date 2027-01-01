@@ -11,7 +11,7 @@
 // toward where the server will have you by now (latest snapshot + your current velocity × the time the snapshot is
 // behind), so it can never drift: small differences fade out in a fraction of a second and a big one (teleport,
 // respawn, knock-back, being blocked) snaps. The server still owns position; this changes only what you see.
-import { STAMINA, newWalker, stepRunner, walkGrade, type WalkerState } from '@ahoy/shared';
+import { STAMINA, newWalker, slideStep, stepRunner, walkGrade, type WalkerState } from '@ahoy/shared';
 
 /** `speed` is the legacy constant walking speed. When `sprint` is given the predictor runs the shared stamina and
  *  momentum rules (shared/stamina.ts) exactly like the server does: `sprint` = the run key is held. */
@@ -85,6 +85,7 @@ export class OwnWalkPredictor {
     const k = 1 - Math.exp(-dt * WALK_PREDICT.correctRate);
     let x = this.x + (shared ? stepDx : vx * dt), z = this.z + (shared ? stepDz : vz * dt);
     if (limit) { const l = limit(this.x, this.z, x, z); x = l.x; z = l.z; }
+    ({ x, z } = slideStep(this.x, this.z, x, z, collide));   // same rule as the server: never stopped dead by a trunk
     x += (tx - x) * k; z += (tz - z) * k;
     // Never run further ahead of the server than the lead explains: if the server holds you (a blocker or a root this
     // client does not simulate) the figure stays within a hand's breadth of the lead instead of walking on alone.
