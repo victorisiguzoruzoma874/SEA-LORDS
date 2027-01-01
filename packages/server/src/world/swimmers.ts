@@ -5,7 +5,7 @@ import {
   BOARDING, NPC_AI, PROGRESSION, REPUTATION, SHARK, SHIP_CLASSES, WORLD_SIZE, sharkBitesBy, sharkFor,
   addCargo, applyBoardingAction, cargoValue, createBoarder, emptyCargo, portVec, stepBoarder, withinBoardingReach,
   type BoarderCommand, type BoarderState, type BoardingAction, type CargoKind, type CrewMember, type FactionId,
-  type SwimmerPublic, type Vec2, CARGO_KINDS, defaultLook, DIVE, inIslandShallows, landAt, seabedDepth, walksAt, islandNear, pushOutOfStructures, steerAround, HOP_MAX_H, JUMP_MAX_H, onPier, berthFor, ISLANDS, LAND, limitClimb, STAMINA, newWalker, stepRunner, walkGrade, type WalkerState, canReboard, findLanding, stepCaveWalker, caveAt,
+  type SwimmerPublic, type Vec2, CARGO_KINDS, defaultLook, DIVE, inIslandShallows, landAt, seabedDepth, walksAt, islandNear, pushOutOfStructures, steerAround, slideStep, HOP_MAX_H, JUMP_MAX_H, onPier, berthFor, ISLANDS, LAND, limitClimb, STAMINA, newWalker, stepRunner, walkGrade, type WalkerState, canReboard, findLanding, stepCaveWalker, caveAt,
 } from '@ahoy/shared';
 import { SERVER } from '../config.js';
 import { clamp, randId, round } from '../util.js';
@@ -521,7 +521,8 @@ export function stepSwimmers(world: World, dt: number): void {
     clampToWorld(sw.state);
     // Walking ashore: houses, huts and tree trunks are solid.
     if (sw.ashore && sw.state.phase === 'swimming') {
-      const q = pushOutOfStructures(sw.state.x, sw.state.z, 0.5, sw.hop && sw.hop > 0 ? JUMP_MAX_H : HOP_MAX_H); sw.state.x = q.x; sw.state.z = q.z;
+      const clear = sw.hop && sw.hop > 0 ? JUMP_MAX_H : HOP_MAX_H;
+      const q = slideStep(prevX, prevZ, sw.state.x, sw.state.z, (x, z) => pushOutOfStructures(x, z, 0.5, clear)); sw.state.x = q.x; sw.state.z = q.z;
       // Caves: entrance rock is solid, the recess leads in, the interior walls hold you, its mouth leads out (cave.ts in shared).
       const cv = stepCaveWalker(sw.state.x, sw.state.z, 0.5);
       sw.state.x = cv.x; sw.state.z = cv.z;

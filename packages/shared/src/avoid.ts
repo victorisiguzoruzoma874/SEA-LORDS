@@ -56,3 +56,22 @@ export function steerAround(x: number, z: number, gx: number, gz: number, o: Avo
   }
   return { dx: ux, dz: uz, side: o.side ?? 0, boxed: true };
 }
+
+/** Headings tried (rad from the wanted one) when a step is stopped head-on. The order is fixed so server and client pick the same side. */
+const SLIDE_TURNS = [0.8, -0.8, 1.35, -1.35];
+
+/**
+ * One walking step from (px, pz) to (nx, nz) past solid things: `push` moves a point out of them. Straight into a trunk (or
+ * the notch between two) the push undoes the whole step, and with the camera behind you the obstacle is hidden by your own
+ * body, so it read as an invisible wall. Then the same length of step is taken at an angle, round it.
+ */
+export function slideStep(px: number, pz: number, nx: number, nz: number, push: (x: number, z: number) => { x: number; z: number }): { x: number; z: number } {
+  const straight = push(nx, nz), dx = nx - px, dz = nz - pz, len = Math.hypot(dx, dz);
+  if (len < 1e-6 || Math.hypot(straight.x - px, straight.z - pz) >= len * 0.5) return straight;
+  for (const a of SLIDE_TURNS) {
+    const c = Math.cos(a), s = Math.sin(a), q = push(px + dx * c - dz * s, pz + dx * s + dz * c);
+    // Taken only if it really moves, and not backwards.
+    if (Math.hypot(q.x - px, q.z - pz) >= len * 0.6 && (q.x - px) * dx + (q.z - pz) * dz > 0) return q;
+  }
+  return straight;
+}

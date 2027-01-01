@@ -506,7 +506,7 @@ function solidGrid(lay: IslandLayout): SolidGrid {
   let g = gridCache.get(lay);
   if (!g) {
     g = { trees: new Map(), rocks: new Map() };
-    lay.trees.forEach((t, i) => gridAdd(g!.trees, i, t.x, t.z, t.r + LOS_PAD));
+    lay.trees.forEach((t, i) => t.kind !== 'bush' && gridAdd(g!.trees, i, t.x, t.z, t.r + LOS_PAD));
     lay.rocks.forEach((k, i) => { if (k.solid && k.h > HOP_MAX_H) gridAdd(g!.rocks, i, k.x, k.z, rockSolidR(k) + LOS_PAD); });
     gridCache.set(lay, g);
   }
@@ -546,7 +546,7 @@ export function blockedAt(x: number, z: number, radius = 0.5): boolean {
 /** Fallback for a body wider than the grid's padding: the plain scan. */
 function blockedByScan(lay: IslandLayout, x: number, z: number, radius: number): boolean {
   for (const k of lay.rocks) { if (!k.solid || k.h <= HOP_MAX_H) continue; const dx = x - k.x, dz = z - k.z; if (Math.abs(dx) > k.r + radius + 0.5 || Math.abs(dz) > k.r + radius + 0.5) continue; if (Math.hypot(dx, dz) < rockSolidR(k) + radius) return true; }
-  for (const t of lay.trees) { const dx = x - t.x, dz = z - t.z; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; if (Math.hypot(dx, dz) < t.r + radius) return true; }
+  for (const t of lay.trees) { if (t.kind === 'bush') continue; const dx = x - t.x, dz = z - t.z; if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue; if (Math.hypot(dx, dz) < t.r + radius) return true; }
   return false;
 }
 /** True when any sample along a-b (every `step` m, the ends excluded) is blocked: the sight-line test. */
@@ -605,6 +605,7 @@ export function pushOutOfStructures(x: number, z: number, radius = 0.5, clear = 
       for (const t of hollow ? [] : lay.trees) {
         const dx = x - t.x, dz = z - t.z;
         if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue;
+        if (t.kind === 'bush') continue;     // bushes are walked through: among the grass they read as nothing at all
         const r = t.r + radius, d = Math.hypot(dx, dz);
         if (d < r) {
           blocked = true;
